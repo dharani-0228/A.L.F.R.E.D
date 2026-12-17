@@ -1,0 +1,33 @@
+﻿# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Python virtual environments
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Private databases and memory
+memory/*.db
+memory/*.sqlite
+memory/*.sqlite3
+
+# Logs
+logs/
+*.log
+
+# Credentials and tokens
+**/token*.json
+**/credentials*.json
+
+# Editor settings
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db

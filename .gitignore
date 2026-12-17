@@ -1,4 +1,9 @@
-﻿# Environment variables and secrets
+
+# ==============================
+# ALFRED - Git Ignore Rules
+# ==============================
+
+# Environment variables and API secrets
 .env
 .env.*
 !.env.example
@@ -7,11 +12,12 @@
 .venv/
 venv/
 
-# Python cache
+# Python cache files
 __pycache__/
 *.py[cod]
+*$py.class
 
-# Private databases and memory
+# Private memory and databases
 memory/*.db
 memory/*.sqlite
 memory/*.sqlite3
@@ -20,11 +26,11 @@ memory/*.sqlite3
 logs/
 *.log
 
-# Credentials and tokens
+# Authentication tokens and credentials
 **/token*.json
 **/credentials*.json
 
-# Editor settings
+# VS Code and other editor settings
 .vscode/
 .idea/
 

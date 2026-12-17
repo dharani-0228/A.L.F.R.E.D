@@ -3,44 +3,98 @@ from ai_engine.local_ai import ask_local_ai
 from ai_engine.cloud_ai import ask_cloud_ai
 
 
-def ask_ai(message, model="local"):
+PRIVATE_KEYWORDS = (
+    "my password",
+    "my api key",
+    "my secret",
+    "my personal information",
+    "my private information",
+    "my saved memories",
+    "remember:",
+    "forget:",
+    "my email",
+    "my phone number",
+    "my address",
+    "my account"
+)
 
-    # 1. Use local NVIDIA Nemotron.
-    if model == "local":
-        return ask_local_ai(message)
+COMPLEX_KEYWORDS = (
+    "debug",
+    "debugging",
+    "error",
+    "exception",
+    "architecture",
+    "algorithm",
+    "analyze",
+    "analysis",
+    "compare",
+    "complex",
+    "optimize",
+    "refactor",
+    "explain in detail",
+    "write code",
+    "program",
+    "design a system",
+    "technical"
+)
 
-    # 2. Use Groq cloud AI.
-    elif model == "cloud":
 
-        cloud_response = ask_cloud_ai(message)
+def classify_task(message):
 
-        # Detect cloud errors.
-        error_messages = (
-            "Groq API key is missing",
-            "Groq model is not on ALFRED's approved model list",
-            "Groq local safety limit reached",
-            "Groq free-tier limit reached",
-            "Groq connection unavailable",
-            "Groq HTTP error",
-            "Groq request failed"
-        )
+    text = message.lower()
 
-        # 3. Automatically fall back to local AI.
-        if cloud_response.startswith(error_messages):
+    # Keep private tasks on the local computer.
+    if any(keyword in text for keyword in PRIVATE_KEYWORDS):
+        return "local"
 
-            # Display the actual cloud error.
-            print("\nGROQ DIAGNOSTIC:", cloud_response)
+    # Send potentially complex tasks to cloud AI.
+    if any(keyword in text for keyword in COMPLEX_KEYWORDS):
+        return "cloud"
 
-            print(
-                "\nALFRED: Cloud unavailable or limit reached."
-                "\nSwitching to local NVIDIA Nemotron..."
-            )
+    # Default to local AI.
+    return "local"
 
-            return ask_local_ai(message)
 
-        # 4. Return successful cloud response.
-        return cloud_response
+def ask_ai(message, model="auto"):
 
-    # 5. Handle invalid model selection.
+    if not isinstance(message, str) or not message.strip():
+        return "ALFRED: Please provide a valid message."
+
+    if model == "auto":
+        selected_model = classify_task(message)
+
+    elif model in ("local", "cloud"):
+        selected_model = model
+
     else:
         return "Unknown AI model requested."
+
+    print(f"\nALFRED AI ROUTER: Selected {selected_model.upper()} AI")
+
+    if selected_model == "local":
+        return ask_local_ai(message)
+
+    cloud_response = ask_cloud_ai(message)
+
+    error_messages = (
+        "Groq API key is missing",
+        "Groq model is not on ALFRED's approved model list",
+        "Groq local safety limit reached",
+        "Groq free-tier limit reached",
+        "Groq connection unavailable",
+        "Groq HTTP error",
+        "Groq request failed"
+    )
+
+    if isinstance(cloud_response, str) and cloud_response.startswith(error_messages):
+
+        print("\nGROQ DIAGNOSTIC:", cloud_response)
+
+        print(
+            "\nALFRED: Cloud unavailable or limit reached."
+            "\nSwitching to local NVIDIA Nemotron..."
+        )
+
+        return ask_local_ai(message)
+
+    return cloud_response

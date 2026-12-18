@@ -1,74 +1,56 @@
+import re
+
 from ai_engine.local_ai import ask_local_ai
 from ai_engine.cloud_ai import ask_cloud_ai
 
 
-# Messages containing these terms are kept on the local model.
-# This is a conservative keyword check, not a guarantee of sensitive-data detection.
-PRIVATE_KEYWORDS = (
-    "password",
-    "passcode",
-    "api key",
-    "api token",
-    "access token",
-    "secret",
-    "credential",
-    "private",
-    "personal",
-    "memory",
-    "remember:",
-    "forget:",
-    "email",
-    "phone number",
-    "mobile number",
-    "address",
-    "medical",
-    "health",
-    "bank",
-    "banking",
-    "financial",
-    "credit card",
-    "debit card",
-    "account number",
-    "identity",
-    "aadhaar",
-    "pan card"
+# These patterns identify requests that may contain the user's sensitive data.
+# Keep this list focused: words such as "private" or "memory" can also describe
+# ordinary programming concepts and should not automatically force local mode.
+PRIVATE_PATTERNS = (
+    r"\b(?:password|passcode|api key|api token|access token|secret key|credential)\b",
+    r"\b(?:credit card|debit card|account number|aadhaar|pan card)\b",
+    r"\b(?:private|personal)\s+(?:information|data|details|records|messages|files|conversation)\b",
+    r"\b(?:my|our)\s+(?:email(?:s)?|phone(?: number)?|mobile(?: number)?|address|bank account|bank statement|medical records?|health records?|finances?)\b",
+    r"\b(?:read|summari[sz]e|review|search|reply to)\s+(?:my|our)\s+emails?\b",
+    r"\b(?:remember|forget)\s*:",
+    r"\bmy\s+(?:medical|health|banking|financial)\s+(?:information|records|details|data|account)\b",
 )
 
-# Tasks that may benefit from a more capable cloud model.
-COMPLEX_KEYWORDS = (
-    "debug",
-    "debugging",
-    "error",
-    "exception",
-    "architecture",
-    "algorithm",
-    "analyze",
-    "analysis",
-    "compare",
-    "complex",
-    "optimize",
-    "refactor",
-    "explain in detail",
-    "write code",
-    "program",
-    "design a system",
-    "technical"
+# These patterns identify requests that commonly need deeper reasoning.
+# They are checked only after the privacy patterns.
+COMPLEX_PATTERNS = (
+    r"\b(?:debug|debugging|troubleshoot|refactor|optimi[sz]e|analy[sz]e|analysis|compare|evaluate|architecture|algorithm)\b",
+    r"\b(?:write|create|implement|build|generate)\b.{0,60}\b(?:code|function|class|script|program|application|app|api)\b",
+    r"\b(?:explain|describe|walk me through)\b.{0,100}\b(?:in detail|how .{1,50} works|architecture|algorithm|private methods|memory management)\b",
+    r"\bdesign\s+(?:a|an)\s+(?:system|architecture|algorithm|application|app)\b",
 )
+
+
+def _matches_any(patterns, message):
+    """Return True when any case-insensitive pattern matches the message."""
+    return any(re.search(pattern, message, re.IGNORECASE) for pattern in patterns)
 
 
 def classify_task(message):
+    """
+    Choose a model for AUTO mode.
 
-    text = message.lower()
-
-    # Privacy takes priority over complexity.
-    if any(keyword in text for keyword in PRIVATE_KEYWORDS):
+    Sensitive-data indicators take priority. Complex tasks use cloud AI.
+    Unmatched tasks stay local. This is a practical heuristic, not a
+    guarantee that every sensitive message will be detected.
+    """
+    if not isinstance(message, str) or not message.strip():
         return "local"
 
-    # Route clearly complex tasks to cloud AI.
-    if any(keyword in text for keyword in COMPLEX_KEYWORDS):
+    # Privacy always takes priority over task complexity.
+    if _matches_any(PRIVATE_PATTERNS, message):
+        return "local"
+
+    if _matches_any(COMPLEX_PATTERNS, message):
         return "cloud"
 
-    # Default to local AI.
+    # Keep ordinary conversation and simple tasks on the local model.
     return "local"
 
 

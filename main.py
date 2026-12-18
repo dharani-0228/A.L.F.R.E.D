@@ -1,5 +1,6 @@
 from ai_engine.ai_router import ask_ai
 from computer.app_discovery import open_discovered_application
+from computer.file_access import FileAccessError, search_files, open_file, read_text_file
 from interface.voice_assistant import listen, speak, VoiceInputError
 from memory.memory_suggestions import detect_memory_suggestion
 from memory.memory_conflicts import find_memory_conflicts
@@ -28,6 +29,7 @@ def main():
     print("Cloud AI: Groq")
     print(f"AI mode: {current_mode.upper()}")
     print("Commands: mode local | mode cloud | mode auto")
+    print("Files: find file <name> | read file <path> | open file <path>")
     print("Memory: remember: <information>")
     print("Categorized: remember preference: <information>")
     print("Categories: preference, project, personal, instruction, general")
@@ -67,6 +69,47 @@ def main():
         if user_message.lower() in ("voice off", "stop voice", "disable voice"):
             voice_enabled = False
             print("ALFRED: Voice mode deactivated. Keyboard mode restored.")
+            continue
+
+        # Read-only file search, reading, and opening.
+        lowered_message = user_message.lower()
+        if lowered_message.startswith(("find file ", "search file ", "search files ")):
+            query = user_message.split(maxsplit=2)[2].strip()
+            try:
+                matches = search_files(query, max_results=20)
+                if matches:
+                    print(f"ALFRED: I found {len(matches)} matching file(s):")
+                    for index, match in enumerate(matches, start=1):
+                        print(f"{index}. {match}")
+                    if voice_enabled:
+                        speak(f"I found {len(matches)} matching files. The paths are displayed on screen.")
+                else:
+                    print("ALFRED: I couldn't find any matching files on C: or D:.")
+                    if voice_enabled:
+                        speak("I couldn't find any matching files.")
+            except FileAccessError as error:
+                print(f"ALFRED: {error}")
+            continue
+
+        if lowered_message.startswith("read file "):
+            path = user_message[len("read file "):].strip().strip('"')
+            try:
+                file_content = read_text_file(path)
+                print("\\nALFRED: File contents:\\n")
+                print(file_content)
+            except FileAccessError as error:
+                print(f"ALFRED: {error}")
+            continue
+
+        if lowered_message.startswith("open file "):
+            path = user_message[len("open file "):].strip().strip('"')
+            try:
+                result = open_file(path)
+                print("ALFRED:", result)
+                if voice_enabled:
+                    speak(result)
+            except FileAccessError as error:
+                print(f"ALFRED: {error}")
             continue
 
         # Open applications found in the Windows Start Menu.

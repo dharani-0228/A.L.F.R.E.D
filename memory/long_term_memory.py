@@ -75,6 +75,17 @@ def initialise_memory():
                 "ALTER TABLE memories ADD COLUMN category TEXT NOT NULL DEFAULT 'general'"
             )
 
+        # Keep replaced versions so a user can review what changed.
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS memory_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                memory_id INTEGER NOT NULL,
+                information TEXT NOT NULL,
+                category TEXT NOT NULL,
+                replaced_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
 
 def save_memory(information, category="general"):
 
@@ -184,3 +195,43 @@ def delete_memory(memory_id):
         )
 
     return cursor.rowcount > 0
+
+
+def replace_memory(memory_id, new_information):
+    """Archive the old text, then replace it without deleting its memory ID."""
+    if not isinstance(new_information, str) or not new_information.strip():
+        return False
+
+    initialise_memory()
+
+    with _database_connection() as connection:
+        old_record = connection.execute(
+            "SELECT information, category FROM memories WHERE id = ?",
+            (memory_id,)
+        ).fetchone()
+
+        if old_record is None:
+            return False
+
+        connection.execute(
+            """INSERT INTO memory_history (memory_id, information, category)
+               VALUES (?, ?, ?)""",
+            (memory_id, old_record[0], old_record[1])
+        )
+        connection.execute(
+            "UPDATE memories SET information = ? WHERE id = ?",
+            (new_information.strip(), memory_id)
+        )
+
+    return True
+
+
+def get_memory_history():
+    """Return archived memory versions, newest first."""
+    initialise_memory()
+
+    with _database_connection() as connection:
+        return connection.execute(
+            """SELECT memory_id, information, category, replaced_at
+               FROM memory_history ORDER BY id DESC"""
+        ).fetchall()

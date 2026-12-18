@@ -29,7 +29,7 @@ def _words(text):
     return {
         word.lower()
         for word in re.findall(r"[a-zA-Z']{3,}", text)
-        if word.lower() not in _STOP_WORDS
+        if word.lower() not in (_STOP_WORDS - _NEGATIVE_MARKERS - _POSITIVE_MARKERS)
     }
 
 

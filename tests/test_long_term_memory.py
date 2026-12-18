@@ -91,6 +91,9 @@ class TestLongTermMemory(unittest.TestCase):
                 ("Old saved memory",)
             )
 
+        # sqlite3's connection context manager commits but does not close.
+        connection.close()
+
         initialise_memory()
         records = get_memories()
         self.assertEqual(len(records), 1)

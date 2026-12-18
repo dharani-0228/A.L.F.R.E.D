@@ -76,3 +76,20 @@ def test_speak_ignores_empty_text(monkeypatch):
     voice_assistant.speak("  ")
 
     init.assert_not_called()
+
+def test_listen_uses_windows_default_microphone(monkeypatch):
+    recognizer = MagicMock()
+    recognizer.recognize_google.return_value = "Using default microphone"
+    recognizer.listen.return_value = object()
+    microphone_calls = []
+
+    def fake_microphone(**kwargs):
+        microphone_calls.append(kwargs)
+        return FakeMicrophone()
+
+    monkeypatch.setattr(voice_assistant, "_recognizer", recognizer)
+    monkeypatch.setattr(voice_assistant, "_microphone_calibrated", True)
+    monkeypatch.setattr(voice_assistant.sr, "Microphone", fake_microphone)
+
+    assert voice_assistant.listen() == "Using default microphone"
+    assert microphone_calls == [{"device_index": None}]

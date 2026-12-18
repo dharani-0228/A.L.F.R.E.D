@@ -3,7 +3,7 @@ import urllib.request
 import urllib.error
 
 from core.personality import ALFRED_PERSONALITY
-from memory.long_term_memory import get_memories
+from memory.long_term_memory import search_memories
 
 
 MODEL = "nemotron-3-nano:4b"
@@ -23,18 +23,19 @@ def ask_local_ai(message):
     }]
 
     try:
-        # Retrieve saved long-term memories.
-        saved_memories = get_memories()
+        # Retrieve only memories that appear relevant to this request.
+        # Memory search stays local and does not make an extra AI/API call.
+        relevant_memories = search_memories(message, limit=5)
 
         memory_context = ""
 
-        if saved_memories:
-            memory_context = "\n\nUSER'S SAVED MEMORIES:\n"
+        if relevant_memories:
+            memory_context = "\n\nRELEVANT USER MEMORIES:\n"
 
-            for record in saved_memories[-20:]:
+            for record in relevant_memories:
                 memory_context += f"- {record[1]}\n"
 
-        # Combine personality and saved memories.
+        # Combine personality and relevant saved memories.
         system_prompt = ALFRED_PERSONALITY + memory_context
 
         messages = [

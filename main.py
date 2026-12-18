@@ -1,11 +1,13 @@
 from ai_engine.ai_router import ask_ai
 from memory.memory_suggestions import detect_memory_suggestion
+from memory.memory_conflicts import find_memory_conflicts
 
 from memory.long_term_memory import (
     MEMORY_CATEGORIES,
     save_memory,
     get_memories,
-    delete_memory
+    delete_memory,
+    replace_memory
 )
 
 
@@ -161,13 +163,70 @@ def main():
                 ).strip().lower()
 
                 if approval in ("yes", "y"):
-                    print(
-                        "ALFRED:",
-                        save_memory(
-                            suggestion["information"],
-                            category=suggestion["category"]
-                        )
+                    conflicts = find_memory_conflicts(
+                        suggestion["information"],
+                        suggestion["category"]
                     )
+
+                    if not conflicts:
+                        print(
+                            "ALFRED:",
+                            save_memory(
+                                suggestion["information"],
+                                category=suggestion["category"]
+                            )
+                        )
+                        break
+
+                    print("ALFRED: I found memories that may conflict:")
+                    for record in conflicts:
+                        print(
+                            f"ID: {record[0]} | Existing: {record[1]}"
+                        )
+                    print(
+                        "ALFRED: Choose 'replace ID' to archive and replace "
+                        "one, 'keep' to save both, or 'no' to discard the new memory."
+                    )
+
+                    while True:
+                        decision = input("ALFRED: Your choice: ").strip().lower()
+
+                        if decision == "keep":
+                            print(
+                                "ALFRED:",
+                                save_memory(
+                                    suggestion["information"],
+                                    category=suggestion["category"]
+                                )
+                            )
+                            break
+
+                        if decision == "no":
+                            print("ALFRED: I won't save the new memory.")
+                            break
+
+                        if decision.startswith("replace "):
+                            try:
+                                selected_id = int(decision.split(maxsplit=1)[1])
+                            except ValueError:
+                                print("ALFRED: Use 'replace' followed by a memory ID.")
+                                continue
+
+                            if selected_id not in {record[0] for record in conflicts}:
+                                print("ALFRED: Choose an ID from the conflict list.")
+                                continue
+
+                            if replace_memory(selected_id, suggestion["information"]):
+                                print(
+                                    "ALFRED: Memory replaced. The previous version "
+                                    "has been archived."
+                                )
+                            else:
+                                print("ALFRED: I couldn't replace that memory.")
+                            break
+
+                        print("ALFRED: Choose 'replace ID', 'keep', or 'no'.")
+
                     break
 
                 if approval in ("no", "n"):

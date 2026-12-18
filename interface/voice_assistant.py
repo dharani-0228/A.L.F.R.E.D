@@ -14,20 +14,33 @@ import speech_recognition as sr
 MICROPHONE_DEVICE_INDEX = int(os.getenv("ALFRED_MICROPHONE_INDEX", "1"))
 SPEECH_LANGUAGE = os.getenv("ALFRED_SPEECH_LANGUAGE", "en-IN")
 
+# Reuse the recognizer so its noise calibration and energy threshold persist
+# between turns instead of recalibrating on every microphone activation.
+_recognizer = sr.Recognizer()
+_recognizer.dynamic_energy_threshold = True
+_recognizer.pause_threshold = 0.7
+_recognizer.non_speaking_duration = 0.4
+_microphone_calibrated = False
+
+# Keep one speech engine alive; starting a new engine for every reply adds delay.
+_tts_engine = None
+
 
 class VoiceInputError(RuntimeError):
     """Raised when microphone capture or speech recognition cannot complete."""
 
 
-def listen(timeout=8, phrase_time_limit=12):
+def listen(timeout=5, phrase_time_limit=10):
     """Record one spoken phrase and return the recognised text."""
-    recognizer = sr.Recognizer()
+    global _microphone_calibrated
 
     try:
         with sr.Microphone(device_index=MICROPHONE_DEVICE_INDEX) as source:
             print("ALFRED: Listening... Speak now.")
-            recognizer.adjust_for_ambient_noise(source, duration=0.5)
-            audio = recognizer.listen(
+            if not _microphone_calibrated:
+                _recognizer.adjust_for_ambient_noise(source, duration=0.3)
+                _microphone_calibrated = True
+            audio = _recognizer.listen(
                 source,
                 timeout=timeout,
                 phrase_time_limit=phrase_time_limit,
@@ -41,7 +54,7 @@ def listen(timeout=8, phrase_time_limit=12):
         ) from exc
 
     try:
-        recognised_text = recognizer.recognize_google(
+        recognised_text = _recognizer.recognize_google(
             audio,
             language=SPEECH_LANGUAGE,
         )
@@ -61,14 +74,18 @@ def listen(timeout=8, phrase_time_limit=12):
 
 
 def speak(message):
-    """Speak a text response using the computer's installed system voices."""
+    """Speak text using one persistent system speech engine."""
+    global _tts_engine
+
     if not isinstance(message, str) or not message.strip():
         return
 
     try:
-        engine = pyttsx3.init()
-        engine.say(message)
-        engine.runAndWait()
-        engine.stop()
+        if _tts_engine is None:
+            _tts_engine = pyttsx3.init()
+        _tts_engine.say(message)
+        _tts_engine.runAndWait()
     except Exception as exc:
+        # Allow a later call to initialise a fresh engine after a TTS failure.
+        _tts_engine = None
         raise RuntimeError(f"ALFRED speech output failed: {exc}") from exc

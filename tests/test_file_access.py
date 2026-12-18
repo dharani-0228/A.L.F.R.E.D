@@ -36,6 +36,7 @@ def test_read_text_file_reads_supported_text(tmp_path, monkeypatch):
     target = tmp_path / "notes.txt"
     target.write_text("ALFRED file access test", encoding="utf-8")
     monkeypatch.setattr(file_access, "_is_on_allowed_drive", lambda _path: True)
+    monkeypatch.setattr(file_access, "_is_sensitive_path", lambda _path: False)
 
     assert file_access.read_text_file(target) == "ALFRED file access test"
 
@@ -53,6 +54,7 @@ def test_read_text_file_blocks_unsupported_extensions(tmp_path, monkeypatch):
     target = tmp_path / "archive.exe"
     target.write_bytes(b"not text")
     monkeypatch.setattr(file_access, "_is_on_allowed_drive", lambda _path: True)
+    monkeypatch.setattr(file_access, "_is_sensitive_path", lambda _path: False)
 
     with pytest.raises(file_access.FileAccessError):
         file_access.read_text_file(target)

@@ -6,18 +6,12 @@ from memory.long_term_memory import get_memories
 # Only explicit, common opposites are considered. This conservative list
 # intentionally avoids guessing about arbitrary facts.
 _OPPOSITE_GROUPS = (
-    {"short", "brief", "concise"},
-    {"long", "detailed", "thorough", "comprehensive"},
-    {"formal", "professional"},
-    {"casual", "informal"},
-    {"dark"},
-    {"light"},
-    {"local"},
-    {"cloud"},
-    {"simple"},
-    {"advanced", "complex"},
-    {"morning"},
-    {"evening", "night"},
+    ({"short", "brief", "concise"}, {"long", "detailed", "thorough", "comprehensive"}),
+    ({"formal", "professional"}, {"casual", "informal"}),
+    ({"dark"}, {"light"}),
+    ({"local"}, {"cloud"}),
+    ({"simple"}, {"advanced", "complex"}),
+    ({"morning"}, {"evening", "night"}),
 )
 
 _STOP_WORDS = {
@@ -40,10 +34,12 @@ def _words(text):
 
 
 def _has_opposite_terms(old_words, new_words):
-    for group in _OPPOSITE_GROUPS:
-        if old_words.intersection(group) and new_words.intersection(group):
-            if not old_words.intersection(group) == new_words.intersection(group):
-                return True
+    for first_side, second_side in _OPPOSITE_GROUPS:
+        if (
+            (old_words.intersection(first_side) and new_words.intersection(second_side))
+            or (old_words.intersection(second_side) and new_words.intersection(first_side))
+        ):
+            return True
     return False
 
 

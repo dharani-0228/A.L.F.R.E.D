@@ -29,6 +29,28 @@ _SEARCH_STOP_WORDS = {
     "you", "your", "help", "tell", "about"
 }
 
+# Small, explicit synonym groups help match differently worded requests.
+# This is still keyword search, not semantic or AI-based understanding.
+_SEARCH_WORD_NORMALISATIONS = {
+    "brief": "concise",
+    "briefly": "concise",
+    "concise": "concise",
+    "concisely": "concise",
+    "short": "concise",
+    "explain": "explain",
+    "explains": "explain",
+    "explained": "explain",
+    "explaining": "explain",
+    "explanation": "explain",
+    "explanations": "explain",
+}
+
+
+def _normalise_search_word(word):
+    """Map a small set of common word variations to a shared search term."""
+    word = word.lower()
+    return _SEARCH_WORD_NORMALISATIONS.get(word, word)
+
 
 def initialise_memory():
 
@@ -121,7 +143,7 @@ def search_memories(query, limit=5, category=None):
         return []
 
     query_words = {
-        word.lower()
+        _normalise_search_word(word)
         for word in re.findall(r"\b[a-zA-Z0-9_]{3,}\b", query)
         if word.lower() not in _SEARCH_STOP_WORDS
     }
@@ -133,7 +155,7 @@ def search_memories(query, limit=5, category=None):
 
     for record in memories:
         memory_words = {
-            word.lower()
+            _normalise_search_word(word)
             for word in re.findall(r"\b[a-zA-Z0-9_]{3,}\b", record[1])
             if word.lower() not in _SEARCH_STOP_WORDS
         }

@@ -6,6 +6,8 @@ from pathlib import Path
 # Store ALFRED's memory inside the project folder.
 DATABASE_PATH = Path(__file__).resolve().parent / "alfred_memory.db"
 
+MEMORY_CATEGORIES = ("general", "preference", "project", "personal", "instruction")
+
 # Common words carry little meaning when matching a question to a memory.
 _SEARCH_STOP_WORDS = {
     "a", "an", "and", "are", "as", "at", "be", "by", "can", "could",
@@ -23,40 +25,70 @@ def initialise_memory():
             CREATE TABLE IF NOT EXISTS memories (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 information TEXT NOT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                category TEXT NOT NULL DEFAULT 'general'
             )
         """)
 
+        # Upgrade older databases without deleting existing memories.
+        columns = {
+            row[1]
+            for row in connection.execute("PRAGMA table_info(memories)")
+        }
 
-def save_memory(information):
+        if "category" not in columns:
+            connection.execute(
+                "ALTER TABLE memories ADD COLUMN category TEXT NOT NULL DEFAULT 'general'"
+            )
+
+
+def save_memory(information, category="general"):
 
     if not isinstance(information, str) or not information.strip():
         return "Please provide information to save."
+
+    if not isinstance(category, str):
+        return "Invalid memory category."
+
+    category = category.strip().lower()
+
+    if category not in MEMORY_CATEGORIES:
+        allowed = ", ".join(MEMORY_CATEGORIES)
+        return f"Invalid category. Choose: {allowed}."
 
     initialise_memory()
 
     with sqlite3.connect(DATABASE_PATH) as connection:
         connection.execute(
-            "INSERT INTO memories (information) VALUES (?)",
-            (information.strip(),)
+            "INSERT INTO memories (information, category) VALUES (?, ?)",
+            (information.strip(), category)
         )
 
-    return "Information saved successfully."
+    return f"Information saved successfully under '{category}'."
 
 
-def get_memories():
+def get_memories(category=None):
 
     initialise_memory()
 
     with sqlite3.connect(DATABASE_PATH) as connection:
-        results = connection.execute(
-            "SELECT id, information, created_at FROM memories ORDER BY id"
-        ).fetchall()
+        if category is None:
+            results = connection.execute(
+                "SELECT id, information, created_at, category FROM memories ORDER BY id"
+            ).fetchall()
+        else:
+            category = str(category).strip().lower()
+            if category not in MEMORY_CATEGORIES:
+                return []
+            results = connection.execute(
+                "SELECT id, information, created_at, category FROM memories WHERE category = ? ORDER BY id",
+                (category,)
+            ).fetchall()
 
     return results
 
 
-def search_memories(query, limit=5):
+def search_memories(query, limit=5, category=None):
     """
     Return saved memories that share meaningful words with the query.
     This is a lightweight local search, not semantic/AI-based search.
@@ -72,6 +104,10 @@ def search_memories(query, limit=5):
     if limit < 1:
         return []
 
+    memories = get_memories(category=category)
+    if category is not None and not memories:
+        return []
+
     query_words = {
         word.lower()
         for word in re.findall(r"\b[a-zA-Z0-9_]{3,}\b", query)
@@ -81,7 +117,6 @@ def search_memories(query, limit=5):
     if not query_words:
         return []
 
-    memories = get_memories()
     ranked_results = []
 
     for record in memories:

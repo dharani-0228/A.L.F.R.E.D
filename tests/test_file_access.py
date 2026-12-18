@@ -72,3 +72,21 @@ def test_open_file_uses_windows_default_application(tmp_path, monkeypatch):
 
     assert opened == [str(target)]
     assert result.startswith("Opening ")
+
+def test_read_text_file_blocks_symlink_to_sensitive_target(tmp_path, monkeypatch):
+    protected = tmp_path / ".private"
+    protected.mkdir()
+    secret = protected / "notes.txt"
+    secret.write_text("do-not-read", encoding="utf-8")
+    link = tmp_path / "ordinary_notes.txt"
+
+    try:
+        link.symlink_to(secret)
+    except (OSError, NotImplementedError):
+        pytest.skip("This Windows environment does not permit creating symlinks.")
+
+    monkeypatch.setattr(file_access, "_is_on_allowed_drive", lambda _path: True)
+
+    with pytest.raises(file_access.FileAccessError):
+        file_access.read_text_file(link)
+

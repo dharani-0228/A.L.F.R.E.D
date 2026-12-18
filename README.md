@@ -8,7 +8,7 @@ The long-term vision is to combine a personal assistant, a computer-automation a
 
 - Hybrid AI architecture: local and cloud models.
 - Local inference through Ollama using NVIDIA Nemotron 3 Nano 4B.
-- Cloud inference planned through NVIDIA NIM.
+- Cloud inference through Groq using the configured approved model.
 - SQLite-based long-term memory.
 - A central AI router to select the appropriate model.
 
@@ -18,11 +18,19 @@ This project is a work in progress. Features in the long-term vision are not nec
 
 ## Planned capabilities
 
-- Voice-based interaction.
+- Voice input through the built-in microphone and spoken responses through the system speakers (initial online speech-recognition version).
 - Computer and application automation with user approval for consequential actions.
 - Task planning, progress tracking, and recovery.
 - Multi-device support.
 - A user-controlled memory system with privacy safeguards.
+
+## Voice interaction (initial version)
+
+- Start ALFRED normally, then type `voice on` to enable hands-free interaction.
+- Say `voice off` to return to keyboard mode, or say `exit` to shut down.
+- Run `python voice_test.py` from the project root to test microphone capture and spoken output.
+- The current speech-to-text implementation uses Google's hosted recognition service. Recorded audio is sent to that service; do not use this mode for sensitive conversations.
+- The microphone index and recognition language can be configured with `ALFRED_MICROPHONE_INDEX` and `ALFRED_SPEECH_LANGUAGE`.
 
 ## Safety and privacy principles
 

@@ -1,0 +1,139 @@
+"""Safe, read-only file discovery and access for ALFRED on Windows."""
+
+import os
+from pathlib import Path
+import string
+
+# Skip operating-system, application-cache, and credential directories.
+EXCLUDED_DIRECTORY_NAMES = {
+    "$recycle.bin",
+    "system volume information",
+    "windows",
+    "program files",
+    "program files (x86)",
+    "programdata",
+    "appdata",
+    ".git",
+    ".venv",
+    "venv",
+    "node_modules",
+    "__pycache__",
+    ".ssh",
+    ".gnupg",
+    ".aws",
+    ".azure",
+    ".kube",
+}
+
+SENSITIVE_NAME_PARTS = (
+    ".env",
+    "password",
+    "credential",
+    "secret",
+    "token",
+    "private_key",
+    "id_rsa",
+    "id_ed25519",
+)
+
+READABLE_EXTENSIONS = {
+    ".txt", ".md", ".py", ".json", ".csv", ".log", ".yaml", ".yml",
+    ".ini", ".toml", ".xml", ".html", ".css", ".js", ".ts", ".ps1",
+    ".bat", ".sql", ".rst",
+}
+MAX_READ_BYTES = 1_000_000
+
+
+class FileAccessError(Exception):
+    """Raised when a requested file operation is not permitted or possible."""
+
+
+def get_search_roots():
+    """Return available local drive roots, such as C:\\ and D:\\."""
+    roots = []
+    for letter in string.ascii_uppercase:
+        root = Path(f"{letter}:\\")
+        if root.is_dir():
+            roots.append(root)
+    return roots
+
+
+def _is_sensitive_name(name):
+    lowered = name.casefold()
+    return any(part in lowered for part in SENSITIVE_NAME_PARTS)
+
+
+def _is_excluded_directory(name):
+    return name.casefold() in EXCLUDED_DIRECTORY_NAMES or name.startswith(".")
+
+
+def search_files(name, roots=None, max_results=20):
+    """Find files by case-insensitive filename fragment; never changes files."""
+    query = str(name).strip().casefold()
+    if not query:
+        raise FileAccessError("Enter part of a file name to search for.")
+    if max_results < 1:
+        raise FileAccessError("max_results must be at least 1.")
+
+    search_roots = [Path(root) for root in (roots if roots is not None else get_search_roots())]
+    matches = []
+
+    for root in search_roots:
+        if not root.is_dir():
+            continue
+        for current_root, directories, files in os.walk(root, topdown=True, onerror=lambda _error: None):
+            directories[:] = [
+                directory for directory in directories
+                if not _is_excluded_directory(directory)
+            ]
+            for filename in files:
+                if query in filename.casefold() and not _is_sensitive_name(filename):
+                    matches.append(str(Path(current_root) / filename))
+                    if len(matches) >= max_results:
+                        return matches
+    return matches
+
+
+def _is_on_allowed_drive(path):
+    """Allow paths only on currently available C: or D: drives."""
+    resolved = Path(path).resolve()
+    if os.name != "nt":
+        return False
+    drive = resolved.drive.casefold()
+    return drive in {"c:", "d:"}
+
+
+def open_file(path):
+    """Open an existing file with its Windows-registered application."""
+    target = Path(path).expanduser()
+    if not target.exists() or not target.is_file():
+        raise FileAccessError("That file does not exist or is not a regular file.")
+    if not _is_on_allowed_drive(target):
+        raise FileAccessError("ALFRED can currently open files only from C: or D:.")
+    if os.name != "nt":
+        raise FileAccessError("Opening files this way is supported on Windows only.")
+    os.startfile(str(target))
+    return f"Opening {target}."
+
+
+def read_text_file(path):
+    """Read a small, supported text file; block likely secrets and binary files."""
+    target = Path(path).expanduser()
+    if not target.exists() or not target.is_file():
+        raise FileAccessError("That file does not exist or is not a regular file.")
+    if not _is_on_allowed_drive(target):
+        raise FileAccessError("ALFRED can currently read files only from C: or D:.")
+    if _is_sensitive_name(target.name):
+        raise FileAccessError("I won't read a file whose name suggests it may contain credentials or secrets.")
+    if target.suffix.casefold() not in READABLE_EXTENSIONS:
+        raise FileAccessError(
+            "That file type is not enabled for text reading. I can read common text and code files."
+        )
+    if target.stat().st_size > MAX_READ_BYTES:
+        raise FileAccessError("That file is larger than the 1 MB reading limit.")
+    try:
+        return target.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        raise FileAccessError("This file is not valid UTF-8 text, so I won't try to display it.")
+    except OSError as error:
+        raise FileAccessError(f"Windows could not read that file: {error}") from error

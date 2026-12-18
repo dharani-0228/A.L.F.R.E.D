@@ -7,7 +7,8 @@ from memory.long_term_memory import (
     save_memory,
     get_memories,
     delete_memory,
-    replace_memory
+    replace_memory,
+    get_memory_history
 )
 
 
@@ -27,7 +28,7 @@ def main():
     print("Memory: remember: <information>")
     print("Categorized: remember preference: <information>")
     print("Categories: preference, project, personal, instruction, general")
-    print("View: memories | memories preference")
+    print("View: memories | memories preference | memory history")
     print("Type 'mode' to check the current mode.")
     print("Type 'exit' to shut down.")
 
@@ -96,6 +97,22 @@ def main():
                 print("ALFRED:", save_memory(information))
             else:
                 print("ALFRED: Please provide information to remember.")
+
+            continue
+
+        # Show previous versions that were archived during replacement.
+        if user_message.lower() == "memory history":
+            history = get_memory_history()
+
+            if not history:
+                print("ALFRED: No archived memory versions found.")
+            else:
+                print("ALFRED: Archived memory versions:")
+                for record in history:
+                    print(
+                        f"Memory ID: {record[0]} | Category: {record[2]} | "
+                        f"Archived: {record[3]} | Previous text: {record[1]}"
+                    )
 
             continue
 

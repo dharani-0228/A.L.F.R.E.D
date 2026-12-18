@@ -1,4 +1,3 @@
-
 import unittest
 from unittest.mock import patch
 
@@ -10,15 +9,50 @@ class TestALFREDRouter(unittest.TestCase):
     def test_simple_task_uses_local(self):
         self.assertEqual(classify_task("Hello ALFRED"), "local")
 
-    def test_private_task_uses_local(self):
+    def test_password_request_uses_local(self):
         self.assertEqual(classify_task("What is my password?"), "local")
 
-    def test_complex_task_uses_cloud(self):
-        self.assertEqual(classify_task("Debug this Python error"), "cloud")
-
-    def test_private_task_overrides_complexity(self):
+    def test_personal_data_overrides_complexity(self):
         self.assertEqual(
-            classify_task("Debug my password problem"),
+            classify_task("Analyze my bank statement and explain the errors"),
+            "local"
+        )
+
+    def test_complex_debugging_uses_cloud(self):
+        self.assertEqual(
+            classify_task("Debug this Python error and explain how to fix it"),
+            "cloud"
+        )
+
+    def test_code_generation_uses_cloud(self):
+        self.assertEqual(
+            classify_task("Write a Python function to sort these records"),
+            "cloud"
+        )
+
+    def test_comparison_uses_cloud(self):
+        self.assertEqual(
+            classify_task("Compare Python and Java for backend development"),
+            "cloud"
+        )
+
+    def test_technical_word_alone_does_not_force_local(self):
+        # "Private" is a programming concept here, not personal information.
+        self.assertEqual(
+            classify_task("Explain private methods in Python"),
+            "cloud"
+        )
+
+    def test_memory_word_alone_does_not_force_local(self):
+        # This is a programming question, not a request about saved user memory.
+        self.assertEqual(
+            classify_task("Explain how memory management works in Python"),
+            "cloud"
+        )
+
+    def test_email_composition_is_not_assumed_sensitive(self):
+        self.assertEqual(
+            classify_task("Write a polite email to my professor asking for an extension"),
             "local"
         )
 
@@ -51,6 +85,12 @@ class TestALFREDRouter(unittest.TestCase):
         mock_cloud.assert_called_once()
         mock_local.assert_called_once()
         self.assertEqual(response, "Local fallback response")
+
+    def test_invalid_mode_is_rejected(self):
+        self.assertEqual(
+            ask_ai("Hello ALFRED", model="unknown"),
+            "Unknown AI model requested."
+        )
 
 
 if __name__ == "__main__":

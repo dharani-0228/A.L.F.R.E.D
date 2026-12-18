@@ -13,12 +13,12 @@ class TestALFREDLocalAI(unittest.TestCase):
     def tearDown(self):
         local_ai.conversation_history.clear()
 
-    @patch("ai_engine.local_ai.get_memories", return_value=[])
+    @patch("ai_engine.local_ai.search_memories", return_value=[])
     @patch("ai_engine.local_ai.urllib.request.urlopen")
     def test_returns_content_and_disables_thinking(
         self,
         mock_urlopen,
-        mock_get_memories
+        mock_search_memories
     ):
         mock_response = MagicMock()
         mock_response.__enter__.return_value.read.return_value = (
@@ -46,12 +46,12 @@ class TestALFREDLocalAI(unittest.TestCase):
             "Hello"
         )
 
-    @patch("ai_engine.local_ai.get_memories", return_value=[])
+    @patch("ai_engine.local_ai.search_memories", return_value=[])
     @patch("ai_engine.local_ai.urllib.request.urlopen")
     def test_empty_content_is_not_saved_to_history(
         self,
         mock_urlopen,
-        mock_get_memories
+        mock_search_memories
     ):
         mock_response = MagicMock()
         mock_response.__enter__.return_value.read.return_value = (

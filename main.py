@@ -1,4 +1,5 @@
 from ai_engine.ai_router import ask_ai
+from memory.memory_suggestions import detect_memory_suggestion
 
 from memory.long_term_memory import (
     MEMORY_CATEGORIES,
@@ -142,6 +143,38 @@ def main():
         response = ask_ai(user_message, model=current_mode)
 
         print("\nALFRED:", response)
+
+        # Suggest useful memories only after normal conversation turns.
+        # The detector never saves anything; explicit approval is required.
+        suggestion = detect_memory_suggestion(user_message)
+
+        if suggestion:
+            print(
+                "\nALFRED: This may be useful to remember:"
+                f" {suggestion['information']}"
+            )
+            print(f"ALFRED: Suggested category: {suggestion['category']}")
+
+            while True:
+                approval = input(
+                    "ALFRED: Would you like me to save this? (yes/no): "
+                ).strip().lower()
+
+                if approval in ("yes", "y"):
+                    print(
+                        "ALFRED:",
+                        save_memory(
+                            suggestion["information"],
+                            category=suggestion["category"]
+                        )
+                    )
+                    break
+
+                if approval in ("no", "n"):
+                    print("ALFRED: Understood. I won't save it.")
+                    break
+
+                print("ALFRED: Please answer yes or no.")
 
 
 if __name__ == "__main__":

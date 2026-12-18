@@ -1,23 +1,40 @@
-
 from ai_engine.local_ai import ask_local_ai
 from ai_engine.cloud_ai import ask_cloud_ai
 
 
+# Messages containing these terms are kept on the local model.
+# This is a conservative keyword check, not a guarantee of sensitive-data detection.
 PRIVATE_KEYWORDS = (
-    "my password",
-    "my api key",
-    "my secret",
-    "my personal information",
-    "my private information",
-    "my saved memories",
+    "password",
+    "passcode",
+    "api key",
+    "api token",
+    "access token",
+    "secret",
+    "credential",
+    "private",
+    "personal",
+    "memory",
     "remember:",
     "forget:",
-    "my email",
-    "my phone number",
-    "my address",
-    "my account"
+    "email",
+    "phone number",
+    "mobile number",
+    "address",
+    "medical",
+    "health",
+    "bank",
+    "banking",
+    "financial",
+    "credit card",
+    "debit card",
+    "account number",
+    "identity",
+    "aadhaar",
+    "pan card"
 )
 
+# Tasks that may benefit from a more capable cloud model.
 COMPLEX_KEYWORDS = (
     "debug",
     "debugging",
@@ -43,11 +60,11 @@ def classify_task(message):
 
     text = message.lower()
 
-    # Keep private tasks on the local computer.
+    # Privacy takes priority over complexity.
     if any(keyword in text for keyword in PRIVATE_KEYWORDS):
         return "local"
 
-    # Send potentially complex tasks to cloud AI.
+    # Route clearly complex tasks to cloud AI.
     if any(keyword in text for keyword in COMPLEX_KEYWORDS):
         return "cloud"
 

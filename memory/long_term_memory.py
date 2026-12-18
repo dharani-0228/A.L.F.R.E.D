@@ -1,10 +1,22 @@
 import re
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 
 
 # Store ALFRED's memory inside the project folder.
 DATABASE_PATH = Path(__file__).resolve().parent / "alfred_memory.db"
+
+
+@contextmanager
+def _database_connection():
+    """Commit or roll back database work, then always close the SQLite connection."""
+    connection = sqlite3.connect(DATABASE_PATH)
+    try:
+        with connection:
+            yield connection
+    finally:
+        connection.close()
 
 MEMORY_CATEGORIES = ("general", "preference", "project", "personal", "instruction")
 
@@ -20,7 +32,7 @@ _SEARCH_STOP_WORDS = {
 
 def initialise_memory():
 
-    with sqlite3.connect(DATABASE_PATH) as connection:
+    with _database_connection() as connection:
         connection.execute("""
             CREATE TABLE IF NOT EXISTS memories (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -58,7 +70,7 @@ def save_memory(information, category="general"):
 
     initialise_memory()
 
-    with sqlite3.connect(DATABASE_PATH) as connection:
+    with _database_connection() as connection:
         connection.execute(
             "INSERT INTO memories (information, category) VALUES (?, ?)",
             (information.strip(), category)
@@ -71,7 +83,7 @@ def get_memories(category=None):
 
     initialise_memory()
 
-    with sqlite3.connect(DATABASE_PATH) as connection:
+    with _database_connection() as connection:
         if category is None:
             results = connection.execute(
                 "SELECT id, information, created_at, category FROM memories ORDER BY id"
@@ -143,7 +155,7 @@ def delete_memory(memory_id):
 
     initialise_memory()
 
-    with sqlite3.connect(DATABASE_PATH) as connection:
+    with _database_connection() as connection:
         cursor = connection.execute(
             "DELETE FROM memories WHERE id = ?",
             (memory_id,)

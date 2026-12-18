@@ -1,3 +1,4 @@
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -33,6 +34,18 @@ class TestLongTermMemory(unittest.TestCase):
         records = get_memories()
         self.assertEqual(len(records), 1)
         self.assertIn("Python", records[0][1])
+        self.assertEqual(records[0][3], "general")
+
+    def test_save_memory_with_category(self):
+        save_memory("I prefer concise explanations.", category="preference")
+        records = get_memories(category="preference")
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0][3], "preference")
+
+    def test_reject_unknown_category(self):
+        result = save_memory("Some information", category="unknown")
+        self.assertIn("Invalid category", result)
+        self.assertEqual(get_memories(), [])
 
     def test_search_returns_relevant_memory(self):
         save_memory("My favourite programming language is Python.")
@@ -40,6 +53,13 @@ class TestLongTermMemory(unittest.TestCase):
         results = search_memories("Help me with Python programming")
         self.assertEqual(len(results), 1)
         self.assertIn("Python", results[0][1])
+
+    def test_search_can_filter_by_category(self):
+        save_memory("I use Python for projects.", category="project")
+        save_memory("I prefer Python tutorials.", category="preference")
+        results = search_memories("Python", category="project")
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0][3], "project")
 
     def test_search_does_not_return_unrelated_memories(self):
         save_memory("I prefer dark mode in my code editor.")
@@ -55,6 +75,27 @@ class TestLongTermMemory(unittest.TestCase):
         memory_id = get_memories()[0][0]
         self.assertTrue(delete_memory(memory_id))
         self.assertEqual(get_memories(), [])
+
+    def test_existing_database_is_migrated_without_losing_data(self):
+        with sqlite3.connect(self.database_path) as connection:
+            connection.execute("DROP TABLE memories")
+            connection.execute("""
+                CREATE TABLE memories (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    information TEXT NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+            connection.execute(
+                "INSERT INTO memories (information) VALUES (?)",
+                ("Old saved memory",)
+            )
+
+        initialise_memory()
+        records = get_memories()
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0][1], "Old saved memory")
+        self.assertEqual(records[0][3], "general")
 
 
 if __name__ == "__main__":

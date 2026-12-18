@@ -1,4 +1,5 @@
 from ai_engine.ai_router import ask_ai
+from computer.app_discovery import open_discovered_application
 from interface.voice_assistant import listen, speak, VoiceInputError
 from memory.memory_suggestions import detect_memory_suggestion
 from memory.memory_conflicts import find_memory_conflicts
@@ -66,6 +67,22 @@ def main():
         if user_message.lower() in ("voice off", "stop voice", "disable voice"):
             voice_enabled = False
             print("ALFRED: Voice mode deactivated. Keyboard mode restored.")
+            continue
+
+        # Open applications found in the Windows Start Menu.
+        command_parts = user_message.strip().split(maxsplit=1)
+        if (
+            len(command_parts) == 2
+            and command_parts[0].lower() in ("open", "launch", "start")
+        ):
+            application_name = command_parts[1].strip()
+            result = open_discovered_application(application_name)
+            print("ALFRED:", result)
+            if voice_enabled:
+                try:
+                    speak(result)
+                except RuntimeError as error:
+                    print(f"ALFRED: {error}")
             continue
 
         # Change or display the AI mode.

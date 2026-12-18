@@ -2,7 +2,6 @@
 
 import os
 from pathlib import Path
-import string
 
 # Skip operating-system, application-cache, and credential directories.
 EXCLUDED_DIRECTORY_NAMES = {
@@ -64,7 +63,13 @@ def _is_sensitive_name(name):
 
 
 def _is_sensitive_path(path):
-    return any(_is_sensitive_name(part) for part in Path(path).parts)
+    parts = Path(path).parts
+    return any(
+        _is_sensitive_name(part)
+        or part.casefold() in EXCLUDED_DIRECTORY_NAMES
+        or part.startswith(".")
+        for part in parts
+    )
 
 
 def _is_excluded_directory(name):
@@ -128,7 +133,9 @@ def read_text_file(path):
     if not _is_on_allowed_drive(target):
         raise FileAccessError("ALFRED can currently read files only from C: or D:.")
     if _is_sensitive_path(target):
-        raise FileAccessError("I won't read a path whose name suggests it may contain credentials or secrets.")
+        raise FileAccessError(
+            "I won't read a path inside a protected or hidden folder, or one whose name suggests it may contain credentials or secrets."
+        )
     if target.suffix.casefold() not in READABLE_EXTENSIONS:
         raise FileAccessError(
             "That file type is not enabled for text reading. I can read common text and code files."

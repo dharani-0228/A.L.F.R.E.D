@@ -51,7 +51,7 @@ class FileAccessError(Exception):
 def get_search_roots():
     """Return available local drive roots, such as C:\\ and D:\\."""
     roots = []
-    for letter in string.ascii_uppercase:
+    for letter in ("C", "D"):
         root = Path(f"{letter}:\\")
         if root.is_dir():
             roots.append(root)
@@ -61,6 +61,10 @@ def get_search_roots():
 def _is_sensitive_name(name):
     lowered = name.casefold()
     return any(part in lowered for part in SENSITIVE_NAME_PARTS)
+
+
+def _is_sensitive_path(path):
+    return any(_is_sensitive_name(part) for part in Path(path).parts)
 
 
 def _is_excluded_directory(name):
@@ -123,8 +127,8 @@ def read_text_file(path):
         raise FileAccessError("That file does not exist or is not a regular file.")
     if not _is_on_allowed_drive(target):
         raise FileAccessError("ALFRED can currently read files only from C: or D:.")
-    if _is_sensitive_name(target.name):
-        raise FileAccessError("I won't read a file whose name suggests it may contain credentials or secrets.")
+    if _is_sensitive_path(target):
+        raise FileAccessError("I won't read a path whose name suggests it may contain credentials or secrets.")
     if target.suffix.casefold() not in READABLE_EXTENSIONS:
         raise FileAccessError(
             "That file type is not enabled for text reading. I can read common text and code files."

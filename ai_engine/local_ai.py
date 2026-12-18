@@ -1,4 +1,3 @@
-
 import json
 import urllib.request
 import urllib.error
@@ -15,64 +14,93 @@ conversation_history = []
 
 def ask_local_ai(message):
 
-    conversation_history.append({
+    # Build the next conversation without saving it until a valid answer
+    # has been received. This prevents failed/empty turns from polluting
+    # future prompts.
+    next_history = conversation_history[-19:] + [{
         "role": "user",
         "content": message
-    })
-
-    # Retrieve saved long-term memories.
-    saved_memories = get_memories()
-
-    memory_context = ""
-
-    if saved_memories:
-        memory_context = "\n\nUSER'S SAVED MEMORIES:\n"
-
-        for record in saved_memories[-20:]:
-            memory_context += f"- {record[1]}\n"
-
-    # Combine personality and saved memories.
-    system_prompt = ALFRED_PERSONALITY + memory_context
-
-    messages = [
-        {
-            "role": "system",
-            "content": system_prompt
-        }
-    ] + conversation_history[-20:]
-
-    data = {
-        "model": MODEL,
-        "messages": messages,
-        "stream": False
-    }
-
-    request_data = json.dumps(data).encode("utf-8")
-
-    request = urllib.request.Request(
-        OLLAMA_URL,
-        data=request_data,
-        headers={"Content-Type": "application/json"},
-        method="POST"
-    )
+    }]
 
     try:
+        # Retrieve saved long-term memories.
+        saved_memories = get_memories()
+
+        memory_context = ""
+
+        if saved_memories:
+            memory_context = "\n\nUSER'S SAVED MEMORIES:\n"
+
+            for record in saved_memories[-20:]:
+                memory_context += f"- {record[1]}\n"
+
+        # Combine personality and saved memories.
+        system_prompt = ALFRED_PERSONALITY + memory_context
+
+        messages = [
+            {
+                "role": "system",
+                "content": system_prompt
+            }
+        ] + next_history
+
+        data = {
+            "model": MODEL,
+            "messages": messages,
+            "stream": False,
+            # Ollama supports this top-level parameter for thinking models.
+            # We want the final answer in message.content, not a thinking trace.
+            "think": False
+        }
+
+        request_data = json.dumps(data).encode("utf-8")
+
+        request = urllib.request.Request(
+            OLLAMA_URL,
+            data=request_data,
+            headers={"Content-Type": "application/json"},
+            method="POST"
+        )
+
         with urllib.request.urlopen(request, timeout=120) as response:
             result = json.loads(response.read().decode("utf-8"))
 
-        answer = result["message"]["content"]
+        assistant_message = result.get("message", {})
+        answer = assistant_message.get("content", "")
 
-        conversation_history.append({
-            "role": "assistant",
-            "content": answer
-        })
+        if not isinstance(answer, str) or not answer.strip():
+            # Do not expose or use the separate reasoning/thinking field
+            # as a user-facing answer.
+            print(
+                "NEMOTRON DIAGNOSTIC: Ollama returned an empty "
+                "message.content field."
+            )
+            return (
+                "Nemotron returned an empty response. "
+                "Please try again."
+            )
+
+        # Save only completed, non-empty exchanges.
+        conversation_history.extend([
+            next_history[-1],
+            {
+                "role": "assistant",
+                "content": answer
+            }
+        ])
+
+        # Keep the in-memory conversation bounded.
+        del conversation_history[:-20]
 
         return answer
 
     except urllib.error.URLError as error:
-        conversation_history.pop()
         return f"Connection error: {error}"
 
+    except (KeyError, TypeError, ValueError) as error:
+        print("NEMOTRON RESPONSE ERROR:", type(error).__name__)
+        return "Nemotron returned an invalid response."
+
     except Exception as error:
-        conversation_history.pop()
+        print("NEMOTRON ERROR:", type(error).__name__)
         return f"Error: {error}"

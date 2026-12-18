@@ -9,9 +9,9 @@ import pyttsx3
 import speech_recognition as sr
 
 
-# This was the built-in Realtek microphone on the developer's laptop.
-# Change this index if Windows enumerates microphones differently.
-MICROPHONE_DEVICE_INDEX = int(os.getenv("ALFRED_MICROPHONE_INDEX", "1"))
+# None tells SpeechRecognition/PyAudio to use Windows' current default input.
+# This avoids saving a separate device index for each Bluetooth headset.
+MICROPHONE_DEVICE_INDEX = None
 SPEECH_LANGUAGE = os.getenv("ALFRED_SPEECH_LANGUAGE", "en-IN")
 
 # Reuse the recognizer so its noise calibration and energy threshold persist
@@ -50,7 +50,7 @@ def listen(timeout=5, phrase_time_limit=10):
     except (OSError, AttributeError) as exc:
         raise VoiceInputError(
             "I couldn't access the microphone. Check Windows microphone permissions "
-            "and the ALFRED_MICROPHONE_INDEX setting."
+            "and select the intended input device as the Windows default microphone."
         ) from exc
 
     try:

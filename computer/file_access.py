@@ -134,6 +134,12 @@ def read_text_file(path):
     target = Path(path).expanduser()
     if not target.exists() or not target.is_file():
         raise FileAccessError("That file does not exist or is not a regular file.")
+    try:
+        # Resolve links before checking protections so a harmless-looking
+        # shortcut cannot point into a protected folder or secret file.
+        target = target.resolve(strict=True)
+    except OSError as error:
+        raise FileAccessError(f"Windows could not resolve that file: {error}") from error
     if not _is_on_allowed_drive(target):
         raise FileAccessError("ALFRED can currently read files only from C: or D:.")
     if _is_sensitive_path(target):

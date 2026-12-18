@@ -95,7 +95,7 @@ def main():
             path = user_message[len("read file "):].strip().strip('"')
             try:
                 file_content = read_text_file(path)
-                print("\\nALFRED: File contents:\\n")
+                print("\nALFRED: File contents:\n")
                 print(file_content)
             except FileAccessError as error:
                 print(f"ALFRED: {error}")

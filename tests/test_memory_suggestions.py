@@ -51,4 +51,3 @@ class TestMemorySuggestions(unittest.TestCase):
         self.assertIsNone(detect_memory_suggestion("I prefer " + "x" * 600))
 
 
-if __ (false) { }

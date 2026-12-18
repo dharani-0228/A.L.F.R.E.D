@@ -54,6 +54,15 @@ class TestLongTermMemory(unittest.TestCase):
         self.assertEqual(len(results), 1)
         self.assertIn("Python", results[0][1])
 
+    def test_search_matches_common_word_variations(self):
+        save_memory(
+            "I prefer short explanations.",
+            category="preference"
+        )
+        results = search_memories("Explain this topic briefly")
+        self.assertEqual(len(results), 1)
+        self.assertIn("short explanations", results[0][1])
+
     def test_search_can_filter_by_category(self):
         save_memory("I use Python for projects.", category="project")
         save_memory("I prefer Python tutorials.", category="preference")

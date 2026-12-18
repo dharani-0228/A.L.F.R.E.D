@@ -1,4 +1,5 @@
 from ai_engine.ai_router import ask_ai
+from interface.voice_assistant import listen, speak, VoiceInputError
 from memory.memory_suggestions import detect_memory_suggestion
 from memory.memory_conflicts import find_memory_conflicts
 
@@ -15,6 +16,7 @@ from memory.long_term_memory import (
 def main():
 
     current_mode = "auto"
+    voice_enabled = False
 
     print("=" * 45)
     print("          ALFRED AI SYSTEM")
@@ -29,19 +31,41 @@ def main():
     print("Categorized: remember preference: <information>")
     print("Categories: preference, project, personal, instruction, general")
     print("View: memories | memories preference | memory history")
+    print("Voice mode: type voice on to enable hands-free interaction.")
     print("Type 'mode' to check the current mode.")
     print("Type 'exit' to shut down.")
 
     while True:
 
         print()
-        user_message = input("YOU: ").strip()
+        if voice_enabled:
+            try:
+                user_message = listen()
+            except VoiceInputError as error:
+                print(f"ALFRED: {error}")
+                continue
+        else:
+            user_message = input("YOU: ").strip()
 
         if user_message.lower() == "exit":
             print("ALFRED: Goodbye!")
             break
 
         if not user_message:
+            continue
+
+        if user_message.lower() in ("voice on", "start voice", "enable voice"):
+            voice_enabled = True
+            print("ALFRED: Voice mode activated. Say voice off to return to keyboard mode.")
+            try:
+                speak("Voice mode activated. I am listening.")
+            except RuntimeError as error:
+                print(f"ALFRED: {error}")
+            continue
+
+        if user_message.lower() in ("voice off", "stop voice", "disable voice"):
+            voice_enabled = False
+            print("ALFRED: Voice mode deactivated. Keyboard mode restored.")
             continue
 
         # Change or display the AI mode.
@@ -162,6 +186,11 @@ def main():
         response = ask_ai(user_message, model=current_mode)
 
         print("\nALFRED:", response)
+        if voice_enabled:
+            try:
+                speak(response)
+            except RuntimeError as error:
+                print(f"ALFRED: {error}")
 
         # Suggest useful memories only after normal conversation turns.
         # The detector never saves anything; explicit approval is required.

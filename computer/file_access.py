@@ -73,7 +73,11 @@ def _is_sensitive_path(path):
 
 
 def _is_excluded_directory(name):
-    return name.casefold() in EXCLUDED_DIRECTORY_NAMES or name.startswith(".")
+    return (
+        name.casefold() in EXCLUDED_DIRECTORY_NAMES
+        or name.startswith(".")
+        or _is_sensitive_name(name)
+    )
 
 
 def search_files(name, roots=None, max_results=20):

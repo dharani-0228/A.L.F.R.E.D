@@ -1,6 +1,7 @@
 from ai_engine.ai_router import ask_ai
 
 from memory.long_term_memory import (
+    MEMORY_CATEGORIES,
     save_memory,
     get_memories,
     delete_memory
@@ -20,9 +21,12 @@ def main():
     print("Cloud AI: Groq")
     print(f"AI mode: {current_mode.upper()}")
     print("Commands: mode local | mode cloud | mode auto")
+    print("Memory: remember: <information>")
+    print("Categorized: remember preference: <information>")
+    print("Categories: preference, project, personal, instruction, general")
+    print("View: memories | memories preference")
     print("Type 'mode' to check the current mode.")
     print("Type 'exit' to shut down.")
-    print("Type 'memories' to view saved information.")
 
     while True:
 
@@ -60,6 +64,27 @@ def main():
 
             continue
 
+        # Save either a general memory or a memory with a category.
+        if user_message.lower().startswith("remember "):
+            command = user_message[9:]
+            category, separator, information = command.partition(":")
+
+            if not separator:
+                print("ALFRED: Use 'remember category: information'.")
+                continue
+
+            category = category.strip().lower()
+            information = information.strip()
+
+            if category not in MEMORY_CATEGORIES:
+                print("ALFRED: Choose one of these categories:", ", ".join(MEMORY_CATEGORIES))
+            elif not information:
+                print("ALFRED: Please provide information to remember.")
+            else:
+                print("ALFRED:", save_memory(information, category=category))
+
+            continue
+
         if user_message.lower().startswith("remember:"):
 
             information = user_message[9:].strip()
@@ -71,17 +96,27 @@ def main():
 
             continue
 
-        if user_message.lower() == "memories":
+        # Show all memories or only one category.
+        if user_message.lower() == "memories" or user_message.lower().startswith("memories "):
 
-            records = get_memories()
+            parts = user_message.lower().split()
+            category = parts[1] if len(parts) == 2 else None
+
+            if len(parts) > 2 or (category and category not in MEMORY_CATEGORIES):
+                print("ALFRED: Use 'memories' or 'memories category'.")
+                continue
+
+            records = get_memories(category=category)
 
             if not records:
-                print("ALFRED: Your memory is currently empty.")
+                print("ALFRED: No saved memories found.")
             else:
                 print("ALFRED: Your saved memories:")
-
                 for record in records:
-                    print(f"ID: {record[0]} | {record[1]}")
+                    print(
+                        f"ID: {record[0]} | Category: {record[3]} | "
+                        f"{record[1]}"
+                    )
 
             continue
 

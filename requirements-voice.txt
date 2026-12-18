@@ -1,0 +1,4 @@
+# Additional dependencies for ALFRED voice input and output
+SpeechRecognition>=3.10,<4
+PyAudio>=0.2.14
+pyttsx3>=2.90

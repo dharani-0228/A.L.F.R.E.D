@@ -38,6 +38,30 @@ def get_screen_size() -> tuple[int, int]:
         raise DesktopControlError(f"Could not read screen size: {error}") from error
 
 
+def get_mouse_position() -> tuple[int, int]:
+    """Return the current mouse pointer coordinates."""
+    try:
+        position = _get_pyautogui().position()
+        return int(position.x), int(position.y)
+    except DesktopControlError:
+        raise
+    except Exception as error:
+        raise DesktopControlError(f"Could not read mouse position: {error}") from error
+
+
+def capture_screen():
+    """Capture the current screen and return a PIL image for later visual analysis.
+
+    The image is returned in memory and is not automatically saved or uploaded.
+    """
+    try:
+        return _get_pyautogui().screenshot()
+    except DesktopControlError:
+        raise
+    except Exception as error:
+        raise DesktopControlError(f"Screen capture failed: {error}") from error
+
+
 def _validate_coordinates(x: int, y: int, pyautogui) -> tuple[int, int]:
     if isinstance(x, bool) or isinstance(y, bool) or not isinstance(x, int) or not isinstance(y, int):
         raise DesktopControlError("Screen coordinates must be whole numbers.")
@@ -75,6 +99,21 @@ def move_mouse(x: int, y: int) -> str:
         raise
     except Exception as error:
         raise DesktopControlError(f"Mouse movement failed: {error}") from error
+
+
+def drag_to(x: int, y: int, duration: float = 0.5) -> str:
+    """Drag from the current pointer position to an explicitly supplied point."""
+    if isinstance(duration, bool) or not isinstance(duration, (int, float)) or not 0.1 <= duration <= 5:
+        raise DesktopControlError("Drag duration must be between 0.1 and 5 seconds.")
+    try:
+        pyautogui = _get_pyautogui()
+        x, y = _validate_coordinates(x, y, pyautogui)
+        pyautogui.moveTo(x, y, duration=duration)
+        return f"Dragged the pointer to ({x}, {y})."
+    except DesktopControlError:
+        raise
+    except Exception as error:
+        raise DesktopControlError(f"Drag failed: {error}") from error
 
 
 def type_text(text: str) -> str:

@@ -2,7 +2,9 @@ name: ALFRED tests
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - 'alfred/**'
   pull_request:
     branches: [main]
 

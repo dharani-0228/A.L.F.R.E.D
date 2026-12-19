@@ -116,6 +116,8 @@ class AlfredDesktopApp:
         self.zoom_level = 1.0
         self._zoom_fonts = {}
         self._zoom_base_sizes = {}
+        self._zoom_original_widget_fonts = {}
+        self._zoom_original_tag_fonts = {}
 
         root.title("ALFRED — Personal AI")
         root.geometry("1180x760")
@@ -158,15 +160,13 @@ class AlfredDesktopApp:
     def _set_zoom(self, level):
         """Scale interface fonts while keeping the window layout compact."""
         self.zoom_level = max(0.8, min(1.8, round(level, 2)))
-        self._zoom_fonts.clear()
-        self._zoom_base_sizes.clear()
         self._apply_zoom_to_tree(self.root)
         if hasattr(self, "transcript"):
             for tag in self.transcript.tag_names():
-                font_spec = self.transcript.tag_cget(tag, "font")
-                if font_spec:
-                    font = self._scaled_font(font_spec)
-                    self.transcript.tag_configure(tag, font=font)
+                current_font = self.transcript.tag_cget(tag, "font")
+                if current_font:
+                    original_font = self._zoom_original_tag_fonts.setdefault(tag, current_font)
+                    self.transcript.tag_configure(tag, font=self._scaled_font(original_font))
         self.status.set(
             f"ZOOM · {round(self.zoom_level * 100)}%"
         )
@@ -186,9 +186,11 @@ class AlfredDesktopApp:
 
     def _apply_zoom_to_tree(self, widget):
         try:
-            font_spec = widget.cget("font")
-            if font_spec:
-                widget.configure(font=self._scaled_font(font_spec))
+            current_font = widget.cget("font")
+            if current_font:
+                key = str(widget)
+                original_font = self._zoom_original_widget_fonts.setdefault(key, current_font)
+                widget.configure(font=self._scaled_font(original_font))
         except (self.tk.TclError, TypeError, ValueError):
             pass
         for child in widget.winfo_children():

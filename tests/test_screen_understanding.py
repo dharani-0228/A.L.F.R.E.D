@@ -1,6 +1,6 @@
 import pytest
 
-from computer import screen_understanding
+from computer import screen_understanding, visual_detection
 
 
 def test_understand_screen_combines_local_layers(monkeypatch):
@@ -21,16 +21,8 @@ def test_understand_screen_combines_local_layers(monkeypatch):
             "confidence": 0.95, "center": {"x": 10, "y": 20},
         },
     )
-    monkeypatch.setattr(
-        "computer.visual_detection",
-        "TEMPLATE_DIRECTORY",
-        __import__("pathlib").Path("computer/templates"),
-    )
-    monkeypatch.setattr(
-        "computer.visual_detection",
-        "_ALLOWED_IMAGE_EXTENSIONS",
-        {".png"},
-    )
+    monkeypatch.setattr(visual_detection, "TEMPLATE_DIRECTORY", __import__("pathlib").Path("computer/templates"))
+    monkeypatch.setattr(visual_detection, "_ALLOWED_IMAGE_EXTENSIONS", {".png"})
     monkeypatch.setattr(
         "computer.ui_inspection.inspect_window",
         lambda max_controls: {
@@ -93,11 +85,7 @@ def test_understand_screen_reports_ocr_failure_but_keeps_other_layers(monkeypatc
         raise RuntimeError("Tesseract unavailable")
 
     monkeypatch.setattr("computer.screen_vision.read_text_from_image", fail_ocr)
-    monkeypatch.setattr(
-        "computer.visual_detection",
-        "TEMPLATE_DIRECTORY",
-        __import__("pathlib").Path("missing-template-folder"),
-    )
+    monkeypatch.setattr(visual_detection, "TEMPLATE_DIRECTORY", __import__("pathlib").Path("missing-template-folder"))
     monkeypatch.setattr(
         "computer.ui_inspection.inspect_window",
         lambda max_controls: {

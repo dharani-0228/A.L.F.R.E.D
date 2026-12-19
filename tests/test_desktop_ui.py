@@ -3,7 +3,7 @@ import queue
 from interface.desktop_ui import AlfredDesktopApp, format_memory_records, format_screen_report, mode_notice
 
 
-def test_format_screen_report_includes_all_local_layers():
+def test_format_screen_report_is_clean_and_includes_local_status():
     report = {
         "ocr": {
             "status": "ok", "word_count": 3, "line_count": 1,
@@ -24,24 +24,28 @@ def test_format_screen_report_includes_all_local_layers():
 
     output = format_screen_report(report)
 
-    assert "Save changes" in output
+    assert "3 words across 1 lines" in output
+    assert "ACTIVE APPLICATION" in output
     assert "Editor" in output
-    assert "Button: Save" in output
     assert "save.png" in output
     assert "No screen content was sent to an AI service." in output
-    assert "Read-only inspection" in output
+    assert "read-only inspection" in output
+    assert "(12, 24)" not in output
+    assert "enabled=True" not in output
 
 
-def test_format_screen_report_handles_unavailable_layers():
+def test_format_screen_report_hides_technical_errors():
     output = format_screen_report({
         "ocr": {"status": "error", "error": "Tesseract missing"},
         "window": {"status": "error", "error": "UIA unavailable"},
         "icons": {"status": "no_templates", "templates_checked": 0, "matches": []},
     })
 
-    assert "Tesseract missing" in output
-    assert "UIA unavailable" in output
-    assert "no_templates" in output
+    assert "couldn't read the screen text" in output
+    assert "couldn't inspect the active application's controls" in output
+    assert "No custom icon references have been added yet." in output
+    assert "Tesseract missing" not in output
+    assert "UIA unavailable" not in output
 
 
 def test_format_memory_records_handles_empty_and_populated_records():

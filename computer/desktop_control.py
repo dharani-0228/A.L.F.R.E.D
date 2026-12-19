@@ -108,8 +108,8 @@ def drag_to(x: int, y: int, duration: float = 0.5) -> str:
     try:
         pyautogui = _get_pyautogui()
         x, y = _validate_coordinates(x, y, pyautogui)
-        pyautogui.moveTo(x, y, duration=duration)
-        return f"Dragged the pointer to ({x}, {y})."
+        pyautogui.dragTo(x, y, duration=duration, button="left")
+        return f"Dragged to ({x}, {y})."
     except DesktopControlError:
         raise
     except Exception as error:

@@ -1,8 +1,9 @@
 # ALFRED local screen understanding setup
 
-ALFRED's screen reader uses Tesseract OCR to recognise visible text locally.
-The Python package (`pytesseract`) is only a connector; the separate
-Tesseract OCR application must also be installed on Windows.
+ALFRED has three local screen-understanding layers:
+- Tesseract OCR reads visible text and estimates its position.
+- Windows UI Automation inspects accessible control metadata.
+- OpenCV template matching locates known icons from reference images.
 
 ## 1. Install the Python dependencies
 
@@ -15,9 +16,8 @@ python -m pip install -r requirements-desktop.txt
 ## 2. Install Tesseract OCR
 
 Install the Windows Tesseract OCR application and include English (`eng`)
-language data.
-
-## 3. Configure the executable path
+language data. The Python package is only a connector; the Tesseract
+application must also be installed.
 
 If Tesseract is installed in its usual location, run this in PowerShell:
 
@@ -25,61 +25,82 @@ If Tesseract is installed in its usual location, run this in PowerShell:
 $env:TESSERACT_CMD = "C:\Program Files\Tesseract-OCR\tesseract.exe"
 ```
 
-Change the path if you installed it elsewhere. This setting applies only to
-the current PowerShell window.
+Change the path if needed. This setting applies only to the current PowerShell
+window.
 
-## What ALFRED can understand
+## 3. Add reference icons for visual matching
 
-- Recognise visible words and their confidence scores.
-- Group words into readable lines and estimate each line's bounding box.
-- Find a phrase such as `Save changes`, even when it contains multiple words.
-- Read the whole screen or a selected rectangular region.
-- Filter out low-confidence OCR results when needed.
+Place small, clear reference images directly inside:
+
+```text
+computer/templates/
+```
+
+Supported formats are PNG, JPG, JPEG, and BMP; each file must be 5 MB or
+smaller. Use a close crop of the icon, without large surrounding areas. For
+example, a file named `save.png` can be searched for by its exact filename.
+
+```python
+from computer.visual_detection import find_template_on_screen
+
+result = find_template_on_screen("save.png", threshold=0.88)
+print(result)
+```
+
+To search only part of the display, provide a rectangle as
+`(left, top, width, height)`:
+
+```python
+result = find_template_on_screen(
+    "save.png",
+    threshold=0.88,
+    region=(0, 0, 900, 600),
+)
+print(result)
+```
+
+The result includes whether a match passed the threshold, its confidence,
+and the estimated bounding box and centre coordinates. A threshold closer to
+1.0 is stricter. Start around 0.88 and adjust only after testing.
+
+Important limitations:
+- This is reference-image matching, not general object or icon recognition.
+- It works best when the on-screen icon looks very similar in size, colour,
+  theme, and scale to the saved reference.
+- It may miss icons after theme, DPI, resolution, or application changes.
+- Repeated similar icons can produce ambiguous matches.
+- A match is only a visual suggestion, not proof that clicking it is safe.
+- This module does not click, type, save screenshots, or upload images.
+
+## 4. OCR text recognition
 
 The Python functions are in `computer/screen_vision.py`:
 - `read_screen_text()` returns individual recognised words.
 - `read_screen_layout()` returns words and grouped text lines.
 - `find_text_on_screen("Save changes")` returns matching line locations.
 
-## Privacy and safety
+OCR runs locally through Tesseract. Screenshots are held in memory; this
+module does not save or upload them. OCR can misread text and its positions
+are estimates.
 
-- OCR runs locally through Tesseract.
-- Screenshots are held in memory; this module does not save them or upload them.
-- OCR positions are estimates. Text near a button does not prove the button is
-  clickable, and OCR can misread text.
-- This module only identifies text. It does not click, type, or make decisions.
-  A later action layer must verify the target and follow the user's instruction.
+## 5. Windows UI Automation inspection
 
-## Windows UI element inspection
-
-ALFRED can also inspect Windows' built-in UI Automation metadata through
-`pywinauto`. This can reveal control names, types, enabled state and screen
-bounds in applications that expose accessible UI information.
-
-Install the updated optional dependencies using the command above. No separate
-Windows UI Automation service needs to be installed; this uses Windows'
-accessibility interfaces.
-
-Python examples:
+ALFRED can inspect Windows UI Automation metadata through `pywinauto`.
+This can reveal control names, types, enabled state, and screen bounds in
+applications that expose accessible information.
 
 ```python
 from computer.ui_inspection import list_windows, inspect_window
 
-# Show visible window titles.
 print(list_windows())
-
-# Inspect the currently active window.
 print(inspect_window())
-
-# Inspect a specific window by its exact title (case-insensitive).
 print(inspect_window("Calculator"))
 ```
 
 Privacy and limitations:
-- This feature reads UI metadata locally; it does not click or type.
+- Inspection reads UI metadata locally; it does not click or type.
 - Editable-field names are redacted and password controls are skipped.
-- It does not read the contents typed into fields.
+- It does not read text typed into fields.
 - Some applications expose incomplete UI Automation information.
-- Results are limited to a maximum number of controls to avoid huge output.
 - A detected control is not automatically safe to activate. ALFRED must
   verify the target and obey the user's instruction before a later action.

@@ -2,3 +2,5 @@
 pyautogui>=0.9.54,<1
 pytesseract>=0.3.13,<1
 pywinauto>=0.6.9,<1
+# Local reference-image matching for known screen icons
+opencv-python-headless>=4.10,<5

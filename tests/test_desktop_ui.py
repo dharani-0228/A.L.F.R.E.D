@@ -99,3 +99,75 @@ def test_mode_notice_explains_local_and_cloud_routing():
     assert "Groq" in mode_notice("cloud")
     assert "not a guarantee" in mode_notice("auto")
     assert "Ollama" in mode_notice("local")
+
+
+
+def test_floating_orb_expands_existing_window_and_can_collapse():
+    class FakeRoot:
+        def __init__(self):
+            self.calls = []
+            self.x, self.y = 100, 120
+            self.width, self.height = 76, 76
+
+        def winfo_x(self):
+            return self.x
+
+        def winfo_y(self):
+            return self.y
+
+        def winfo_width(self):
+            return self.width
+
+        def winfo_height(self):
+            return self.height
+
+        def geometry(self, value):
+            self.calls.append(("geometry", value))
+
+        def minsize(self, width, height):
+            self.calls.append(("minsize", width, height))
+
+        def overrideredirect(self, value):
+            self.calls.append(("overrideredirect", value))
+
+        def lift(self):
+            self.calls.append(("lift",))
+
+        def focus_force(self):
+            self.calls.append(("focus_force",))
+
+    class FakeCanvas:
+        def __init__(self):
+            self.calls = []
+
+        def place_forget(self):
+            self.calls.append(("place_forget",))
+
+        def place(self, **kwargs):
+            self.calls.append(("place", kwargs))
+
+    class FakeInput:
+        def focus_set(self):
+            pass
+
+    app = object.__new__(AlfredDesktopApp)
+    app.root = FakeRoot()
+    app._orb_canvas = FakeCanvas()
+    app.input = FakeInput()
+    app.orb_expanded = False
+
+    app._expand_orb()
+
+    assert app.orb_expanded is True
+    assert ("overrideredirect", False) in app.root.calls
+    assert ("place_forget",) in app._orb_canvas.calls
+    assert any(call[0] == "geometry" and call[1].startswith("1180x760") for call in app.root.calls)
+
+    app.root.x, app.root.y = 200, 220
+    app.root.width, app.root.height = 1180, 760
+    app._collapse_to_orb()
+
+    assert app.orb_expanded is False
+    assert ("overrideredirect", True) in app.root.calls
+    assert any(call[0] == "geometry" and call[1].startswith("76x76") for call in app.root.calls)
+    assert app._orb_canvas.calls[-1] == ("place", {"x": 0, "y": 0, "width": 76, "height": 76})

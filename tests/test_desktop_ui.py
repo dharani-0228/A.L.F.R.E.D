@@ -102,7 +102,7 @@ def test_mode_notice_explains_local_and_cloud_routing():
 
 
 
-def test_floating_orb_expands_existing_window_and_can_collapse():
+def test_floating_orb_opens_compact_panel_and_reuses_workspace():
     class FakeRoot:
         def __init__(self):
             self.calls = []
@@ -136,7 +136,11 @@ def test_floating_orb_expands_existing_window_and_can_collapse():
         def focus_force(self):
             self.calls.append(("focus_force",))
 
-    class FakeCanvas:
+        def after(self, _delay, callback):
+            self.calls.append(("after",))
+            callback()
+
+    class FakeWidget:
         def __init__(self):
             self.calls = []
 
@@ -152,14 +156,24 @@ def test_floating_orb_expands_existing_window_and_can_collapse():
 
     app = object.__new__(AlfredDesktopApp)
     app.root = FakeRoot()
-    app._orb_canvas = FakeCanvas()
+    app._orb_canvas = FakeWidget()
+    app._orb_panel = FakeWidget()
     app.input = FakeInput()
     app.orb_expanded = False
+    app.workspace_open = False
 
     app._expand_orb()
 
     assert app.orb_expanded is True
-    assert ("overrideredirect", False) in app.root.calls
+    assert app.workspace_open is False
+    assert any(call[0] == "geometry" and call[1].startswith("340x370") for call in app.root.calls)
+    assert app._orb_panel.calls[-1] == ("place", {"x": 0, "y": 0, "width": 340, "height": 370})
+
+    app._open_full_workspace("type")
+
+    assert app.orb_expanded is False
+    assert app.workspace_open is True
+    assert ("place_forget",) in app._orb_panel.calls
     assert ("place_forget",) in app._orb_canvas.calls
     assert any(call[0] == "geometry" and call[1].startswith("1180x760") for call in app.root.calls)
 
@@ -168,6 +182,7 @@ def test_floating_orb_expands_existing_window_and_can_collapse():
     app._collapse_to_orb()
 
     assert app.orb_expanded is False
+    assert app.workspace_open is False
     assert ("overrideredirect", True) in app.root.calls
     assert any(call[0] == "geometry" and call[1].startswith("76x76") for call in app.root.calls)
     assert app._orb_canvas.calls[-1] == ("place", {"x": 0, "y": 0, "width": 76, "height": 76})

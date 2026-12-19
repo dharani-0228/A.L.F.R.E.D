@@ -10,6 +10,15 @@ import queue
 import threading
 
 
+def mode_notice(mode: str) -> str:
+    """Explain where prompts are processed in each routing mode."""
+    if mode == "cloud":
+        return "Cloud mode sends prompts to Groq. Avoid passwords, API keys, and sensitive information."
+    if mode == "auto":
+        return "Auto mode can route complex prompts to Groq. Privacy detection is heuristic, not a guarantee."
+    return "Local mode uses NVIDIA Nemotron through Ollama on this computer."
+
+
 def format_screen_report(report: dict) -> str:
     """Turn the local screen-understanding result into readable chat text."""
     sections = ["LOCAL SCREEN REPORT", "No screen content was sent to an AI service."]
@@ -111,6 +120,7 @@ class AlfredDesktopApp:
             "applications and questions. Choose an action or type a message below.",
             "assistant",
         )
+        self._append_message("PRIVACY", mode_notice("auto"), "system")
         self._poll_messages()
         self.input.focus_set()
 
@@ -368,6 +378,8 @@ class AlfredDesktopApp:
             self.messages.put(("mode", requested[1]))
             return f"{requested[1].upper()} mode selected."
 
+        if lowered in ("voice on", "start voice", "enable voice"):
+            return "Voice controls are not part of this desktop interface yet. The existing terminal voice mode remains available with python main.py."
         if lowered == "understand screen":
             from computer.screen_understanding import understand_screen
             return format_screen_report(understand_screen())
@@ -483,6 +495,7 @@ class AlfredDesktopApp:
                 if kind == "mode":
                     self.mode.set(message)
                     self.status.set(f"AI MODE · {message.upper()}")
+                    self._append_message("PRIVACY", mode_notice(message), "system")
                     continue
                 self._append_message(
                     "ALFRED" if kind == "response" else "SYSTEM",
@@ -497,6 +510,7 @@ class AlfredDesktopApp:
     def _mode_changed(self, _event=None):
         self.status.set(f"AI MODE · {self.mode.get().upper()}")
         self._append_message("SYSTEM", f"AI mode changed to {self.mode.get().upper()}.", "system")
+        self._append_message("PRIVACY", mode_notice(self.mode.get()), "system")
 
     def _run_quick_action(self, command):
         if self.busy:

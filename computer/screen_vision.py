@@ -32,6 +32,14 @@ def _get_ocr_engine():
                 "TESSERACT_CMD does not point to an existing Tesseract executable."
             )
         pytesseract.pytesseract.tesseract_cmd = executable
+    else:
+        # Standard Windows installer location; avoids requiring the user to
+        # re-enter a session-only environment variable in every new terminal.
+        standard_windows_path = Path(
+            r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+        )
+        if standard_windows_path.is_file():
+            pytesseract.pytesseract.tesseract_cmd = str(standard_windows_path)
     return pytesseract
 
 

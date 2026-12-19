@@ -49,3 +49,37 @@ The Python functions are in `computer/screen_vision.py`:
   clickable, and OCR can misread text.
 - This module only identifies text. It does not click, type, or make decisions.
   A later action layer must verify the target and follow the user's instruction.
+
+## Windows UI element inspection
+
+ALFRED can also inspect Windows' built-in UI Automation metadata through
+`pywinauto`. This can reveal control names, types, enabled state and screen
+bounds in applications that expose accessible UI information.
+
+Install the updated optional dependencies using the command above. No separate
+Windows UI Automation service needs to be installed; this uses Windows'
+accessibility interfaces.
+
+Python examples:
+
+```python
+from computer.ui_inspection import list_windows, inspect_window
+
+# Show visible window titles.
+print(list_windows())
+
+# Inspect the currently active window.
+print(inspect_window())
+
+# Inspect a specific window by its exact title (case-insensitive).
+print(inspect_window("Calculator"))
+```
+
+Privacy and limitations:
+- This feature reads UI metadata locally; it does not click or type.
+- Editable-field names are redacted and password controls are skipped.
+- It does not read the contents typed into fields.
+- Some applications expose incomplete UI Automation information.
+- Results are limited to a maximum number of controls to avoid huge output.
+- A detected control is not automatically safe to activate. ALFRED must
+  verify the target and obey the user's instruction before a later action.

@@ -49,6 +49,6 @@ def test_find_text_command_reports_locations(monkeypatch, capsys):
 
 
 def test_find_text_command_rejects_empty_phrase(monkeypatch, capsys):
-    run_commands(monkeypatch, ["find text ", "exit"])
+    run_commands(monkeypatch, ["find text", "exit"])
     main_module.main()
     assert "Tell me which text to find" in capsys.readouterr().out

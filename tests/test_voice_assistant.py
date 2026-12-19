@@ -1,7 +1,9 @@
 from unittest.mock import MagicMock
 
 import pytest
-import speech_recognition as sr
+
+sr = pytest.importorskip("speech_recognition")
+pytest.importorskip("pyttsx3")
 
 from interface import voice_assistant
 

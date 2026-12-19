@@ -3,6 +3,15 @@ import pytest
 from computer import desktop_control
 
 
+class FakeScreenSize:
+    width = 1920
+    height = 1080
+
+    def __iter__(self):
+        yield self.width
+        yield self.height
+
+
 class FakePyAutoGUI:
     FAILSAFE = False
     PAUSE = 0
@@ -11,7 +20,7 @@ class FakePyAutoGUI:
         self.actions = []
 
     def size(self):
-        return type("ScreenSize", (), {"width": 1920, "height": 1080})()
+        return FakeScreenSize()
 
     def position(self):
         return type("Position", (), {"x": 321, "y": 456})()

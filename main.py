@@ -1,6 +1,7 @@
 from ai_engine.ai_router import ask_ai
 from computer.app_discovery import open_discovered_application
 from computer.file_access import FileAccessError, search_files, open_file, read_text_file
+from computer.visual_detection import VisualDetectionError, find_template_on_screen
 from memory.memory_suggestions import detect_memory_suggestion
 from memory.memory_conflicts import find_memory_conflicts
 
@@ -29,6 +30,7 @@ def main():
     print(f"AI mode: {current_mode.upper()}")
     print("Commands: mode local | mode cloud | mode auto")
     print("Files: find file <name> | read file <path> | open file <path>")
+    print("Screen: find icon <template image name> (reference images in computer/templates/)")
     print("Memory: remember: <information>")
     print("Categorized: remember preference: <information>")
     print("Categories: preference, project, personal, instruction, general")
@@ -77,6 +79,28 @@ def main():
         if user_message.lower() in ("voice off", "stop voice", "disable voice"):
             voice_enabled = False
             print("ALFRED: Voice mode deactivated. Keyboard mode restored.")
+            continue
+
+        # Find a known icon visually; this reports a location but never clicks.
+        if lowered_message.startswith("find icon "):
+            template_name = user_message[len("find icon "):].strip().strip('"')
+            try:
+                result = find_template_on_screen(template_name)
+                if result["found"]:
+                    center = result["center"]
+                    print(
+                        "ALFRED: I found a visual match for "
+                        f"{result['template']} at ({center['x']}, {center['y']}) "
+                        f"with confidence {result['confidence']:.0%}."
+                    )
+                else:
+                    print(
+                        "ALFRED: I couldn't find a reliable match for "
+                        f"{result['template']}. Best confidence: "
+                        f"{result['confidence']:.0%}."
+                    )
+            except VisualDetectionError as error:
+                print(f"ALFRED: {error}")
             continue
 
         # Read-only file search, reading, and opening.

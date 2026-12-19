@@ -45,11 +45,10 @@ class FakeDesktop:
         self._windows = windows
         self._active = active or (windows[0] if windows else None)
 
-    def windows(self):
+    def windows(self, active_only=False):
+        if active_only:
+            return [self._active] if self._active is not None else []
         return self._windows
-
-    def get_active(self):
-        return self._active
 
 
 def test_list_windows_returns_visible_window_metadata(monkeypatch):

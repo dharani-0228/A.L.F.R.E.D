@@ -138,8 +138,9 @@ class AlfredDesktopApp:
         self.input.focus_set()
 
     def _setup_floating_orb(self):
-        """Show a compact, draggable orb and reuse this same window for the workspace."""
+        """Show a compact, draggable orb and expand it into a small action panel."""
         self.orb_expanded = False
+        self.workspace_open = False
         self._orb_drag_start = None
         self._orb_drag_moved = False
         self._orb_canvas = self.tk.Canvas(
@@ -150,6 +151,12 @@ class AlfredDesktopApp:
             highlightthickness=0,
             bd=0,
         )
+        self._orb_panel = self.tk.Frame(
+            self.root,
+            bg=self.PANEL,
+            highlightthickness=1,
+            highlightbackground=self.BORDER,
+        )
         try:
             # Windows supports a transparent colour key, keeping the orb window compact.
             self.root.wm_attributes("-transparentcolor", self.BACKGROUND)
@@ -159,6 +166,7 @@ class AlfredDesktopApp:
         self.root.wm_attributes("-topmost", True)
         self.root.overrideredirect(True)
         self._draw_floating_orb()
+        self._build_orb_panel()
         self._orb_canvas.place(x=0, y=0, width=76, height=76)
         self._orb_canvas.bind("<ButtonPress-1>", self._orb_press)
         self._orb_canvas.bind("<B1-Motion>", self._orb_drag)
@@ -178,8 +186,72 @@ class AlfredDesktopApp:
             font=("Segoe UI Semibold", 16, "bold"),
         )
 
+    def _build_orb_panel(self):
+        """Create compact actions without opening another window."""
+        tk = self.tk
+        tk.Label(
+            self._orb_panel, text="ALFRED", bg=self.PANEL, fg=self.TEXT,
+            font=("Segoe UI Semibold", 15, "bold"),
+        ).place(x=100, y=18)
+        tk.Label(
+            self._orb_panel, text="PERSONAL ASSISTANT", bg=self.PANEL,
+            fg=self.MUTED, font=("Segoe UI", 8, "bold"),
+        ).place(x=101, y=43)
+        tk.Button(
+            self._orb_panel, text="×", command=self._collapse_to_orb,
+            bg=self.PANEL_LIGHT, fg=self.TEXT, activebackground=self.ACCENT_DARK,
+            activeforeground=self.TEXT, relief="flat", bd=0,
+            font=("Segoe UI", 13), cursor="hand2",
+        ).place(x=294, y=17, width=28, height=28)
+
+        actions = (
+            ("Talk  ·  voice controls later", None),
+            ("Type a message", lambda: self._open_full_workspace("type")),
+            ("Desktop controls", lambda: self._open_full_workspace("desktop")),
+            ("Files", lambda: self._open_full_workspace("files")),
+            ("Settings", lambda: self._open_full_workspace("settings")),
+        )
+        for index, (label, command) in enumerate(actions):
+            button = tk.Button(
+                self._orb_panel,
+                text=label,
+                command=command,
+                state="disabled" if command is None else "normal",
+                anchor="w",
+                bg=self.PANEL_LIGHT if command else self.SIDEBAR,
+                fg=self.TEXT if command else self.MUTED,
+                activebackground=self.ACCENT_DARK,
+                activeforeground=self.TEXT,
+                disabledforeground=self.MUTED,
+                relief="flat",
+                bd=0,
+                font=("Segoe UI", 10),
+                padx=15,
+                cursor="hand2" if command else "arrow",
+            )
+            button.place(x=22, y=88 + index * 52, width=296, height=42)
+
+        for widget in self._orb_panel.winfo_children()[:2]:
+            widget.bind("<ButtonPress-1>", self._panel_press)
+            widget.bind("<B1-Motion>", self._panel_drag)
+
+    def _panel_press(self, event):
+        self._panel_drag_start = (
+            event.x_root, event.y_root, self.root.winfo_x(), self.root.winfo_y()
+        )
+
+    def _panel_drag(self, event):
+        if self._panel_drag_start is None:
+            return
+        start_x, start_y, window_x, window_y = self._panel_drag_start
+        dx = event.x_root - start_x
+        dy = event.y_root - start_y
+        self.root.geometry(f"340x370{window_x + dx:+d}{window_y + dy:+d}")
+
     def _orb_press(self, event):
-        self._orb_drag_start = (event.x_root, event.y_root, self.root.winfo_x(), self.root.winfo_y())
+        self._orb_drag_start = (
+            event.x_root, event.y_root, self.root.winfo_x(), self.root.winfo_y()
+        )
         self._orb_drag_moved = False
 
     def _orb_drag(self, event):
@@ -200,27 +272,48 @@ class AlfredDesktopApp:
         self._orb_drag_moved = False
 
     def _expand_orb(self):
-        """Expand the orb into the existing ALFRED workspace in the same window."""
-        if self.orb_expanded:
+        """Expand the orb into a compact control panel in the same window."""
+        if self.orb_expanded or self.workspace_open:
             return
         center_x = self.root.winfo_x() + 38
         center_y = self.root.winfo_y() + 38
         self.orb_expanded = True
+        self.root.geometry(f"340x370{center_x - 170:+d}{center_y - 185:+d}")
+        self._orb_panel.place(x=0, y=0, width=340, height=370)
+        self._orb_canvas.place(x=12, y=10, width=76, height=76)
+        self.root.lift()
+
+    def _open_full_workspace(self, action=None):
+        """Open the existing workspace only when a user chooses a detailed action."""
+        center_x = self.root.winfo_x() + self.root.winfo_width() // 2
+        center_y = self.root.winfo_y() + self.root.winfo_height() // 2
+        self.orb_expanded = False
+        self.workspace_open = True
+        self._orb_panel.place_forget()
         self._orb_canvas.place_forget()
         self.root.overrideredirect(False)
         self.root.minsize(900, 620)
         self.root.geometry(f"1180x760{center_x - 590:+d}{center_y - 380:+d}")
         self.root.lift()
         self.root.focus_force()
-        self.input.focus_set()
+        if action == "desktop":
+            self.root.after(200, self._screen_action)
+        elif action == "files":
+            self.root.after(200, self._find_file_action)
+        elif action == "settings":
+            self.root.after(200, self.mode_picker.focus_set)
+        else:
+            self.root.after(200, self.input.focus_set)
 
     def _collapse_to_orb(self):
         """Return the same ALFRED window to its compact orb form."""
-        if not self.orb_expanded:
+        if not self.orb_expanded and not self.workspace_open:
             return
         center_x = self.root.winfo_x() + self.root.winfo_width() // 2
         center_y = self.root.winfo_y() + self.root.winfo_height() // 2
         self.orb_expanded = False
+        self.workspace_open = False
+        self._orb_panel.place_forget()
         self.root.overrideredirect(True)
         self.root.minsize(1, 1)
         self.root.geometry(f"76x76{center_x - 38:+d}{center_y - 38:+d}")

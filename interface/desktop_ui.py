@@ -120,11 +120,12 @@ class AlfredDesktopApp:
         self._zoom_original_tag_fonts = {}
 
         root.title("ALFRED — Personal AI")
-        root.geometry("1180x760")
-        root.minsize(900, 620)
+        root.geometry("76x76+80+120")
+        root.minsize(1, 1)
         root.configure(bg=self.BACKGROUND)
         self._configure_styles()
         self._build_layout()
+        self._setup_floating_orb()
         self._bind_zoom_shortcuts()
         self._append_message(
             "ALFRED",
@@ -135,6 +136,96 @@ class AlfredDesktopApp:
         self._append_message("PRIVACY", mode_notice("auto"), "system")
         self._poll_messages()
         self.input.focus_set()
+
+    def _setup_floating_orb(self):
+        """Show a compact, draggable orb and reuse this same window for the workspace."""
+        self.orb_expanded = False
+        self._orb_drag_start = None
+        self._orb_drag_moved = False
+        self._orb_canvas = self.tk.Canvas(
+            self.root,
+            width=76,
+            height=76,
+            bg=self.BACKGROUND,
+            highlightthickness=0,
+            bd=0,
+        )
+        try:
+            # Windows supports a transparent colour key, keeping the orb window compact.
+            self.root.wm_attributes("-transparentcolor", self.BACKGROUND)
+        except self.tk.TclError:
+            # Other Tk builds keep the dark background as a safe visual fallback.
+            pass
+        self.root.wm_attributes("-topmost", True)
+        self.root.overrideredirect(True)
+        self._draw_floating_orb()
+        self._orb_canvas.place(x=0, y=0, width=76, height=76)
+        self._orb_canvas.bind("<ButtonPress-1>", self._orb_press)
+        self._orb_canvas.bind("<B1-Motion>", self._orb_drag)
+        self._orb_canvas.bind("<ButtonRelease-1>", self._orb_release)
+
+    def _draw_floating_orb(self):
+        """Draw a lightweight 2D energy orb; no image or 3D engine is required."""
+        canvas = self._orb_canvas
+        canvas.delete("all")
+        canvas.create_oval(5, 5, 71, 71, outline="#123c70", width=2)
+        canvas.create_oval(9, 9, 67, 67, outline="#1767a8", width=2)
+        canvas.create_oval(14, 14, 62, 62, outline="#42b9ee", width=2)
+        canvas.create_oval(19, 19, 57, 57, fill="#102b4a", outline="#8be5ff", width=2)
+        canvas.create_oval(25, 25, 51, 51, fill="#164b76", outline="#6bd8ff", width=1)
+        canvas.create_text(
+            38, 38, text="A", fill="#e8faff",
+            font=("Segoe UI Semibold", 16, "bold"),
+        )
+
+    def _orb_press(self, event):
+        self._orb_drag_start = (event.x_root, event.y_root, self.root.winfo_x(), self.root.winfo_y())
+        self._orb_drag_moved = False
+
+    def _orb_drag(self, event):
+        if self._orb_drag_start is None:
+            return
+        start_x, start_y, window_x, window_y = self._orb_drag_start
+        dx = event.x_root - start_x
+        dy = event.y_root - start_y
+        if abs(dx) + abs(dy) > 3:
+            self._orb_drag_moved = True
+        if self._orb_drag_moved:
+            self.root.geometry(f"76x76{window_x + dx:+d}{window_y + dy:+d}")
+
+    def _orb_release(self, _event):
+        if self._orb_drag_start is not None and not self._orb_drag_moved:
+            self._expand_orb()
+        self._orb_drag_start = None
+        self._orb_drag_moved = False
+
+    def _expand_orb(self):
+        """Expand the orb into the existing ALFRED workspace in the same window."""
+        if self.orb_expanded:
+            return
+        center_x = self.root.winfo_x() + 38
+        center_y = self.root.winfo_y() + 38
+        self.orb_expanded = True
+        self._orb_canvas.place_forget()
+        self.root.overrideredirect(False)
+        self.root.minsize(900, 620)
+        self.root.geometry(f"1180x760{center_x - 590:+d}{center_y - 380:+d}")
+        self.root.lift()
+        self.root.focus_force()
+        self.input.focus_set()
+
+    def _collapse_to_orb(self):
+        """Return the same ALFRED window to its compact orb form."""
+        if not self.orb_expanded:
+            return
+        center_x = self.root.winfo_x() + self.root.winfo_width() // 2
+        center_y = self.root.winfo_y() + self.root.winfo_height() // 2
+        self.orb_expanded = False
+        self.root.overrideredirect(True)
+        self.root.minsize(1, 1)
+        self.root.geometry(f"76x76{center_x - 38:+d}{center_y - 38:+d}")
+        self._orb_canvas.place(x=0, y=0, width=76, height=76)
+        self.root.lift()
 
     def _bind_zoom_shortcuts(self):
         """Bind keyboard and Ctrl+trackpad/wheel zoom controls."""
@@ -286,6 +377,12 @@ class AlfredDesktopApp:
             title_area, text="Think clearly. Get things done.", bg=self.BACKGROUND,
             fg=self.MUTED, font=("Segoe UI", 10),
         ).pack(anchor="w", pady=(3, 0))
+        tk.Button(
+            header, text="Collapse to orb", command=self._collapse_to_orb,
+            bg=self.PANEL, fg=self.ACCENT, activebackground=self.PANEL_LIGHT,
+            activeforeground=self.TEXT, relief="flat", bd=0,
+            font=("Segoe UI", 9), padx=12, pady=7, cursor="hand2",
+        ).grid(row=0, column=2, sticky="e", padx=(12, 0))
 
         mode_area = tk.Frame(header, bg=self.PANEL, padx=12, pady=8)
         mode_area.grid(row=0, column=1, sticky="e")

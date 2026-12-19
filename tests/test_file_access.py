@@ -5,6 +5,32 @@ import pytest
 from computer import file_access
 
 
+class _FakeWindowsOS:
+    """Stands in for the os module inside file_access during a test.
+
+    file_access.open_file() checks os.name == "nt" right before calling
+    os.startfile(). Monkeypatching the *real* os.name (the usual way to
+    simulate "we're on Windows") also changes what pathlib.Path() builds:
+    on Python 3.12+, Path(existing_path) re-picks WindowsPath vs PosixPath
+    from the live os.name, so a path created before the patch silently
+    becomes a WindowsPath that can't see the real file on this (POSIX) test
+    machine, and exists()/is_file() wrongly return False.
+
+    This fake replaces only file_access's own `os` name binding, so pathlib
+    (which reads the real, untouched os module) keeps working normally,
+    while code inside file_access.py that reads os.name/os.startfile still
+    sees what the test wants.
+    """
+
+    name = "nt"
+
+    def __init__(self, startfile):
+        self.startfile = startfile
+
+    def __getattr__(self, attribute):
+        return getattr(os, attribute)
+
+
 def test_search_files_finds_matching_name(tmp_path):
     target = tmp_path / "college_notes.txt"
     target.write_text("hello", encoding="utf-8")
@@ -66,8 +92,9 @@ def test_open_file_uses_windows_default_application(tmp_path, monkeypatch):
     opened = []
     monkeypatch.setattr(file_access, "_is_on_allowed_drive", lambda _path: True)
     monkeypatch.setattr(file_access, "_is_sensitive_path", lambda _path: False)
-    monkeypatch.setattr(file_access.os, "name", "nt")
-    monkeypatch.setattr(file_access.os, "startfile", lambda path: opened.append(path), raising=False)
+    monkeypatch.setattr(
+        file_access, "os", _FakeWindowsOS(startfile=lambda path: opened.append(path))
+    )
 
     result = file_access.open_file(target)
 
@@ -97,8 +124,11 @@ def test_open_file_blocks_sensitive_names(tmp_path, monkeypatch):
     target = tmp_path / ".env"
     target.write_text("API_KEY=do-not-open", encoding="utf-8")
     monkeypatch.setattr(file_access, "_is_on_allowed_drive", lambda _path: True)
-    monkeypatch.setattr(file_access.os, "name", "nt")
-    monkeypatch.setattr(file_access.os, "startfile", lambda _path: pytest.fail("must not open"), raising=False)
+    monkeypatch.setattr(
+        file_access,
+        "os",
+        _FakeWindowsOS(startfile=lambda _path: pytest.fail("must not open")),
+    )
 
     with pytest.raises(file_access.FileAccessError):
         file_access.open_file(target)
@@ -116,8 +146,11 @@ def test_open_file_blocks_symlink_to_protected_target(tmp_path, monkeypatch):
         pytest.skip("This Windows environment does not permit creating symlinks.")
 
     monkeypatch.setattr(file_access, "_is_on_allowed_drive", lambda _path: True)
-    monkeypatch.setattr(file_access.os, "name", "nt")
-    monkeypatch.setattr(file_access.os, "startfile", lambda _path: pytest.fail("must not open"), raising=False)
+    monkeypatch.setattr(
+        file_access,
+        "os",
+        _FakeWindowsOS(startfile=lambda _path: pytest.fail("must not open")),
+    )
 
     with pytest.raises(file_access.FileAccessError):
         file_access.open_file(link)

@@ -41,15 +41,20 @@ class FakeWindow(FakeControl):
 
 
 class FakeDesktop:
+    """Mirrors pywinauto's real Desktop surface: windows(active_only=...).
+
+    Desktop has no get_active() method in pywinauto itself (that lives on the
+    element-info/wrapper classes), so this fake no longer offers one.
+    """
+
     def __init__(self, windows, active=None):
         self._windows = windows
         self._active = active or (windows[0] if windows else None)
 
-    def windows(self):
+    def windows(self, active_only=False):
+        if active_only:
+            return [self._active] if self._active is not None else []
         return self._windows
-
-    def get_active(self):
-        return self._active
 
 
 def test_list_windows_returns_visible_window_metadata(monkeypatch):

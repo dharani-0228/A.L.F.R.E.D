@@ -60,8 +60,11 @@ the local system speech engine. Do not use voice recognition for sensitive
 conversations.
 
 OCR also requires the separate Windows Tesseract application and English
-language data. Setup details for screen understanding and visual templates
-are in `computer/SCREEN_VISION_SETUP.md`.
+language data. Once desktop dependencies and Tesseract are installed, ALFRED
+supports `read screen` to print recognised text and `find text <phrase>` to
+locate a matching line. These commands are read-only; they do not click.
+Setup details for screen understanding and visual templates are in
+`computer/SCREEN_VISION_SETUP.md`.
 
 ## Tests
 

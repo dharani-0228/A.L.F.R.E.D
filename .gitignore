@@ -30,6 +30,9 @@ logs/
 **/token*.json
 **/credentials*.json
 
+# Voice models and local voice test recordings (keep local; do not commit)
+voices/
+
 # VS Code and other editor settings
 .vscode/
 .idea/

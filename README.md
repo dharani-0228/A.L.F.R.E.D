@@ -62,7 +62,10 @@ conversations.
 OCR also requires the separate Windows Tesseract application and English
 language data. Once desktop dependencies and Tesseract are installed, ALFRED
 supports `read screen` to print recognised text and `find text <phrase>` to
-locate a matching line. These commands are read-only; they do not click.
+locate a matching line. These commands are read-only; they do not click. Use `list windows` to list visible application windows,
+`inspect active window` to inspect the focused window, or `inspect window <title>`
+to inspect a specific window's accessible controls. UI inspection is read-only
+and does not read editable-field contents, click, or type.
 Setup details for screen understanding and visual templates are in
 `computer/SCREEN_VISION_SETUP.md`.
 

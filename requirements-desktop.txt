@@ -1,0 +1,2 @@
+# Optional Windows mouse and keyboard automation for ALFRED
+pyautogui>=0.9.54,<1

@@ -96,3 +96,22 @@ necessarily implemented yet.
 ## Creator
 
 DHARANI DHARAN K.S.
+
+## Graphical desktop interface
+
+ALFRED includes a native Windows desktop interface built with Python's
+standard-library Tkinter; no separate UI framework is required. Launch it with:
+
+```powershell
+python run_gui.py
+```
+
+The interface provides a chat workspace, Auto/Local/Cloud model selection,
+screen understanding, saved-memory viewing, Start Menu application launching
+and discovery, and safe file search/read/open commands. AI requests and
+computer inspection run in background workers so the window remains responsive.
+The existing terminal interface is still available with `python main.py`.
+
+The screen-inspection action is local and read-only. It does not send screenshots
+or extracted screen text to cloud AI. The Cloud AI mode may send ordinary chat
+messages to Groq; avoid entering credentials or sensitive information there.

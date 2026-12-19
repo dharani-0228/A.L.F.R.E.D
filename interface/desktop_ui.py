@@ -113,6 +113,9 @@ class AlfredDesktopApp:
         self.status = tk.StringVar(value="READY · LOCAL + CLOUD ROUTING")
         self.messages = queue.Queue()
         self.busy = False
+        self.zoom_level = 1.0
+        self._zoom_fonts = {}
+        self._zoom_base_sizes = {}
 
         root.title("ALFRED — Personal AI")
         root.geometry("1180x760")
@@ -120,6 +123,7 @@ class AlfredDesktopApp:
         root.configure(bg=self.BACKGROUND)
         self._configure_styles()
         self._build_layout()
+        self._bind_zoom_shortcuts()
         self._append_message(
             "ALFRED",
             "Good to see you. I'm ready to help with your work, files, "
@@ -129,6 +133,66 @@ class AlfredDesktopApp:
         self._append_message("PRIVACY", mode_notice("auto"), "system")
         self._poll_messages()
         self.input.focus_set()
+
+    def _bind_zoom_shortcuts(self):
+        """Bind keyboard and Ctrl+trackpad/wheel zoom controls."""
+        self.root.bind_all("<Control-plus>", lambda _event: self._change_zoom(0.1))
+        self.root.bind_all("<Control-equal>", lambda _event: self._change_zoom(0.1))
+        self.root.bind_all("<Control-minus>", lambda _event: self._change_zoom(-0.1))
+        self.root.bind_all("<Control-0>", lambda _event: self._set_zoom(1.0))
+        self.root.bind_all("<Control-MouseWheel>", self._on_zoom_wheel)
+        # Compatibility with wheel events used by some Tk builds.
+        self.root.bind_all("<Control-Button-4>", lambda _event: self._change_zoom(0.1))
+        self.root.bind_all("<Control-Button-5>", lambda _event: self._change_zoom(-0.1))
+
+    def _on_zoom_wheel(self, event):
+        """Use Ctrl+wheel, including trackpads that expose pinch as wheel events."""
+        if event.delta:
+            self._change_zoom(0.1 if event.delta > 0 else -0.1)
+        return "break"
+
+    def _change_zoom(self, amount):
+        self._set_zoom(self.zoom_level + amount)
+        return "break"
+
+    def _set_zoom(self, level):
+        """Scale interface fonts while keeping the window layout compact."""
+        self.zoom_level = max(0.8, min(1.8, round(level, 2)))
+        self._zoom_fonts.clear()
+        self._zoom_base_sizes.clear()
+        self._apply_zoom_to_tree(self.root)
+        if hasattr(self, "transcript"):
+            for tag in self.transcript.tag_names():
+                font_spec = self.transcript.tag_cget(tag, "font")
+                if font_spec:
+                    font = self._scaled_font(font_spec)
+                    self.transcript.tag_configure(tag, font=font)
+        self.status.set(
+            f"ZOOM · {round(self.zoom_level * 100)}%"
+        )
+
+    def _scaled_font(self, font_spec):
+        from tkinter import font as tkfont
+
+        key = str(font_spec)
+        if key not in self._zoom_fonts:
+            font = tkfont.Font(root=self.root, font=font_spec)
+            base_size = abs(int(font.cget("size"))) or 10
+            self._zoom_base_sizes[key] = base_size
+            self._zoom_fonts[key] = font
+        font = self._zoom_fonts[key]
+        font.configure(size=max(7, round(self._zoom_base_sizes[key] * self.zoom_level)))
+        return font
+
+    def _apply_zoom_to_tree(self, widget):
+        try:
+            font_spec = widget.cget("font")
+            if font_spec:
+                widget.configure(font=self._scaled_font(font_spec))
+        except (self.tk.TclError, TypeError, ValueError):
+            pass
+        for child in widget.winfo_children():
+            self._apply_zoom_to_tree(child)
 
     def _configure_styles(self):
         style = self.ttk.Style(self.root)

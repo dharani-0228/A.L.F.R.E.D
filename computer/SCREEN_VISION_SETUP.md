@@ -99,6 +99,24 @@ find text Save changes
   matching positions.
 - Both commands are read-only. They do not click, type, or submit anything.
 
+### ALFRED command-line UI inspection
+
+Use these commands in ALFRED after installing the desktop dependencies:
+
+```text
+list windows
+inspect active window
+inspect window Calculator
+```
+
+The first command lists visible titled windows. The other commands inspect
+accessible control metadata in the active or named window. They can report
+control types, names, enabled state, and approximate positions.
+
+These commands are read-only. They do not click or type, and the inspection
+module does not read editable-field contents or expose password controls.
+Some applications provide incomplete accessibility metadata.
+
 ## 5. Windows UI Automation inspection
 
 ALFRED can inspect Windows UI Automation metadata through `pywinauto`.

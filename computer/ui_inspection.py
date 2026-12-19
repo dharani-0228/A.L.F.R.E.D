@@ -133,7 +133,11 @@ def inspect_window(title: str | None = None, max_controls: int = 150) -> dict:
     desktop = _get_desktop()
     try:
         if title is None:
-            window = desktop.get_active()
+            # Desktop has no get_active(); that method only exists on the
+            # lower-level element-info/wrapper classes. windows(active_only=True)
+            # is pywinauto's documented way to find the active top-level window.
+            active_windows = desktop.windows(active_only=True)
+            window = active_windows[0] if active_windows else None
             if window is None:
                 raise UIInspectionError("No active window was found.")
         else:

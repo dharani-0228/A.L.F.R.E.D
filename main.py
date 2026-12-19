@@ -31,6 +31,7 @@ def main():
     print("Commands: mode local | mode cloud | mode auto")
     print("Files: find file <name> | read file <path> | open file <path>")
     print("Screen: find icon <template image name> (reference images in computer/templates/)")
+    print("Screen: read screen | find text <phrase> | find icon <template image name>")
     print("Memory: remember: <information>")
     print("Categorized: remember preference: <information>")
     print("Categories: preference, project, personal, instruction, general")
@@ -101,6 +102,51 @@ def main():
                     )
             except VisualDetectionError as error:
                 print(f"ALFRED: {error}")
+            continue
+
+        # Read screen text locally with OCR; screenshots remain in memory.
+        if user_message.lower() == "read screen":
+            try:
+                from computer.screen_vision import read_screen_layout, ScreenVisionError
+                layout = read_screen_layout()
+                if not layout["lines"]:
+                    print("ALFRED: I couldn't detect readable text on the screen.")
+                else:
+                    print(f"ALFRED: I read {layout['word_count']} word(s) across {layout['line_count']} line(s):")
+                    for line in layout["lines"][:60]:
+                        print(
+                            f"({line['left']}, {line['top']}) "
+                            f"[{line['confidence']:.0f}%] {line['text']}"
+                        )
+                    if layout["line_count"] > 60:
+                        print(f"...and {layout['line_count'] - 60} more line(s).")
+            except ImportError:
+                print("ALFRED: OCR support is not installed. Install requirements-desktop.txt.")
+            except Exception as error:
+                print(f"ALFRED: Screen reading failed: {error}")
+            continue
+
+        if lowered_message.startswith("find text "):
+            phrase = user_message[len("find text "):].strip()
+            if not phrase:
+                print("ALFRED: Tell me which text to find.")
+                continue
+            try:
+                from computer.screen_vision import find_text_on_screen, ScreenVisionError
+                matches = find_text_on_screen(phrase)
+                if matches:
+                    print(f"ALFRED: I found {len(matches)} matching line(s):")
+                    for line in matches:
+                        print(
+                            f"({line['left']}, {line['top']}) "
+                            f"{line['width']}x{line['height']}: {line['text']}"
+                        )
+                else:
+                    print(f"ALFRED: I couldn't find '{phrase}' on the screen.")
+            except ImportError:
+                print("ALFRED: OCR support is not installed. Install requirements-desktop.txt.")
+            except Exception as error:
+                print(f"ALFRED: Text search failed: {error}")
             continue
 
         # Read-only file search, reading, and opening.

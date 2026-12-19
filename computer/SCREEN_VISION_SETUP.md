@@ -91,13 +91,16 @@ inside ALFRED:
 ```text
 read screen
 find text Save changes
+understand screen
 ```
 
 - `read screen` prints recognised lines with their approximate screen
   coordinates and OCR confidence.
 - `find text <phrase>` searches the recognised screen lines and reports
   matching positions.
-- Both commands are read-only. They do not click, type, or submit anything.
+- All three commands are read-only. They do not click, type, or submit anything.
+- `understand screen` captures the screen once and reuses that image for local OCR and known-template matching. It also inspects the active window's accessible control metadata. Each layer reports independently if it is unavailable.
+- The combined report checks up to 20 image templates in `computer/templates/` and shows only matches. It does not send the report or screenshot to an AI service.
 
 ### ALFRED command-line UI inspection
 

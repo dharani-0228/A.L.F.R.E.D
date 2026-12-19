@@ -30,7 +30,6 @@ def main():
     print(f"AI mode: {current_mode.upper()}")
     print("Commands: mode local | mode cloud | mode auto")
     print("Files: find file <name> | read file <path> | open file <path>")
-    print("Screen: find icon <template image name> (reference images in computer/templates/)")
     print("Screen: read screen | find text <phrase> | find icon <template image name>")
     print("Memory: remember: <information>")
     print("Categorized: remember preference: <information>")
@@ -126,8 +125,8 @@ def main():
                 print(f"ALFRED: Screen reading failed: {error}")
             continue
 
-        if user_message.lower().startswith("find text "):
-            phrase = user_message[len("find text "):].strip()
+        if user_message.lower() == "find text" or user_message.lower().startswith("find text "):
+            phrase = user_message[len("find text"):].strip()
             if not phrase:
                 print("ALFRED: Tell me which text to find.")
                 continue

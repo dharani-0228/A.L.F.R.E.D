@@ -117,12 +117,21 @@ def _is_on_allowed_drive(path):
 
 
 def open_file(path):
-    """Open an existing file with its Windows-registered application."""
+    """Open an existing, non-sensitive file with its Windows-registered application."""
     target = Path(path).expanduser()
     if not target.exists() or not target.is_file():
         raise FileAccessError("That file does not exist or is not a regular file.")
+    try:
+        # Resolve links before applying drive and sensitive-path protections.
+        target = target.resolve(strict=True)
+    except OSError as error:
+        raise FileAccessError(f"Windows could not resolve that file: {error}") from error
     if not _is_on_allowed_drive(target):
         raise FileAccessError("ALFRED can currently open files only from C: or D:.")
+    if _is_sensitive_path(target):
+        raise FileAccessError(
+            "I won't open a path inside a protected or hidden folder, or one whose name suggests it may contain credentials or secrets."
+        )
     if os.name != "nt":
         raise FileAccessError("Opening files this way is supported on Windows only.")
     os.startfile(str(target))

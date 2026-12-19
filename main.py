@@ -82,7 +82,7 @@ def main():
             continue
 
         # Find a known icon visually; this reports a location but never clicks.
-        if lowered_message.startswith("find icon "):
+        if user_message.lower().startswith("find icon "):
             template_name = user_message[len("find icon "):].strip().strip('"')
             try:
                 result = find_template_on_screen(template_name)

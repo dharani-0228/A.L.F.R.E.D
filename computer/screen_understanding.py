@@ -73,7 +73,9 @@ def understand_screen(max_lines: int = 40, max_controls: int = 80) -> dict:
                 else:
                     matches = []
                     errors = []
+                    checked = 0
                     for name in templates:
+                        checked += 1
                         try:
                             result = find_template_in_image(image, name)
                             if result["found"]:
@@ -85,7 +87,7 @@ def understand_screen(max_lines: int = 40, max_controls: int = 80) -> dict:
                                 break
                     report["icons"] = {
                         "status": "ok" if not errors else ("error" if not matches else "partial"),
-                        "templates_checked": len(templates),
+                        "templates_checked": checked,
                         "matches": matches,
                     }
                     if errors:

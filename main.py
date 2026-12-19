@@ -106,7 +106,11 @@ def main():
         # Read-only file search, reading, and opening.
         lowered_message = user_message.lower()
         if lowered_message.startswith(("find file ", "search file ", "search files ")):
-            query = user_message.split(maxsplit=2)[2].strip()
+            command_words = user_message.split(maxsplit=2)
+            query = command_words[2].strip() if len(command_words) == 3 else ""
+            if not query:
+                print("ALFRED: Please provide part of a file name, e.g. 'find file notes'.")
+                continue
             try:
                 matches = search_files(query, max_results=20)
                 if matches:

@@ -13,11 +13,20 @@ class FakePyAutoGUI:
     def size(self):
         return type("ScreenSize", (), {"width": 1920, "height": 1080})()
 
+    def position(self):
+        return type("Position", (), {"x": 321, "y": 456})()
+
+    def screenshot(self):
+        return "fake-image"
+
     def click(self, **kwargs):
         self.actions.append(("click", kwargs))
 
     def moveTo(self, x, y):
         self.actions.append(("move", x, y))
+
+    def dragTo(self, x, y, duration, button):
+        self.actions.append(("drag", x, y, duration, button))
 
     def write(self, text, interval):
         self.actions.append(("write", text, interval))
@@ -86,3 +95,22 @@ def test_failsafe_is_enabled_when_dependency_loads(monkeypatch):
     monkeypatch.setitem(__import__("sys").modules, "pyautogui", gui)
     assert desktop_control._get_pyautogui() is gui
     assert gui.FAILSAFE is True
+
+def test_get_mouse_position(fake_gui):
+    assert desktop_control.get_mouse_position() == (321, 456)
+
+
+def test_capture_screen_returns_image(fake_gui):
+    assert desktop_control.capture_screen() == "fake-image"
+
+
+def test_drag_to_uses_left_button_and_validated_coordinates(fake_gui):
+    result = desktop_control.drag_to(500, 600, duration=1)
+    assert result == "Dragged to (500, 600)."
+    assert fake_gui.actions == [("drag", 500, 600, 1, "left")]
+
+
+def test_drag_to_rejects_excessive_duration(fake_gui):
+    with pytest.raises(desktop_control.DesktopControlError):
+        desktop_control.drag_to(500, 600, duration=6)
+

@@ -2,46 +2,89 @@
 
 **ALFRED** is a personal AI assistant project under active development.
 
-The long-term vision is to combine a personal assistant, a computer-automation agent, and a privacy-conscious digital twin.
+The long-term vision is to combine a personal assistant, a computer-automation
+agent, and a privacy-conscious digital twin.
 
-## Current direction
+## Current architecture
 
-- Hybrid AI architecture: local and cloud models.
-- Local inference through Ollama using NVIDIA Nemotron 3 Nano 4B.
-- Cloud inference through Groq using the configured approved model.
-- SQLite-based long-term memory.
-- A central AI router to select the appropriate model.
+- Hybrid AI: local NVIDIA Nemotron 3 Nano 4B through Ollama and cloud AI through Groq.
+- A central router chooses local or cloud processing in Auto mode.
+- SQLite-based long-term memory with categories and reviewable replacements.
+- Optional voice interaction.
+- Optional local computer, OCR, Windows UI Automation, and visual-template tools.
 
-## Development status
+## Windows setup
 
-This project is a work in progress. Features in the long-term vision are not necessarily implemented yet.
+Use Python 3.13 and run these commands from the project folder in PowerShell:
 
-## Planned capabilities
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
 
-- Voice input through the built-in microphone and spoken responses through the system speakers (initial online speech-recognition version).
-- Computer and application automation with user approval for consequential actions.
-- Task planning, progress tracking, and recovery.
-- Multi-device support.
-- A user-controlled memory system with privacy safeguards.
+Create a `.env` file in the project root with your Groq settings:
 
-## Voice interaction (initial version)
+```text
+GROQ_API_KEY=your_key_here
+GROQ_BASE_URL=https://api.groq.com/openai/v1
+GROQ_MODEL=openai/gpt-oss-120b
+```
 
-- Start ALFRED normally, then type `voice on` to enable hands-free interaction.
-- Say `voice off` to return to keyboard mode, or say `exit` to shut down.
-- Run `python voice_test.py` from the project root to test microphone capture and spoken output.
-- The current speech-to-text implementation uses Google's hosted recognition service. Recorded audio is sent to that service; do not use this mode for sensitive conversations.
-- The microphone index and recognition language can be configured with `ALFRED_MICROPHONE_INDEX` and `ALFRED_SPEECH_LANGUAGE`.
+Keep `.env` private. Never commit or share your API key. Ollama must be
+installed separately and the `nemotron-3-nano:4b` model must be available
+locally before using local AI.
+
+Start ALFRED with:
+
+```powershell
+python main.py
+```
+
+## Optional features
+
+Install only the features you want to use:
+
+```powershell
+# Voice input and local system speech output
+python -m pip install -r requirements-voice.txt
+
+# Desktop control, OCR, UI Automation, and local icon template matching
+python -m pip install -r requirements-desktop.txt
+```
+
+The voice input currently uses Google's hosted speech-recognition service;
+recorded audio is sent to Google when voice input is used. Speech output uses
+the local system speech engine. Do not use voice recognition for sensitive
+conversations.
+
+OCR also requires the separate Windows Tesseract application and English
+language data. Setup details for screen understanding and visual templates
+are in `computer/SCREEN_VISION_SETUP.md`.
+
+## Tests
+
+Install the development test dependency and run the suite:
+
+```powershell
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+Cloud tests use mocks and do not make real Groq API requests.
 
 ## Safety and privacy principles
 
 - Keep API keys, credentials, personal tokens, and local databases out of version control.
 - Do not send private memories to cloud services without an explicit, informed choice.
-- Require user approval before consequential actions.
+- Require approval before consequential actions.
 - No autonomous financial transactions or financial autonomy.
 
-## Local development
+## Development status
 
-The project is being developed on Windows with Python. Follow the setup instructions added as the project structure and dependencies are finalized.
+This project is a work in progress. Features in the long-term vision are not
+necessarily implemented yet.
 
 ## Creator
 

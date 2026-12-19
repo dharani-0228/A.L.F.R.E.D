@@ -65,6 +65,7 @@ def test_open_file_uses_windows_default_application(tmp_path, monkeypatch):
     target.write_text("open me", encoding="utf-8")
     opened = []
     monkeypatch.setattr(file_access, "_is_on_allowed_drive", lambda _path: True)
+    monkeypatch.setattr(file_access, "_is_sensitive_path", lambda _path: False)
     monkeypatch.setattr(file_access.os, "name", "nt")
     monkeypatch.setattr(file_access.os, "startfile", lambda path: opened.append(path), raising=False)
 

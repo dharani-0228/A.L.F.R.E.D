@@ -1,6 +1,6 @@
 import queue
 
-from interface.desktop_ui import AlfredDesktopApp, format_memory_records, format_screen_report
+from interface.desktop_ui import AlfredDesktopApp, format_memory_records, format_screen_report, mode_notice
 
 
 def test_format_screen_report_includes_all_local_layers():
@@ -89,3 +89,9 @@ def test_mode_display_uses_mode_snapshot():
     app = object.__new__(AlfredDesktopApp)
 
     assert app._handle_command("mode", "local") == "Current AI mode: LOCAL."
+
+
+def test_mode_notice_explains_local_and_cloud_routing():
+    assert "Groq" in mode_notice("cloud")
+    assert "not a guarantee" in mode_notice("auto")
+    assert "Ollama" in mode_notice("local")

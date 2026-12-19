@@ -20,57 +20,63 @@ def mode_notice(mode: str) -> str:
 
 
 def format_screen_report(report: dict) -> str:
-    """Turn the local screen-understanding result into readable chat text."""
-    sections = ["LOCAL SCREEN REPORT", "No screen content was sent to an AI service."]
+    """Present local screen-understanding results in a concise, friendly format."""
     ocr = report.get("ocr", {})
-    sections.append(
-        f"OCR: {ocr.get('status', 'unavailable')} · "
-        f"{ocr.get('word_count', 0)} words · {ocr.get('line_count', 0)} lines"
-    )
-    if ocr.get("error"):
-        sections.append(f"  {ocr['error']}")
-    for line in ocr.get("lines", []):
-        sections.append(
-            f"  ({line.get('left', 0)}, {line.get('top', 0)}) {line.get('text', '')}"
-        )
-    if ocr.get("truncated"):
-        sections.append("  More OCR lines were omitted.")
-
     window = report.get("window", {})
-    sections.append(
-        f"ACTIVE WINDOW: {window.get('window') or 'Unknown'} "
-        f"· {window.get('control_count', 0)} controls · {window.get('status', 'unavailable')}"
-    )
-    if window.get("error"):
-        sections.append(f"  {window['error']}")
-    for control in window.get("controls", []):
-        sections.append(
-            f"  {control.get('control_type', 'Control')}: "
-            f"{control.get('name') or '(unnamed)'} · enabled={control.get('enabled', False)}"
-        )
-    if window.get("truncated"):
-        sections.append("  More controls were omitted.")
-
     icons = report.get("icons", {})
-    sections.append(
-        f"KNOWN ICONS: {icons.get('status', 'unavailable')} · "
-        f"{icons.get('templates_checked', 0)} templates checked"
-    )
-    for match in icons.get("matches", []):
-        center = match.get("center") or {}
+
+    sections = [
+        "Here's what I can see on your screen:",
+        "",
+        "SCREEN TEXT",
+    ]
+
+    if ocr.get("status") == "ok":
         sections.append(
-            f"  {match.get('template', 'Icon')} at "
-            f"({center.get('x', '?')}, {center.get('y', '?')}) "
-            f"· {match.get('confidence', 0):.0%}"
+            f"I can read {ocr.get('word_count', 0)} words across "
+            f"{ocr.get('line_count', 0)} lines."
         )
-    for error in icons.get("errors", []):
-        sections.append(f"  {error}")
-    if icons.get("error"):
-        sections.append(f"  {icons['error']}")
+    elif ocr.get("status") == "empty":
+        sections.append("I captured the screen, but couldn't find readable text.")
+    else:
+        sections.append("I couldn't read the screen text just now. The OCR component needs attention.")
 
-    sections.append("Read-only inspection · no controls were activated.")
+    if window.get("status") == "ok":
+        title = window.get("window") or "Untitled application"
+        sections.extend(["", "ACTIVE APPLICATION", title])
+        count = window.get("control_count", 0)
+        sections.append(
+            f"I can inspect {count} interface control{'s' if count != 1 else ''} in this window."
+        )
+    else:
+        sections.extend([
+            "",
+            "ACTIVE APPLICATION",
+            "I couldn't inspect the active application's controls just now.",
+        ])
+
+    sections.extend(["", "VISUAL RECOGNITION"])
+    if icons.get("status") == "no_templates":
+        sections.append("No custom icon references have been added yet.")
+    elif icons.get("status") in ("ok", "partial"):
+        matches = icons.get("matches", [])
+        if matches:
+            sections.append(
+                "I recognised: " + ", ".join(
+                    str(match.get("template", "unknown icon")) for match in matches[:5]
+                ) + "."
+            )
+        else:
+            sections.append("Screen capture is ready; no known icons were recognised.")
+    else:
+        sections.append("Visual recognition is currently unavailable.")
+
+    sections.extend([
+        "",
+        "Privacy: screen inspection was performed locally. No screen content was sent to an AI service.",
+        "This was a read-only inspection; I didn't click or change anything.",
+    ])
     return "\n".join(sections)
-
 
 def format_memory_records(records) -> str:
     """Format stored memories without changing them."""

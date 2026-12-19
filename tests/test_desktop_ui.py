@@ -24,7 +24,7 @@ def test_format_screen_report_is_clean_and_includes_local_status():
 
     output = format_screen_report(report)
 
-    assert "3 words across 1 lines" in output
+    assert "3 words across 1 line" in output
     assert "ACTIVE APPLICATION" in output
     assert "Editor" in output
     assert "save.png" in output

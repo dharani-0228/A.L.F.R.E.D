@@ -1,0 +1,125 @@
+import pytest
+
+from computer import ui_inspection
+
+
+class FakeRect:
+    left = 10
+    top = 20
+    right = 110
+    bottom = 60
+
+
+class FakeInfo:
+    def __init__(
+        self, name="Save", control_type="Button", visible=True,
+        enabled=True, is_password=False, automation_id="saveButton",
+    ):
+        self.name = name
+        self.control_type = control_type
+        self.visible = visible
+        self.enabled = enabled
+        self.is_password = is_password
+        self.automation_id = automation_id
+        self.class_name = "Button"
+        self.process_id = 123
+        self.rectangle = FakeRect()
+
+
+class FakeControl:
+    def __init__(self, info):
+        self.element_info = info
+
+
+class FakeWindow(FakeControl):
+    def __init__(self, title, controls):
+        super().__init__(FakeInfo(name=title, control_type="Window"))
+        self._controls = controls
+
+    def descendants(self):
+        return self._controls
+
+
+class FakeDesktop:
+    def __init__(self, windows, active=None):
+        self._windows = windows
+        self._active = active or (windows[0] if windows else None)
+
+    def windows(self):
+        return self._windows
+
+    def get_active(self):
+        return self._active
+
+
+def test_list_windows_returns_visible_window_metadata(monkeypatch):
+    window = FakeWindow("Calculator", [])
+    monkeypatch.setattr(ui_inspection, "_get_desktop", lambda: FakeDesktop([window]))
+    assert ui_inspection.list_windows() == [{
+        "title": "Calculator",
+        "process_id": 123,
+        "bounds": {"left": 10, "top": 20, "right": 110, "bottom": 60},
+    }]
+
+
+def test_inspect_window_returns_control_bounds(monkeypatch):
+    button = FakeControl(FakeInfo(name="Save"))
+    window = FakeWindow("Editor", [button])
+    monkeypatch.setattr(ui_inspection, "_get_desktop", lambda: FakeDesktop([window]))
+
+    result = ui_inspection.inspect_window("editor")
+    assert result["window"] == "Editor"
+    assert result["control_count"] == 1
+    assert result["controls"][0]["name"] == "Save"
+    assert result["controls"][0]["bounds"]["center_x"] == 60
+    assert result["controls"][0]["bounds"]["center_y"] == 40
+
+
+def test_inspect_window_redacts_edit_field_name(monkeypatch):
+    edit = FakeControl(FakeInfo(name="sensitive typed text", control_type="Edit"))
+    window = FakeWindow("Editor", [edit])
+    monkeypatch.setattr(ui_inspection, "_get_desktop", lambda: FakeDesktop([window]))
+
+    result = ui_inspection.inspect_window("Editor")
+    assert result["controls"][0]["name"] == ""
+
+
+def test_inspect_window_skips_password_controls(monkeypatch):
+    password = FakeControl(FakeInfo(name="Password", control_type="Edit", is_password=True))
+    button = FakeControl(FakeInfo(name="Continue"))
+    window = FakeWindow("Login", [password, button])
+    monkeypatch.setattr(ui_inspection, "_get_desktop", lambda: FakeDesktop([window]))
+
+    result = ui_inspection.inspect_window("Login")
+    assert [item["name"] for item in result["controls"]] == ["Continue"]
+
+
+def test_inspect_window_skips_invisible_controls(monkeypatch):
+    hidden = FakeControl(FakeInfo(name="Hidden", visible=False))
+    window = FakeWindow("Editor", [hidden])
+    monkeypatch.setattr(ui_inspection, "_get_desktop", lambda: FakeDesktop([window]))
+    assert ui_inspection.inspect_window("Editor")["controls"] == []
+
+
+def test_inspect_window_can_use_active_window(monkeypatch):
+    window = FakeWindow("Active app", [])
+    monkeypatch.setattr(ui_inspection, "_get_desktop", lambda: FakeDesktop([window]))
+    assert ui_inspection.inspect_window()["window"] == "Active app"
+
+
+def test_inspect_window_rejects_unknown_title(monkeypatch):
+    window = FakeWindow("Editor", [])
+    monkeypatch.setattr(ui_inspection, "_get_desktop", lambda: FakeDesktop([window]))
+    with pytest.raises(ui_inspection.UIInspectionError):
+        ui_inspection.inspect_window("Unknown")
+
+
+@pytest.mark.parametrize("limit", [0, 501, True])
+def test_inspect_window_rejects_invalid_control_limit(limit):
+    with pytest.raises(ui_inspection.UIInspectionError):
+        ui_inspection.inspect_window(max_controls=limit)
+
+
+def test_list_windows_rejects_invalid_limit():
+    with pytest.raises(ui_inspection.UIInspectionError):
+        ui_inspection.list_windows(max_windows=0)

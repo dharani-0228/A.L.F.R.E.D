@@ -31,6 +31,7 @@ def main():
     print("Commands: mode local | mode cloud | mode auto")
     print("Files: find file <name> | read file <path> | open file <path>")
     print("Screen: read screen | find text <phrase> | find icon <template image name>")
+    print("Screen summary: understand screen")
     print("Windows: list windows | inspect active window | inspect window <title>")
     print("Memory: remember: <information>")
     print("Categorized: remember preference: <information>")
@@ -102,6 +103,47 @@ def main():
                     )
             except VisualDetectionError as error:
                 print(f"ALFRED: {error}")
+            continue
+
+        # Build one local, read-only report from OCR, UI Automation and known icons.
+        if user_message.lower() == "understand screen":
+            try:
+                from computer.screen_understanding import understand_screen
+                report = understand_screen()
+                print("ALFRED: Local screen understanding report")
+                ocr = report["ocr"]
+                print(f"OCR: {ocr['status']} ({ocr.get('word_count', 0)} words, {ocr.get('line_count', 0)} lines)")
+                if ocr.get("error"):
+                    print(f"  {ocr['error']}")
+                for line in ocr.get("lines", []):
+                    print(f"  ({line['left']}, {line['top']}) [{line['confidence']:.0f}%] {line['text']}")
+                if ocr.get("truncated"):
+                    print("  Additional OCR lines were omitted from this report.")
+
+                window = report["window"]
+                print(f"Active window: {window['status']} — {window.get('window') or 'unknown'}")
+                if window.get("error"):
+                    print(f"  {window['error']}")
+                for control in window.get("controls", []):
+                    bounds = control.get("bounds")
+                    position = f" at ({bounds['center_x']}, {bounds['center_y']})" if bounds else ""
+                    name = control.get("name") or "(unnamed)"
+                    print(f"  {control['control_type']}: {name} | enabled={control['enabled']}{position}")
+                if window.get("truncated"):
+                    print("  Additional UI controls were omitted from this report.")
+
+                icons = report["icons"]
+                print(f"Known icons: {icons['status']} ({icons.get('templates_checked', 0)} template(s) checked)")
+                for match in icons.get("matches", []):
+                    center = match["center"]
+                    print(f"  {match['template']} at ({center['x']}, {center['y']}) [{match['confidence']:.0%}]")
+                for error in icons.get("errors", []):
+                    print(f"  {error}")
+                if icons.get("error"):
+                    print(f"  {icons['error']}")
+                print("ALFRED: This report is local and read-only. No controls were activated.")
+            except Exception as error:
+                print(f"ALFRED: Screen understanding failed: {type(error).__name__}: {error}")
             continue
 
         # Read screen text locally with OCR; screenshots remain in memory.

@@ -348,7 +348,7 @@ class AlfredDesktopApp:
 
     def _process_message(self, message, mode):
         try:
-            response = self._handle_command(message)
+            response = self._handle_command(message, mode)
             if response is None:
                 from ai_engine.ai_router import ask_ai
                 response = ask_ai(message, model=mode)
@@ -356,16 +356,16 @@ class AlfredDesktopApp:
         except Exception as error:
             self.messages.put(("error", f"{type(error).__name__}: {error}"))
 
-    def _handle_command(self, message):
+    def _handle_command(self, message, current_mode=None):
         lowered = message.casefold().strip()
 
         if lowered in ("mode", "show mode"):
-            return f"Current AI mode: {self.mode.get().upper()}."
+            return "Current AI mode: " + (current_mode or "auto").upper() + "."
         if lowered.startswith("mode "):
             requested = lowered.split()
             if len(requested) != 2 or requested[1] not in ("auto", "local", "cloud"):
                 return "Choose one AI mode: auto, local, or cloud."
-            self.root.after(0, lambda: self.mode.set(requested[1]))
+            self.messages.put(("mode", requested[1]))
             return f"{requested[1].upper()} mode selected."
 
         if lowered == "understand screen":
@@ -394,10 +394,29 @@ class AlfredDesktopApp:
                     for control in result["controls"]
                 )
             )
-        if lowered.startswith(("open ", "launch ", "start ")):
-            from computer.app_discovery import open_discovered_application
-            _verb, app_name = message.split(maxsplit=1)
-            return open_discovered_application(app_name)
+        if lowered.startswith("inspect window "):
+            from computer.ui_inspection import inspect_window
+            title = message[len("inspect window "):].strip().strip('"')
+            if not title:
+                return "Enter a window title, or choose inspect active window."
+            result = inspect_window(title)
+            return (
+                f"{result['window']} · {result['control_count']} accessible controls\n"
+                + "\n".join(
+                    f"• {control['control_type']}: {control['name'] or '(unnamed)'}"
+                    for control in result["controls"]
+                )
+            )
+        if lowered.startswith("find text "):
+            from computer.screen_vision import find_text_on_screen
+            phrase = message[len("find text "):].strip()
+            if not phrase:
+                return "Enter the text you want me to find."
+            matches = find_text_on_screen(phrase)
+            return "\n".join(
+                f"({line['left']}, {line['top']}) {line['text']}"
+                for line in matches
+            ) if matches else f"I couldn't find '{phrase}' on the screen."
         if lowered.startswith(("find file ", "search file ")):
             from computer.file_access import search_files
             query = message.split(maxsplit=2)[-1]
@@ -409,6 +428,10 @@ class AlfredDesktopApp:
         if lowered.startswith("open file "):
             from computer.file_access import open_file
             return open_file(message[len("open file "):].strip().strip('"'))
+        if lowered.startswith(("open ", "launch ", "start ")):
+            from computer.app_discovery import open_discovered_application
+            _verb, app_name = message.split(maxsplit=1)
+            return open_discovered_application(app_name)
         if lowered in ("memories", "my memories"):
             from memory.long_term_memory import get_memories
             return format_memory_records(get_memories())
@@ -457,6 +480,10 @@ class AlfredDesktopApp:
         try:
             while True:
                 kind, message = self.messages.get_nowait()
+                if kind == "mode":
+                    self.mode.set(message)
+                    self.status.set(f"AI MODE · {message.upper()}")
+                    continue
                 self._append_message(
                     "ALFRED" if kind == "response" else "SYSTEM",
                     message,

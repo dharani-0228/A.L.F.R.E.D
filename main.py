@@ -173,7 +173,7 @@ def main():
                 print(f"ALFRED: Window listing failed: {error}")
             continue
 
-        if user_message.lower() == "inspect active window" or user_message.lower().startswith("inspect window"):
+        if user_message.lower() in ("inspect active window", "inspect window") or user_message.lower().startswith("inspect window "):
             command = user_message.strip()
             if command.lower() == "inspect window":
                 print("ALFRED: Tell me the exact window title, or use 'inspect active window'.")

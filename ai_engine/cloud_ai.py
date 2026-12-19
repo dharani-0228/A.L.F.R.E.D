@@ -1,10 +1,11 @@
-
 import json
 import sqlite3
 import time
 import urllib.request
 import urllib.error
 
+from contextlib import closing
+from datetime import datetime
 from pathlib import Path
 
 from ai_engine.cloud_config import (
@@ -24,14 +25,15 @@ USAGE_DATABASE = PROJECT_ROOT / "memory" / "groq_usage.db"
 
 
 def check_and_record_usage():
-
+    """Atomically enforce local Groq request limits and close the DB connection."""
     USAGE_DATABASE.parent.mkdir(parents=True, exist_ok=True)
 
     now = time.time()
-    today_start = now - (now % 86400)
+    local_day_start = datetime.now().astimezone().replace(
+        hour=0, minute=0, second=0, microsecond=0
+    ).timestamp()
 
-    with sqlite3.connect(USAGE_DATABASE, timeout=10) as connection:
-
+    with closing(sqlite3.connect(USAGE_DATABASE, timeout=10)) as connection:
         connection.execute("""
             CREATE TABLE IF NOT EXISTS groq_requests (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -39,38 +41,42 @@ def check_and_record_usage():
             )
         """)
 
-        connection.execute("BEGIN IMMEDIATE")
+        with connection:
+            connection.execute("BEGIN IMMEDIATE")
 
-        connection.execute(
-            "DELETE FROM groq_requests WHERE timestamp < ?",
-            (now - 172800,)
-        )
+            connection.execute(
+                "DELETE FROM groq_requests WHERE timestamp < ?",
+                (now - 172800,)
+            )
 
-        minute_count = connection.execute(
-            "SELECT COUNT(*) FROM groq_requests WHERE timestamp > ?",
-            (now - 60,)
-        ).fetchone()[0]
+            minute_count = connection.execute(
+                "SELECT COUNT(*) FROM groq_requests WHERE timestamp > ?",
+                (now - 60,)
+            ).fetchone()[0]
 
-        day_count = connection.execute(
-            "SELECT COUNT(*) FROM groq_requests WHERE timestamp >= ?",
-            (today_start,)
-        ).fetchone()[0]
+            day_count = connection.execute(
+                "SELECT COUNT(*) FROM groq_requests WHERE timestamp >= ?",
+                (local_day_start,)
+            ).fetchone()[0]
 
-        if minute_count >= MAX_REQUESTS_PER_MINUTE:
-            return False, "Per-minute safety limit reached."
+            if minute_count >= MAX_REQUESTS_PER_MINUTE:
+                return False, "Per-minute safety limit reached."
 
-        if day_count >= MAX_REQUESTS_PER_DAY:
-            return False, "Daily safety limit reached."
+            if day_count >= MAX_REQUESTS_PER_DAY:
+                return False, "Daily safety limit reached."
 
-        connection.execute(
-            "INSERT INTO groq_requests (timestamp) VALUES (?)",
-            (now,)
-        )
+            connection.execute(
+                "INSERT INTO groq_requests (timestamp) VALUES (?)",
+                (now,)
+            )
 
     return True, "Usage allowed."
 
 
 def ask_cloud_ai(message):
+    """Send one approved request to Groq and validate its response."""
+    if not isinstance(message, str) or not message.strip():
+        return "Groq request failed: message is empty."
 
     if not GROQ_API_KEY:
         return "Groq API key is missing."
@@ -113,18 +119,16 @@ def ask_cloud_ai(message):
     )
 
     try:
-
         with urllib.request.urlopen(request, timeout=60) as response:
             result = json.loads(response.read().decode("utf-8"))
 
-        return result["choices"][0]["message"]["content"]
+        answer = result["choices"][0]["message"]["content"]
+        if not isinstance(answer, str) or not answer.strip():
+            return "Groq request failed: the response did not contain usable text."
+        return answer.strip()
 
     except urllib.error.HTTPError as error:
-
-        error_body = error.read().decode(
-            "utf-8",
-            errors="replace"
-        )
+        error_body = error.read().decode("utf-8", errors="replace")
 
         print("\n========== GROQ ERROR DETAILS ==========")
         print("HTTP STATUS:", error.code)
@@ -136,11 +140,9 @@ def ask_cloud_ai(message):
         return f"Groq HTTP error: {error.code}"
 
     except urllib.error.URLError as error:
-
         print("GROQ CONNECTION ERROR:", error.reason)
         return "Groq connection unavailable."
 
     except Exception as error:
-
         print("GROQ INTERNAL ERROR:", type(error).__name__)
         return "Groq request failed."

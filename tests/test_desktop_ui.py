@@ -1,4 +1,6 @@
-from interface.desktop_ui import format_memory_records, format_screen_report
+import queue
+
+from interface.desktop_ui import AlfredDesktopApp, format_memory_records, format_screen_report
 
 
 def test_format_screen_report_includes_all_local_layers():
@@ -52,3 +54,38 @@ def test_format_memory_records_handles_empty_and_populated_records():
     assert "#7" in output
     assert "PREFERENCE" in output
     assert "beginner-friendly" in output
+
+
+def test_open_file_command_is_not_misrouted_as_application(monkeypatch):
+    app = object.__new__(AlfredDesktopApp)
+    calls = []
+
+    monkeypatch.setattr(
+        "computer.file_access.open_file",
+        lambda path: calls.append(("file", path)) or "Opening file.",
+    )
+    monkeypatch.setattr(
+        "computer.app_discovery.open_discovered_application",
+        lambda name: calls.append(("app", name)) or "Opening application.",
+    )
+
+    result = app._handle_command('open file "D:/Projects/report.txt"')
+
+    assert result == "Opening file."
+    assert calls == [("file", "D:/Projects/report.txt")]
+
+
+def test_mode_command_queues_ui_change_without_touching_tk_from_worker():
+    app = object.__new__(AlfredDesktopApp)
+    app.messages = queue.Queue()
+
+    result = app._handle_command("mode cloud", "auto")
+
+    assert result == "CLOUD mode selected."
+    assert app.messages.get_nowait() == ("mode", "cloud")
+
+
+def test_mode_display_uses_mode_snapshot():
+    app = object.__new__(AlfredDesktopApp)
+
+    assert app._handle_command("mode", "local") == "Current AI mode: LOCAL."

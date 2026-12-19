@@ -1,7 +1,6 @@
 from ai_engine.ai_router import ask_ai
 from computer.app_discovery import open_discovered_application
 from computer.file_access import FileAccessError, search_files, open_file, read_text_file
-from interface.voice_assistant import listen, speak, VoiceInputError
 from memory.memory_suggestions import detect_memory_suggestion
 from memory.memory_conflicts import find_memory_conflicts
 
@@ -58,6 +57,15 @@ def main():
             continue
 
         if user_message.lower() in ("voice on", "start voice", "enable voice"):
+            try:
+                from interface.voice_assistant import listen, speak, VoiceInputError
+            except ImportError:
+                print(
+                    "ALFRED: Voice support is not installed. "
+                    "Run: python -m pip install -r requirements-voice.txt"
+                )
+                continue
+
             voice_enabled = True
             print("ALFRED: Voice mode activated. Say voice off to return to keyboard mode.")
             try:

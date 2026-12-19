@@ -126,7 +126,7 @@ def main():
                 print(f"ALFRED: Screen reading failed: {error}")
             continue
 
-        if lowered_message.startswith("find text "):
+        if user_message.lower().startswith("find text "):
             phrase = user_message[len("find text "):].strip()
             if not phrase:
                 print("ALFRED: Tell me which text to find.")

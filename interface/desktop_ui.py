@@ -34,7 +34,7 @@ def format_screen_report(report: dict) -> str:
     if ocr.get("status") == "ok":
         sections.append(
             f"I can read {ocr.get('word_count', 0)} words across "
-            f"{ocr.get('line_count', 0)} lines."
+            f"{ocr.get('line_count', 0)} line{'s' if ocr.get('line_count', 0) != 1 else ''}."
         )
     elif ocr.get("status") == "empty":
         sections.append("I captured the screen, but couldn't find readable text.")

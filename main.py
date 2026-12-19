@@ -31,6 +31,7 @@ def main():
     print("Commands: mode local | mode cloud | mode auto")
     print("Files: find file <name> | read file <path> | open file <path>")
     print("Screen: read screen | find text <phrase> | find icon <template image name>")
+    print("Windows: list windows | inspect active window | inspect window <title>")
     print("Memory: remember: <information>")
     print("Categorized: remember preference: <information>")
     print("Categories: preference, project, personal, instruction, general")
@@ -146,6 +147,66 @@ def main():
                 print("ALFRED: OCR support is not installed. Install requirements-desktop.txt.")
             except Exception as error:
                 print(f"ALFRED: Text search failed: {error}")
+            continue
+
+        if user_message.lower() == "list windows":
+            try:
+                from computer.ui_inspection import list_windows
+                windows = list_windows()
+                if not windows:
+                    print("ALFRED: I couldn't find any titled visible windows.")
+                else:
+                    print(f"ALFRED: I found {len(windows)} visible window(s):")
+                    for window in windows:
+                        bounds = window.get("bounds")
+                        position = ""
+                        if bounds:
+                            position = (
+                                f" ({bounds['left']}, {bounds['top']}) "
+                                f"{bounds['right'] - bounds['left']}x"
+                                f"{bounds['bottom'] - bounds['top']}"
+                            )
+                        print(f"- {window['title']}{position}")
+            except ImportError:
+                print("ALFRED: UI inspection support is not installed. Install requirements-desktop.txt.")
+            except Exception as error:
+                print(f"ALFRED: Window listing failed: {error}")
+            continue
+
+        if user_message.lower() == "inspect active window" or user_message.lower().startswith("inspect window"):
+            command = user_message.strip()
+            if command.lower() == "inspect window":
+                print("ALFRED: Tell me the exact window title, or use 'inspect active window'.")
+                continue
+            title = None
+            if command.lower().startswith("inspect window "):
+                title = command[len("inspect window "):].strip().strip('"')
+                if not title:
+                    print("ALFRED: Tell me the window title to inspect.")
+                    continue
+            try:
+                from computer.ui_inspection import inspect_window
+                result = inspect_window(title)
+                print(
+                    f"ALFRED: {result['window']} exposes "
+                    f"{result['control_count']} visible control(s):"
+                )
+                for control in result["controls"]:
+                    bounds = control.get("bounds")
+                    position = ""
+                    if bounds:
+                        position = f" at ({bounds['center_x']}, {bounds['center_y']})"
+                    name = control["name"] or "(unnamed)"
+                    print(
+                        f"- {control['control_type']}: {name}"
+                        f" | enabled={control['enabled']}{position}"
+                    )
+                if result["truncated"]:
+                    print("ALFRED: Output limited to the first 150 controls.")
+            except ImportError:
+                print("ALFRED: UI inspection support is not installed. Install requirements-desktop.txt.")
+            except Exception as error:
+                print(f"ALFRED: Window inspection failed: {error}")
             continue
 
         # Read-only file search, reading, and opening.

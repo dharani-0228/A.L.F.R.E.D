@@ -166,8 +166,8 @@ def test_floating_orb_opens_compact_panel_and_reuses_workspace():
 
     assert app.orb_expanded is True
     assert app.workspace_open is False
-    assert any(call[0] == "geometry" and call[1].startswith("340x370") for call in app.root.calls)
-    assert app._orb_panel.calls[-1] == ("place", {"x": 0, "y": 0, "width": 340, "height": 370})
+    assert any(call[0] == "geometry" and call[1].startswith("380x430") for call in app.root.calls)
+    assert app._orb_panel.calls[-1] == ("place", {"x": 0, "y": 0, "width": 380, "height": 430})
 
     app._open_full_workspace("type")
 
@@ -175,7 +175,7 @@ def test_floating_orb_opens_compact_panel_and_reuses_workspace():
     assert app.workspace_open is True
     assert ("place_forget",) in app._orb_panel.calls
     assert ("place_forget",) in app._orb_canvas.calls
-    assert any(call[0] == "geometry" and call[1].startswith("1180x760") for call in app.root.calls)
+    assert any(call[0] == "geometry" and call[1].startswith("1040x700") for call in app.root.calls)
 
     app.root.x, app.root.y = 200, 220
     app.root.width, app.root.height = 1180, 760
@@ -184,5 +184,5 @@ def test_floating_orb_opens_compact_panel_and_reuses_workspace():
     assert app.orb_expanded is False
     assert app.workspace_open is False
     assert ("overrideredirect", True) in app.root.calls
-    assert any(call[0] == "geometry" and call[1].startswith("76x76") for call in app.root.calls)
-    assert app._orb_canvas.calls[-1] == ("place", {"x": 0, "y": 0, "width": 76, "height": 76})
+    assert any(call[0] == "geometry" and call[1].startswith("88x88") for call in app.root.calls)
+    assert app._orb_canvas.calls[-1] == ("place", {"x": 0, "y": 0, "width": 88, "height": 88})

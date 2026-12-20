@@ -82,11 +82,15 @@ def _is_excluded_directory(name):
 
 def search_files(name, roots=None, max_results=20):
     """Find files by case-insensitive filename fragment; never changes files."""
-    query = str(name).strip().casefold()
-    if not query:
+    if not isinstance(name, str) or not name.strip():
         raise FileAccessError("Enter part of a file name to search for.")
-    if max_results < 1:
-        raise FileAccessError("max_results must be at least 1.")
+    if (
+        isinstance(max_results, bool)
+        or not isinstance(max_results, int)
+        or not 1 <= max_results <= 1000
+    ):
+        raise FileAccessError("max_results must be a whole number from 1 to 1,000.")
+    query = name.strip().casefold()
 
     search_roots = [Path(root) for root in (roots if roots is not None else get_search_roots())]
     matches = []
@@ -134,7 +138,10 @@ def open_file(path):
         )
     if os.name != "nt":
         raise FileAccessError("Opening files this way is supported on Windows only.")
-    os.startfile(str(target))
+    try:
+        os.startfile(str(target))
+    except OSError as error:
+        raise FileAccessError(f"Windows could not open that file: {error}") from error
     return f"Opening {target}."
 
 
@@ -159,7 +166,11 @@ def read_text_file(path):
         raise FileAccessError(
             "That file type is not enabled for text reading. I can read common text and code files."
         )
-    if target.stat().st_size > MAX_READ_BYTES:
+    try:
+        file_size = target.stat().st_size
+    except OSError as error:
+        raise FileAccessError(f"Windows could not inspect that file: {error}") from error
+    if file_size > MAX_READ_BYTES:
         raise FileAccessError("That file is larger than the 1 MB reading limit.")
     try:
         return target.read_text(encoding="utf-8")

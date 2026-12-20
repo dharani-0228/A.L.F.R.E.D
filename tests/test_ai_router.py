@@ -43,6 +43,16 @@ class TestALFREDRouter(unittest.TestCase):
             "cloud"
         )
 
+    def test_saved_user_memories_and_files_stay_local(self):
+        self.assertEqual(
+            classify_task("Review my saved memories and summarize the important points"),
+            "local"
+        )
+        self.assertEqual(
+            classify_task("Analyze my project documents and compare the requirements"),
+            "local"
+        )
+
     def test_memory_word_alone_does_not_force_local(self):
         # This is a programming question, not a request about saved user memory.
         self.assertEqual(

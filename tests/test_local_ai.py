@@ -13,6 +13,16 @@ class TestALFREDLocalAI(unittest.TestCase):
     def tearDown(self):
         local_ai.conversation_history.clear()
 
+    def test_reset_conversation_history_clears_previous_turns(self):
+        local_ai.conversation_history.extend([
+            {"role": "user", "content": "old question"},
+            {"role": "assistant", "content": "old answer"},
+        ])
+
+        local_ai.reset_conversation_history()
+
+        self.assertEqual(local_ai.conversation_history, [])
+
     @patch("ai_engine.local_ai.search_memories", return_value=[])
     @patch("ai_engine.local_ai.urllib.request.urlopen")
     def test_returns_content_and_disables_thinking(

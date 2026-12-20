@@ -101,6 +101,141 @@ def test_mode_notice_explains_local_and_cloud_routing():
     assert "Ollama" in mode_notice("local")
 
 
+def test_new_chat_clears_the_local_model_conversation():
+    from ai_engine import local_ai
+
+    local_ai.conversation_history[:] = [
+        {"role": "user", "content": "old question"},
+        {"role": "assistant", "content": "old answer"},
+    ]
+
+    class FakeTranscript:
+        def configure(self, **_kwargs):
+            pass
+
+        def delete(self, *_args):
+            pass
+
+    class FakeInput:
+        def focus_set(self):
+            pass
+
+    app = object.__new__(AlfredDesktopApp)
+    app.busy = False
+    app.transcript = FakeTranscript()
+    app.input = FakeInput()
+    app._append_message = lambda *_args, **_kwargs: None
+
+    app._new_chat()
+
+    assert local_ai.conversation_history == []
+
+
+
+def test_blank_commands_prompt_for_missing_arguments():
+    app = object.__new__(AlfredDesktopApp)
+    assert "file name" in app._handle_command("find file").lower()
+    assert "file name" in app._handle_command("search files").lower()
+    assert "full path" in app._handle_command("read file").lower()
+    assert "full path" in app._handle_command("open file").lower()
+    assert "reference image" in app._handle_command("find icon").lower()
+    assert "text" in app._handle_command("find text").lower()
+
+
+def test_inspect_window_requires_a_title_or_active_window_command():
+    app = object.__new__(AlfredDesktopApp)
+    assert "exact window title" in app._handle_command("inspect window").lower()
+
+
+def test_orb_drag_keeps_the_borderless_window_on_screen():
+    class FakeRoot:
+        def __init__(self):
+            self.geometries = []
+
+        def winfo_screenwidth(self):
+            return 1920
+
+        def winfo_screenheight(self):
+            return 1080
+
+        def geometry(self, value):
+            self.geometries.append(value)
+
+    app = object.__new__(AlfredDesktopApp)
+    app.root = FakeRoot()
+    app._orb_drag_start = (100, 100, 1900, 1070)
+    app._orb_drag_moved = False
+
+    # A fast drag toward the bottom-right corner, well past the screen edge.
+    app._orb_drag(type("Event", (), {"x_root": 100 + 5000, "y_root": 100 + 5000})())
+
+    assert app.root.geometries[-1] == "88x88+1832+992"
+
+
+def test_panel_drag_keeps_the_expanded_panel_on_screen():
+    class FakeRoot:
+        def __init__(self):
+            self.geometries = []
+
+        def winfo_screenwidth(self):
+            return 1920
+
+        def winfo_screenheight(self):
+            return 1080
+
+        def geometry(self, value):
+            self.geometries.append(value)
+
+    app = object.__new__(AlfredDesktopApp)
+    app.root = FakeRoot()
+    app._panel_drag_start = (100, 100, 10, 10)
+
+    # A fast drag toward the top-left corner, well past the screen edge.
+    app._panel_drag(type("Event", (), {"x_root": 100 - 5000, "y_root": 100 - 5000})())
+
+    assert app.root.geometries[-1] == "380x470+0+0"
+
+
+def test_formatted_body_hides_markdown_markers_and_styles_lists_and_code():
+    class FakeTranscript:
+        def __init__(self):
+            self.inserted = []
+
+        def insert(self, _where, content, tags):
+            self.inserted.append((content, tags))
+
+    app = object.__new__(AlfredDesktopApp)
+    app.transcript = FakeTranscript()
+    code_fence = chr(96) * 3
+    formatted_reply = (
+        "## Result\n"
+        "- **Ready**\n"
+        + code_fence + "python\n"
+        + "print('hello')\n"
+        + code_fence
+    )
+    app._insert_formatted_body(formatted_reply, ("assistant_body",))
+
+    rendered = "".join(content for content, _tags in app.transcript.inserted)
+    assert "##" not in rendered
+    assert "**" not in rendered
+    assert "• Ready" in rendered
+    assert "print('hello')" in rendered
+    assert any("code_block" in tags for _content, tags in app.transcript.inserted)
+
+
+def test_quit_app_destroys_the_root_window():
+    class FakeRoot:
+        destroyed = False
+
+        def destroy(self):
+            self.destroyed = True
+
+    app = object.__new__(AlfredDesktopApp)
+    app.root = FakeRoot()
+    app._quit_app()
+    assert app.root.destroyed is True
+
 
 def test_floating_orb_opens_compact_panel_and_reuses_workspace():
     class FakeRoot:

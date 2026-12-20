@@ -29,6 +29,28 @@ def test_find_icon_command_reports_match_without_clicking(monkeypatch, capsys):
     assert "95%" in output
 
 
+def test_empty_file_and_icon_commands_prompt_for_missing_arguments(monkeypatch, capsys):
+    run_commands(monkeypatch, [
+        "find file",
+        "read file",
+        "open file",
+        "find icon",
+        "exit",
+    ])
+    monkeypatch.setattr(
+        main_module,
+        "ask_ai",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("must not call AI")),
+    )
+
+    main_module.main()
+    output = capsys.readouterr().out.lower()
+
+    assert "part of a file name" in output
+    assert "full path" in output
+    assert "exact name of the icon reference image" in output
+
+
 def test_find_icon_command_reports_no_reliable_match(monkeypatch, capsys):
     run_commands(monkeypatch, ["find icon save.png", "exit"])
     monkeypatch.setattr(

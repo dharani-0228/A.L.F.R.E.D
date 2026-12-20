@@ -58,6 +58,12 @@ def test_search_files_rejects_empty_query(tmp_path):
         file_access.search_files("  ", roots=[tmp_path])
 
 
+@pytest.mark.parametrize("invalid_limit", [0, -1, True, 1.5, "10"])
+def test_search_files_rejects_invalid_result_limits(tmp_path, invalid_limit):
+    with pytest.raises(file_access.FileAccessError):
+        file_access.search_files("notes", roots=[tmp_path], max_results=invalid_limit)
+
+
 def test_read_text_file_reads_supported_text(tmp_path, monkeypatch):
     target = tmp_path / "notes.txt"
     target.write_text("ALFRED file access test", encoding="utf-8")
@@ -84,6 +90,21 @@ def test_read_text_file_blocks_unsupported_extensions(tmp_path, monkeypatch):
 
     with pytest.raises(file_access.FileAccessError):
         file_access.read_text_file(target)
+
+
+def test_open_file_reports_default_application_errors(tmp_path, monkeypatch):
+    target = tmp_path / "notes.txt"
+    target.write_text("open me", encoding="utf-8")
+    monkeypatch.setattr(file_access, "_is_on_allowed_drive", lambda _path: True)
+    monkeypatch.setattr(file_access, "_is_sensitive_path", lambda _path: False)
+
+    def fail_to_open(_path):
+        raise OSError("No application is associated with this file type")
+
+    monkeypatch.setattr(file_access, "os", _FakeWindowsOS(startfile=fail_to_open))
+
+    with pytest.raises(file_access.FileAccessError, match="could not open"):
+        file_access.open_file(target)
 
 
 def test_open_file_uses_windows_default_application(tmp_path, monkeypatch):

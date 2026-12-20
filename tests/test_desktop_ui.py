@@ -121,6 +121,15 @@ def test_floating_orb_opens_compact_panel_and_reuses_workspace():
         def winfo_height(self):
             return self.height
 
+        def winfo_screenwidth(self):
+            return 1920
+
+        def winfo_screenheight(self):
+            return 1080
+
+        def wm_attributes(self, *args):
+            self.calls.append(("wm_attributes", *args))
+
         def geometry(self, value):
             self.calls.append(("geometry", value))
 
@@ -175,7 +184,8 @@ def test_floating_orb_opens_compact_panel_and_reuses_workspace():
     assert app.workspace_open is True
     assert ("place_forget",) in app._orb_panel.calls
     assert ("place_forget",) in app._orb_canvas.calls
-    assert any(call[0] == "geometry" and call[1].startswith("1040x700") for call in app.root.calls)
+    assert any(call[0] == "geometry" and call[1].startswith("1100x740") for call in app.root.calls)
+    assert ("wm_attributes", "-topmost", False) in app.root.calls
 
     app.root.x, app.root.y = 200, 220
     app.root.width, app.root.height = 1180, 760

@@ -318,29 +318,46 @@ class AlfredDesktopApp:
         self._orb_drag_start = None
         self._orb_drag_moved = False
 
+    def _set_window_geometry(self, width, height, center_x=None, center_y=None):
+        """Place a window fully inside the current display work area."""
+        screen_width = self.root.winfo_screenwidth()
+        screen_height = self.root.winfo_screenheight()
+        width = min(width, max(320, screen_width - 24))
+        height = min(height, max(240, screen_height - 48))
+        if center_x is None:
+            center_x = screen_width // 2
+        if center_y is None:
+            center_y = screen_height // 2
+        x = max(12, min(screen_width - width - 12, center_x - width // 2))
+        y = max(12, min(screen_height - height - 36, center_y - height // 2))
+        self.root.geometry(f"{width}x{height}{x:+d}{y:+d}")
+
     def _expand_orb(self):
-        """Expand into a small dashboard, keeping the same window and orb."""
+        """Expand into a small dashboard without allowing it off-screen."""
         if self.orb_expanded or self.workspace_open:
             return
         center_x = self.root.winfo_x() + 44
         center_y = self.root.winfo_y() + 44
         self.orb_expanded = True
-        self.root.geometry(f"380x470{center_x - 190:+d}{center_y - 235:+d}")
+        self._set_window_geometry(380, 470, center_x, center_y)
         self._orb_panel.place(x=0, y=0, width=380, height=470)
         self._orb_canvas.place(x=8, y=14, width=88, height=88)
         self.root.lift()
 
     def _open_full_workspace(self, action=None):
-        """Open the full assistant workspace when a detailed task is selected."""
-        center_x = self.root.winfo_x() + self.root.winfo_width() // 2
-        center_y = self.root.winfo_y() + self.root.winfo_height() // 2
+        """Open the full assistant workspace centred on the display."""
         self.orb_expanded = False
         self.workspace_open = True
         self._orb_panel.place_forget()
         self._orb_canvas.place_forget()
         self.root.overrideredirect(False)
+        self.root.wm_attributes("-topmost", False)
         self.root.minsize(850, 580)
-        self.root.geometry(f"1040x700{center_x - 520:+d}{center_y - 350:+d}")
+        screen_width = self.root.winfo_screenwidth()
+        screen_height = self.root.winfo_screenheight()
+        width = min(1100, max(850, screen_width - 48))
+        height = min(740, max(580, screen_height - 72))
+        self._set_window_geometry(width, height)
         self.root.lift()
         self.root.focus_force()
         if action == "desktop":
@@ -363,7 +380,8 @@ class AlfredDesktopApp:
         self._orb_panel.place_forget()
         self.root.overrideredirect(True)
         self.root.minsize(1, 1)
-        self.root.geometry(f"88x88{center_x - 44:+d}{center_y - 44:+d}")
+        self.root.wm_attributes("-topmost", True)
+        self._set_window_geometry(88, 88, center_x, center_y)
         self._orb_canvas.place(x=0, y=0, width=88, height=88)
         self.root.lift()
 

@@ -255,12 +255,27 @@ class AlfredDesktopApp:
                 font=("Segoe UI", 7, "bold"), anchor="w",
             ).pack(fill="x", padx=14, pady=(0, 4))
 
+        talk = tk.Button(
+            self._orb_panel,
+            text="◉   Talk   ·   Voice controls will be added later",
+            state="disabled",
+            anchor="w",
+            bg=self.PANEL,
+            fg=self.MUTED,
+            disabledforeground=self.MUTED,
+            relief="flat",
+            bd=0,
+            font=("Segoe UI", 9),
+            padx=14,
+        )
+        talk.place(x=22, y=370, width=336, height=42)
+
         tk.Label(
             self._orb_panel,
             text="LOCAL-FIRST  ·  PRIVATE SCREEN INSPECTION",
             bg=self.BACKGROUND, fg="#6f83a5",
             font=("Segoe UI", 7, "bold"),
-        ).place(x=24, y=382)
+        ).place(x=24, y=430)
 
         self._panel_drag_start = None
         for widget in (top, *top.winfo_children()):
@@ -278,7 +293,7 @@ class AlfredDesktopApp:
         start_x, start_y, window_x, window_y = self._panel_drag_start
         dx = event.x_root - start_x
         dy = event.y_root - start_y
-        self.root.geometry(f"380x430{window_x + dx:+d}{window_y + dy:+d}")
+        self.root.geometry(f"380x470{window_x + dx:+d}{window_y + dy:+d}")
 
     def _orb_press(self, event):
         self._orb_drag_start = (
@@ -310,8 +325,8 @@ class AlfredDesktopApp:
         center_x = self.root.winfo_x() + 44
         center_y = self.root.winfo_y() + 44
         self.orb_expanded = True
-        self.root.geometry(f"380x430{center_x - 190:+d}{center_y - 215:+d}")
-        self._orb_panel.place(x=0, y=0, width=380, height=430)
+        self.root.geometry(f"380x470{center_x - 190:+d}{center_y - 235:+d}")
+        self._orb_panel.place(x=0, y=0, width=380, height=470)
         self._orb_canvas.place(x=8, y=14, width=88, height=88)
         self.root.lift()
 

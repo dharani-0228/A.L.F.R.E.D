@@ -14,6 +14,7 @@ PRIVATE_PATTERNS = (
     r"\b(?:my|our)\s+(?:email(?:s)?|phone(?: number)?|mobile(?: number)?|address|bank account|bank statement|medical records?|health records?|finances?)\b",
     r"\b(?:read|summari[sz]e|review|search|reply to)\s+(?:my|our)\s+emails?\b",
     r"\b(?:remember|forget)\s*:",
+    r"\b(?:my|our)\s+(?:(?:saved|project|work|college|personal)\s+)?(?:memories|notes|documents|files|photos|pictures|downloads)\b",
     r"\bmy\s+(?:medical|health|banking|financial)\s+(?:information|records|details|data|account)\b",
 )
 

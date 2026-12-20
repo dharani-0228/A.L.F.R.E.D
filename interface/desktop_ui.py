@@ -92,15 +92,15 @@ def format_memory_records(records) -> str:
 class AlfredDesktopApp:
     """ALFRED's native desktop chat and quick-action window."""
 
-    BACKGROUND = "#0b1020"
-    SIDEBAR = "#10182b"
-    PANEL = "#151f35"
-    PANEL_LIGHT = "#1b2943"
-    TEXT = "#edf3ff"
-    MUTED = "#91a0ba"
-    ACCENT = "#65d6c4"
-    ACCENT_DARK = "#173d43"
-    BORDER = "#273650"
+    BACKGROUND = "#070b18"
+    SIDEBAR = "#0b1224"
+    PANEL = "#101a30"
+    PANEL_LIGHT = "#172640"
+    TEXT = "#f2f7ff"
+    MUTED = "#8495b3"
+    ACCENT = "#45c8ff"
+    ACCENT_DARK = "#102f4b"
+    BORDER = "#203653"
 
     def __init__(self, root):
         import tkinter as tk
@@ -120,7 +120,7 @@ class AlfredDesktopApp:
         self._zoom_original_tag_fonts = {}
 
         root.title("ALFRED — Personal AI")
-        root.geometry("76x76+80+120")
+        root.geometry("88x88+80+120")
         root.minsize(1, 1)
         root.configure(bg=self.BACKGROUND)
         self._configure_styles()
@@ -138,100 +138,132 @@ class AlfredDesktopApp:
         self.input.focus_set()
 
     def _setup_floating_orb(self):
-        """Show a compact, draggable orb and expand it into a small action panel."""
+        """Create a small, draggable orb and its matching quick-action surface."""
         self.orb_expanded = False
         self.workspace_open = False
         self._orb_drag_start = None
         self._orb_drag_moved = False
         self._orb_canvas = self.tk.Canvas(
-            self.root,
-            width=76,
-            height=76,
-            bg=self.BACKGROUND,
-            highlightthickness=0,
-            bd=0,
+            self.root, width=88, height=88, bg=self.BACKGROUND,
+            highlightthickness=0, bd=0,
         )
         self._orb_panel = self.tk.Frame(
-            self.root,
-            bg=self.PANEL,
-            highlightthickness=1,
+            self.root, bg=self.PANEL, highlightthickness=1,
             highlightbackground=self.BORDER,
         )
         try:
-            # Windows supports a transparent colour key, keeping the orb window compact.
             self.root.wm_attributes("-transparentcolor", self.BACKGROUND)
         except self.tk.TclError:
-            # Other Tk builds keep the dark background as a safe visual fallback.
             pass
         self.root.wm_attributes("-topmost", True)
         self.root.overrideredirect(True)
         self._draw_floating_orb()
         self._build_orb_panel()
-        self._orb_canvas.place(x=0, y=0, width=76, height=76)
+        self._orb_canvas.place(x=0, y=0, width=88, height=88)
         self._orb_canvas.bind("<ButtonPress-1>", self._orb_press)
         self._orb_canvas.bind("<B1-Motion>", self._orb_drag)
         self._orb_canvas.bind("<ButtonRelease-1>", self._orb_release)
 
     def _draw_floating_orb(self):
-        """Draw a lightweight 2D energy orb; no image or 3D engine is required."""
+        """Draw a layered electric-blue core with subtle orbital details."""
         canvas = self._orb_canvas
         canvas.delete("all")
-        canvas.create_oval(5, 5, 71, 71, outline="#123c70", width=2)
-        canvas.create_oval(9, 9, 67, 67, outline="#1767a8", width=2)
-        canvas.create_oval(14, 14, 62, 62, outline="#42b9ee", width=2)
-        canvas.create_oval(19, 19, 57, 57, fill="#102b4a", outline="#8be5ff", width=2)
-        canvas.create_oval(25, 25, 51, 51, fill="#164b76", outline="#6bd8ff", width=1)
-        canvas.create_text(
-            38, 38, text="A", fill="#e8faff",
-            font=("Segoe UI Semibold", 16, "bold"),
+
+        # Soft halo and fine outer rings.
+        canvas.create_oval(3, 3, 85, 85, outline="#102846", width=2)
+        canvas.create_oval(7, 7, 81, 81, outline="#164b78", width=2)
+        canvas.create_oval(12, 12, 76, 76, outline="#237db2", width=2)
+
+        # Broken orbital arcs give the core a more dimensional silhouette.
+        canvas.create_arc(
+            10, 10, 78, 78, start=28, extent=118, style="arc",
+            outline="#8ce8ff", width=2,
         )
+        canvas.create_arc(
+            10, 10, 78, 78, start=205, extent=104, style="arc",
+            outline="#2a9fe0", width=2,
+        )
+        canvas.create_arc(
+            17, 17, 71, 71, start=35, extent=250, style="arc",
+            outline="#367db7", width=1,
+        )
+
+        # Layered core: dark glass shell, blue inner ring, bright energy centre.
+        canvas.create_oval(20, 20, 68, 68, fill="#0c1c35", outline="#4bcfff", width=2)
+        canvas.create_oval(26, 26, 62, 62, fill="#123d66", outline="#238bc7", width=1)
+        canvas.create_oval(31, 31, 57, 57, fill="#1b75ad", outline="#8beaff", width=1)
+        canvas.create_oval(35, 35, 53, 53, fill="#b8f5ff", outline="#e8fcff", width=1)
+        canvas.create_oval(39, 39, 49, 49, fill="#ffffff", outline="")
+
+        # Tiny specular glint.
+        canvas.create_oval(29, 28, 34, 33, fill="#d9f8ff", outline="")
 
     def _build_orb_panel(self):
-        """Create compact actions without opening another window."""
+        """Build a polished quick-launch panel that visually belongs to the orb."""
         tk = self.tk
+        self._orb_panel.configure(bg=self.BACKGROUND)
+
+        top = tk.Frame(self._orb_panel, bg=self.PANEL)
+        top.place(x=1, y=1, width=378, height=118)
         tk.Label(
-            self._orb_panel, text="ALFRED", bg=self.PANEL, fg=self.TEXT,
-            font=("Segoe UI Semibold", 15, "bold"),
-        ).place(x=100, y=18)
+            top, text="ALFRED", bg=self.PANEL, fg=self.TEXT,
+            font=("Segoe UI Semibold", 18, "bold"),
+        ).place(x=104, y=25)
         tk.Label(
-            self._orb_panel, text="PERSONAL ASSISTANT", bg=self.PANEL,
-            fg=self.MUTED, font=("Segoe UI", 8, "bold"),
-        ).place(x=101, y=43)
+            top, text="YOUR PERSONAL AI", bg=self.PANEL, fg=self.MUTED,
+            font=("Segoe UI", 8, "bold"),
+        ).place(x=106, y=53)
+        tk.Label(
+            top, text="●  READY", bg=self.PANEL, fg=self.ACCENT,
+            font=("Segoe UI", 8, "bold"),
+        ).place(x=106, y=78)
         tk.Button(
-            self._orb_panel, text="×", command=self._collapse_to_orb,
+            top, text="×", command=self._collapse_to_orb,
             bg=self.PANEL_LIGHT, fg=self.TEXT, activebackground=self.ACCENT_DARK,
             activeforeground=self.TEXT, relief="flat", bd=0,
-            font=("Segoe UI", 13), cursor="hand2",
-        ).place(x=294, y=17, width=28, height=28)
+            font=("Segoe UI", 15), cursor="hand2",
+        ).place(x=336, y=17, width=28, height=28)
+
+        tk.Label(
+            self._orb_panel, text="WHAT WOULD YOU LIKE TO DO?",
+            bg=self.BACKGROUND, fg=self.MUTED,
+            font=("Segoe UI", 8, "bold"),
+        ).place(x=24, y=137)
 
         actions = (
-            ("Talk  ·  voice controls later", None),
-            ("Type a message", lambda: self._open_full_workspace("type")),
-            ("Desktop controls", lambda: self._open_full_workspace("desktop")),
-            ("Files", lambda: self._open_full_workspace("files")),
-            ("Settings", lambda: self._open_full_workspace("settings")),
+            ("Type a message", "CHAT WITH ALFRED", lambda: self._open_full_workspace("type")),
+            ("Understand screen", "INSPECT YOUR DESKTOP", lambda: self._open_full_workspace("desktop")),
+            ("Find a file", "SEARCH YOUR FILES", lambda: self._open_full_workspace("files")),
+            ("Settings", "AI MODE & PREFERENCES", lambda: self._open_full_workspace("settings")),
         )
-        for index, (label, command) in enumerate(actions):
-            button = tk.Button(
-                self._orb_panel,
-                text=label,
-                command=command,
-                state="disabled" if command is None else "normal",
-                anchor="w",
-                bg=self.PANEL_LIGHT if command else self.SIDEBAR,
-                fg=self.TEXT if command else self.MUTED,
-                activebackground=self.ACCENT_DARK,
-                activeforeground=self.TEXT,
-                disabledforeground=self.MUTED,
-                relief="flat",
-                bd=0,
-                font=("Segoe UI", 10),
-                padx=15,
-                cursor="hand2" if command else "arrow",
+        positions = ((22, 166), (202, 166), (22, 268), (202, 268))
+        for (label, detail, command), (x, y) in zip(actions, positions):
+            card = tk.Frame(
+                self._orb_panel, bg=self.PANEL, highlightthickness=1,
+                highlightbackground=self.BORDER,
             )
-            button.place(x=22, y=88 + index * 52, width=296, height=42)
+            card.place(x=x, y=y, width=156, height=88)
+            tk.Button(
+                card, text=label, command=command, anchor="w",
+                bg=self.PANEL, fg=self.TEXT, activebackground=self.PANEL_LIGHT,
+                activeforeground=self.ACCENT, relief="flat", bd=0,
+                font=("Segoe UI Semibold", 10), padx=12, pady=8,
+                cursor="hand2",
+            ).pack(fill="x", padx=2, pady=(7, 0))
+            tk.Label(
+                card, text=detail, bg=self.PANEL, fg=self.MUTED,
+                font=("Segoe UI", 7, "bold"), anchor="w",
+            ).pack(fill="x", padx=14, pady=(0, 4))
 
-        for widget in self._orb_panel.winfo_children()[:2]:
+        tk.Label(
+            self._orb_panel,
+            text="LOCAL-FIRST  ·  PRIVATE SCREEN INSPECTION",
+            bg=self.BACKGROUND, fg="#6f83a5",
+            font=("Segoe UI", 7, "bold"),
+        ).place(x=24, y=382)
+
+        self._panel_drag_start = None
+        for widget in (top, *top.winfo_children()):
             widget.bind("<ButtonPress-1>", self._panel_press)
             widget.bind("<B1-Motion>", self._panel_drag)
 
@@ -246,7 +278,7 @@ class AlfredDesktopApp:
         start_x, start_y, window_x, window_y = self._panel_drag_start
         dx = event.x_root - start_x
         dy = event.y_root - start_y
-        self.root.geometry(f"340x370{window_x + dx:+d}{window_y + dy:+d}")
+        self.root.geometry(f"380x430{window_x + dx:+d}{window_y + dy:+d}")
 
     def _orb_press(self, event):
         self._orb_drag_start = (
@@ -263,7 +295,7 @@ class AlfredDesktopApp:
         if abs(dx) + abs(dy) > 3:
             self._orb_drag_moved = True
         if self._orb_drag_moved:
-            self.root.geometry(f"76x76{window_x + dx:+d}{window_y + dy:+d}")
+            self.root.geometry(f"88x88{window_x + dx:+d}{window_y + dy:+d}")
 
     def _orb_release(self, _event):
         if self._orb_drag_start is not None and not self._orb_drag_moved:
@@ -272,19 +304,19 @@ class AlfredDesktopApp:
         self._orb_drag_moved = False
 
     def _expand_orb(self):
-        """Expand the orb into a compact control panel in the same window."""
+        """Expand into a small dashboard, keeping the same window and orb."""
         if self.orb_expanded or self.workspace_open:
             return
-        center_x = self.root.winfo_x() + 38
-        center_y = self.root.winfo_y() + 38
+        center_x = self.root.winfo_x() + 44
+        center_y = self.root.winfo_y() + 44
         self.orb_expanded = True
-        self.root.geometry(f"340x370{center_x - 170:+d}{center_y - 185:+d}")
-        self._orb_panel.place(x=0, y=0, width=340, height=370)
-        self._orb_canvas.place(x=12, y=10, width=76, height=76)
+        self.root.geometry(f"380x430{center_x - 190:+d}{center_y - 215:+d}")
+        self._orb_panel.place(x=0, y=0, width=380, height=430)
+        self._orb_canvas.place(x=8, y=14, width=88, height=88)
         self.root.lift()
 
     def _open_full_workspace(self, action=None):
-        """Open the existing workspace only when a user chooses a detailed action."""
+        """Open the full assistant workspace when a detailed task is selected."""
         center_x = self.root.winfo_x() + self.root.winfo_width() // 2
         center_y = self.root.winfo_y() + self.root.winfo_height() // 2
         self.orb_expanded = False
@@ -292,8 +324,8 @@ class AlfredDesktopApp:
         self._orb_panel.place_forget()
         self._orb_canvas.place_forget()
         self.root.overrideredirect(False)
-        self.root.minsize(900, 620)
-        self.root.geometry(f"1180x760{center_x - 590:+d}{center_y - 380:+d}")
+        self.root.minsize(850, 580)
+        self.root.geometry(f"1040x700{center_x - 520:+d}{center_y - 350:+d}")
         self.root.lift()
         self.root.focus_force()
         if action == "desktop":
@@ -316,8 +348,8 @@ class AlfredDesktopApp:
         self._orb_panel.place_forget()
         self.root.overrideredirect(True)
         self.root.minsize(1, 1)
-        self.root.geometry(f"76x76{center_x - 38:+d}{center_y - 38:+d}")
-        self._orb_canvas.place(x=0, y=0, width=76, height=76)
+        self.root.geometry(f"88x88{center_x - 44:+d}{center_y - 44:+d}")
+        self._orb_canvas.place(x=0, y=0, width=88, height=88)
         self.root.lift()
 
     def _bind_zoom_shortcuts(self):
@@ -404,91 +436,116 @@ class AlfredDesktopApp:
         )
 
     def _build_layout(self):
+        """Build ALFRED's dark, minimal assistant workspace."""
         tk = self.tk
         self.root.grid_columnconfigure(1, weight=1)
         self.root.grid_rowconfigure(0, weight=1)
 
-        sidebar = tk.Frame(self.root, bg=self.SIDEBAR, width=238)
+        # Narrow navigation rail.
+        sidebar = tk.Frame(self.root, bg=self.SIDEBAR, width=214)
         sidebar.grid(row=0, column=0, sticky="nsew")
         sidebar.grid_propagate(False)
         sidebar.grid_columnconfigure(0, weight=1)
 
         brand = tk.Frame(sidebar, bg=self.SIDEBAR)
-        brand.grid(row=0, column=0, sticky="ew", padx=22, pady=(26, 28))
-        tk.Label(
-            brand, text="A", bg=self.ACCENT_DARK, fg=self.ACCENT,
-            font=("Segoe UI", 18, "bold"), width=2, height=1,
-        ).pack(side="left", padx=(0, 11))
+        brand.grid(row=0, column=0, sticky="ew", padx=20, pady=(24, 30))
+        brand_mark = tk.Canvas(
+            brand, width=42, height=42, bg=self.SIDEBAR,
+            highlightthickness=0,
+        )
+        brand_mark.pack(side="left", padx=(0, 10))
+        brand_mark.create_oval(2, 2, 40, 40, outline="#247db5", width=2)
+        brand_mark.create_oval(8, 8, 34, 34, fill="#123d66", outline="#65dfff", width=1)
+        brand_mark.create_text(21, 21, text="A", fill="#e8faff", font=("Segoe UI Semibold", 15, "bold"))
         brand_text = tk.Frame(brand, bg=self.SIDEBAR)
         brand_text.pack(side="left")
         tk.Label(
             brand_text, text="ALFRED", bg=self.SIDEBAR, fg=self.TEXT,
-            font=("Segoe UI Semibold", 18),
+            font=("Segoe UI Semibold", 16, "bold"),
         ).pack(anchor="w")
         tk.Label(
             brand_text, text="PERSONAL AI", bg=self.SIDEBAR, fg=self.MUTED,
+            font=("Segoe UI", 7, "bold"),
+        ).pack(anchor="w", pady=(2, 0))
+
+        tk.Label(
+            sidebar, text="WORKSPACE", bg=self.SIDEBAR, fg="#607796",
             font=("Segoe UI", 8, "bold"),
-        ).pack(anchor="w", pady=(1, 0))
-
-        self._section_label(sidebar, "WORKSPACE", 1)
-        self._sidebar_button(sidebar, "＋   New conversation", self._new_chat, 2, primary=True)
+        ).grid(row=1, column=0, sticky="w", padx=22, pady=(0, 10))
+        self._sidebar_button(sidebar, "＋   New chat", self._new_chat, 2, primary=True)
         self._sidebar_button(sidebar, "▣   Understand screen", self._screen_action, 3)
-        self._sidebar_button(sidebar, "▤   My memories", self._memory_action, 4)
+        self._sidebar_button(sidebar, "▤   Saved memories", self._memory_action, 4)
 
-        self._section_label(sidebar, "QUICK ACTIONS", 5)
+        tk.Label(
+            sidebar, text="TOOLS", bg=self.SIDEBAR, fg="#607796",
+            font=("Segoe UI", 8, "bold"),
+        ).grid(row=5, column=0, sticky="w", padx=22, pady=(24, 10))
         self._sidebar_button(sidebar, "↗   Open application", self._open_app_action, 6)
         self._sidebar_button(sidebar, "⌕   Find a file", self._find_file_action, 7)
-        self._sidebar_button(sidebar, "▦   List applications", self._list_apps_action, 8)
+        self._sidebar_button(sidebar, "▦   Installed apps", self._list_apps_action, 8)
 
-        footer = tk.Frame(sidebar, bg=self.SIDEBAR)
-        footer.grid(row=9, column=0, sticky="sew", padx=20, pady=20)
-        tk.Frame(footer, bg=self.BORDER, height=1).pack(fill="x", pady=(0, 12))
+        sidebar_bottom = tk.Frame(sidebar, bg=self.SIDEBAR)
+        sidebar_bottom.grid(row=9, column=0, sticky="sew", padx=18, pady=18)
+        tk.Frame(sidebar_bottom, bg=self.BORDER, height=1).pack(fill="x", pady=(0, 12))
         tk.Label(
-            footer, text="PRIVATE BY DEFAULT", bg=self.SIDEBAR,
+            sidebar_bottom, text="●  PRIVATE BY DEFAULT", bg=self.SIDEBAR,
             fg=self.ACCENT, font=("Segoe UI", 8, "bold"),
         ).pack(anchor="w")
         tk.Label(
-            footer, text="Screen inspection stays local.", bg=self.SIDEBAR,
-            fg=self.MUTED, font=("Segoe UI", 9), wraplength=185, justify="left",
-        ).pack(anchor="w", pady=(5, 0))
+            sidebar_bottom, text="Screen inspection stays on this device.",
+            bg=self.SIDEBAR, fg=self.MUTED, font=("Segoe UI", 8),
+            wraplength=175, justify="left",
+        ).pack(anchor="w", pady=(6, 0))
 
+        # Main assistant area.
         main = tk.Frame(self.root, bg=self.BACKGROUND)
-        main.grid(row=0, column=1, sticky="nsew", padx=(0, 22), pady=18)
+        main.grid(row=0, column=1, sticky="nsew", padx=24, pady=20)
         main.grid_columnconfigure(0, weight=1)
         main.grid_rowconfigure(1, weight=1)
 
         header = tk.Frame(main, bg=self.BACKGROUND)
-        header.grid(row=0, column=0, sticky="ew", pady=(0, 16))
+        header.grid(row=0, column=0, sticky="ew", pady=(0, 18))
         header.grid_columnconfigure(0, weight=1)
-        title_area = tk.Frame(header, bg=self.BACKGROUND)
-        title_area.grid(row=0, column=0, sticky="w")
+
+        heading = tk.Frame(header, bg=self.BACKGROUND)
+        heading.grid(row=0, column=0, sticky="w")
         tk.Label(
-            title_area, text="Your personal workspace", bg=self.BACKGROUND,
-            fg=self.TEXT, font=("Segoe UI Semibold", 19),
+            heading, text="ASSISTANT WORKSPACE", bg=self.BACKGROUND,
+            fg=self.ACCENT, font=("Segoe UI", 8, "bold"),
         ).pack(anchor="w")
         tk.Label(
-            title_area, text="Think clearly. Get things done.", bg=self.BACKGROUND,
-            fg=self.MUTED, font=("Segoe UI", 10),
+            heading, text="How can I help?", bg=self.BACKGROUND,
+            fg=self.TEXT, font=("Segoe UI Semibold", 22, "bold"),
         ).pack(anchor="w", pady=(3, 0))
-        tk.Button(
-            header, text="Collapse to orb", command=self._collapse_to_orb,
-            bg=self.PANEL, fg=self.ACCENT, activebackground=self.PANEL_LIGHT,
-            activeforeground=self.TEXT, relief="flat", bd=0,
-            font=("Segoe UI", 9), padx=12, pady=7, cursor="hand2",
-        ).grid(row=0, column=2, sticky="e", padx=(12, 0))
-
-        mode_area = tk.Frame(header, bg=self.PANEL, padx=12, pady=8)
-        mode_area.grid(row=0, column=1, sticky="e")
         tk.Label(
-            mode_area, text="AI MODE", bg=self.PANEL, fg=self.MUTED,
-            font=("Segoe UI", 8, "bold"),
-        ).pack(side="left", padx=(0, 9))
+            heading, text="Your work, your files, your digital world.",
+            bg=self.BACKGROUND, fg=self.MUTED, font=("Segoe UI", 9),
+        ).pack(anchor="w", pady=(3, 0))
+
+        header_actions = tk.Frame(header, bg=self.BACKGROUND)
+        header_actions.grid(row=0, column=1, sticky="e")
+        mode_card = tk.Frame(
+            header_actions, bg=self.PANEL, highlightthickness=1,
+            highlightbackground=self.BORDER, padx=10, pady=7,
+        )
+        mode_card.pack(side="left", padx=(0, 8))
+        tk.Label(
+            mode_card, text="AI MODE", bg=self.PANEL, fg=self.MUTED,
+            font=("Segoe UI", 7, "bold"),
+        ).pack(side="left", padx=(0, 8))
         self.mode_picker = self.ttk.Combobox(
-            mode_area, textvariable=self.mode, values=("auto", "local", "cloud"),
-            state="readonly", width=9, style="Alfred.TCombobox",
+            mode_card, textvariable=self.mode, values=("auto", "local", "cloud"),
+            state="readonly", width=8, style="Alfred.TCombobox",
         )
         self.mode_picker.pack(side="left")
         self.mode_picker.bind("<<ComboboxSelected>>", self._mode_changed)
+        tk.Button(
+            header_actions, text="MINIMIZE TO ORB",
+            command=self._collapse_to_orb,
+            bg=self.PANEL, fg=self.ACCENT, activebackground=self.PANEL_LIGHT,
+            activeforeground=self.TEXT, relief="flat", bd=0,
+            font=("Segoe UI", 8, "bold"), padx=12, pady=10, cursor="hand2",
+        ).pack(side="left")
 
         chat_panel = tk.Frame(
             main, bg=self.PANEL, highlightthickness=1,
@@ -499,46 +556,64 @@ class AlfredDesktopApp:
         chat_panel.grid_rowconfigure(0, weight=1)
 
         transcript_frame = tk.Frame(chat_panel, bg=self.PANEL)
-        transcript_frame.grid(row=0, column=0, sticky="nsew", padx=22, pady=(20, 8))
+        transcript_frame.grid(row=0, column=0, sticky="nsew", padx=22, pady=(20, 10))
         transcript_frame.grid_columnconfigure(0, weight=1)
         transcript_frame.grid_rowconfigure(0, weight=1)
-
         self.transcript = tk.Text(
             transcript_frame, wrap="word", state="disabled",
             bg=self.PANEL, fg=self.TEXT, insertbackground=self.TEXT,
-            relief="flat", borderwidth=0, padx=8, pady=8,
-            font=("Segoe UI", 10), spacing1=3, spacing3=8,
+            relief="flat", borderwidth=0, padx=12, pady=12,
+            font=("Segoe UI", 10), spacing1=5, spacing3=10,
+            selectbackground="#24517a",
         )
         self.transcript.grid(row=0, column=0, sticky="nsew")
         scrollbar = tk.Scrollbar(
             transcript_frame, command=self.transcript.yview,
             bg=self.PANEL, troughcolor=self.PANEL, relief="flat",
+            activebackground=self.ACCENT,
         )
         scrollbar.grid(row=0, column=1, sticky="ns")
         self.transcript.configure(yscrollcommand=scrollbar.set)
         self.transcript.tag_configure(
             "assistant_name", foreground=self.ACCENT,
-            font=("Segoe UI Semibold", 10), spacing1=13, spacing3=4,
+            font=("Segoe UI Semibold", 10, "bold"), spacing1=14, spacing3=5,
         )
         self.transcript.tag_configure(
-            "user_name", foreground="#9dc4ff",
-            font=("Segoe UI Semibold", 10), spacing1=13, spacing3=4,
+            "user_name", foreground="#9fcaff",
+            font=("Segoe UI Semibold", 10, "bold"), spacing1=14, spacing3=5,
         )
         self.transcript.tag_configure(
             "assistant_body", foreground=self.TEXT,
-            font=("Segoe UI", 10), lmargin1=2, lmargin2=2, spacing3=8,
+            font=("Segoe UI", 10), lmargin1=3, lmargin2=3, spacing3=10,
         )
         self.transcript.tag_configure(
-            "user_body", foreground="#dce9ff",
-            font=("Segoe UI", 10), lmargin1=2, lmargin2=2, spacing3=8,
+            "user_body", foreground="#dceaff",
+            font=("Segoe UI", 10), lmargin1=3, lmargin2=3, spacing3=10,
         )
         self.transcript.tag_configure(
             "system_body", foreground=self.MUTED,
-            font=("Segoe UI", 9, "italic"), lmargin1=2, lmargin2=2, spacing3=8,
+            font=("Segoe UI", 9, "italic"), lmargin1=3, lmargin2=3, spacing3=9,
         )
 
-        composer = tk.Frame(chat_panel, bg=self.PANEL)
-        composer.grid(row=1, column=0, sticky="ew", padx=22, pady=(8, 14))
+        composer_shell = tk.Frame(
+            main, bg=self.PANEL, highlightthickness=1,
+            highlightbackground=self.BORDER,
+        )
+        composer_shell.grid(row=2, column=0, sticky="ew", pady=(14, 0))
+        composer_shell.grid_columnconfigure(0, weight=1)
+        composer_top = tk.Frame(composer_shell, bg=self.PANEL)
+        composer_top.grid(row=0, column=0, sticky="ew", padx=14, pady=(10, 0))
+        tk.Label(
+            composer_top, text="MESSAGE ALFRED", bg=self.PANEL,
+            fg=self.MUTED, font=("Segoe UI", 7, "bold"),
+        ).pack(side="left")
+        tk.Label(
+            composer_top, text="ENTER TO SEND", bg=self.PANEL,
+            fg="#607796", font=("Segoe UI", 7, "bold"),
+        ).pack(side="right")
+
+        composer = tk.Frame(composer_shell, bg=self.PANEL)
+        composer.grid(row=1, column=0, sticky="ew", padx=12, pady=(6, 12))
         composer.grid_columnconfigure(0, weight=1)
         self.input = tk.Entry(
             composer, bg=self.PANEL_LIGHT, fg=self.TEXT,
@@ -550,21 +625,22 @@ class AlfredDesktopApp:
         self.input.bind("<Return>", self._send_message)
         self.send_button = tk.Button(
             composer, text="Send  ➤", command=self._send_message,
-            bg=self.ACCENT, fg="#08201f", activebackground="#8ce6d8",
-            activeforeground="#08201f", relief="flat", bd=0,
-            font=("Segoe UI Semibold", 10), padx=19, pady=12, cursor="hand2",
+            bg=self.ACCENT, fg="#041523", activebackground="#9beaff",
+            activeforeground="#041523", relief="flat", bd=0,
+            font=("Segoe UI Semibold", 10, "bold"), padx=20, pady=12,
+            cursor="hand2",
         )
         self.send_button.grid(row=0, column=1)
 
         status_bar = tk.Frame(main, bg=self.BACKGROUND)
-        status_bar.grid(row=2, column=0, sticky="ew", pady=(12, 0))
+        status_bar.grid(row=3, column=0, sticky="ew", pady=(10, 0))
         tk.Label(
             status_bar, textvariable=self.status, bg=self.BACKGROUND,
             fg=self.MUTED, font=("Segoe UI", 8, "bold"),
         ).pack(side="left")
         tk.Label(
-            status_bar, text="ALFRED · DHARANI DHARAN K.S.",
-            bg=self.BACKGROUND, fg=self.MUTED, font=("Segoe UI", 8),
+            status_bar, text="ALFRED  ·  DHARANI DHARAN K.S.",
+            bg=self.BACKGROUND, fg="#607796", font=("Segoe UI", 8),
         ).pack(side="right")
 
     def _section_label(self, parent, text, row):

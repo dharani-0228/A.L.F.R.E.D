@@ -165,38 +165,56 @@ class AlfredDesktopApp:
         self._orb_canvas.bind("<ButtonRelease-1>", self._orb_release)
 
     def _draw_floating_orb(self):
-        """Draw a layered electric-blue core with subtle orbital details."""
+        """Draw a compact energy-core orb with layered glow and orbital details."""
         canvas = self._orb_canvas
         canvas.delete("all")
 
-        # Soft halo and fine outer rings.
-        canvas.create_oval(3, 3, 85, 85, outline="#102846", width=2)
-        canvas.create_oval(7, 7, 81, 81, outline="#164b78", width=2)
-        canvas.create_oval(12, 12, 76, 76, outline="#237db2", width=2)
+        # Deep outer aura and nested rings create a brighter silhouette at small size.
+        canvas.create_oval(1, 1, 87, 87, fill="#081326", outline="#102b49", width=1)
+        canvas.create_oval(4, 4, 84, 84, outline="#164b78", width=2)
+        canvas.create_oval(8, 8, 80, 80, outline="#237db2", width=1)
+        canvas.create_oval(12, 12, 76, 76, outline="#174a75", width=1)
 
-        # Broken orbital arcs give the core a more dimensional silhouette.
+        # Two broken orbital paths and a fine inner orbit.
         canvas.create_arc(
-            10, 10, 78, 78, start=28, extent=118, style="arc",
-            outline="#8ce8ff", width=2,
+            5, 5, 83, 83, start=18, extent=112, style="arc",
+            outline="#a2f0ff", width=2,
         )
         canvas.create_arc(
-            10, 10, 78, 78, start=205, extent=104, style="arc",
-            outline="#2a9fe0", width=2,
+            5, 5, 83, 83, start=198, extent=116, style="arc",
+            outline="#35b8f2", width=2,
         )
         canvas.create_arc(
-            17, 17, 71, 71, start=35, extent=250, style="arc",
-            outline="#367db7", width=1,
+            15, 15, 73, 73, start=48, extent=265, style="arc",
+            outline="#397eae", width=1,
         )
 
-        # Layered core: dark glass shell, blue inner ring, bright energy centre.
-        canvas.create_oval(20, 20, 68, 68, fill="#0c1c35", outline="#4bcfff", width=2)
-        canvas.create_oval(26, 26, 62, 62, fill="#123d66", outline="#238bc7", width=1)
-        canvas.create_oval(31, 31, 57, 57, fill="#1b75ad", outline="#8beaff", width=1)
-        canvas.create_oval(35, 35, 53, 53, fill="#b8f5ff", outline="#e8fcff", width=1)
-        canvas.create_oval(39, 39, 49, 49, fill="#ffffff", outline="")
+        # Small orbiting energy points.
+        for x, y, radius, color in (
+            (13, 27, 2, "#baf7ff"),
+            (69, 15, 2, "#62d9ff"),
+            (76, 58, 2, "#d7fbff"),
+            (22, 74, 1, "#49bdf0"),
+        ):
+            canvas.create_oval(
+                x - radius, y - radius, x + radius, y + radius,
+                fill=color, outline="",
+            )
 
-        # Tiny specular glint.
-        canvas.create_oval(29, 28, 34, 33, fill="#d9f8ff", outline="")
+        # Layered glass shell and luminous core.
+        canvas.create_oval(19, 19, 69, 69, fill="#091a30", outline="#4bcfff", width=2)
+        canvas.create_oval(24, 24, 64, 64, fill="#0d3153", outline="#267fb4", width=1)
+        canvas.create_oval(29, 29, 59, 59, fill="#145486", outline="#4ccfff", width=1)
+        canvas.create_oval(33, 33, 55, 55, fill="#3ba9dc", outline="#a5f1ff", width=1)
+        canvas.create_oval(37, 37, 51, 51, fill="#c9f8ff", outline="#efffff", width=1)
+        canvas.create_oval(40, 40, 48, 48, fill="#ffffff", outline="")
+
+        # A pair of highlights gives the centre a glass-like, energized finish.
+        canvas.create_oval(29, 27, 36, 34, fill="#dffbff", outline="")
+        canvas.create_arc(
+            25, 25, 63, 63, start=205, extent=85, style="arc",
+            outline="#8ceaff", width=2,
+        )
 
     def _build_orb_panel(self):
         """Build a polished quick-launch panel that visually belongs to the orb."""

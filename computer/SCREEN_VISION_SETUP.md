@@ -83,6 +83,43 @@ OCR runs locally through Tesseract. Screenshots are held in memory; this
 module does not save or upload them. OCR can misread text and its positions
 are estimates.
 
+### ALFRED command-line screen commands
+
+After installing the desktop dependencies and Tesseract, use these commands
+inside ALFRED:
+
+```text
+read screen
+find text Save changes
+understand screen
+```
+
+- `read screen` prints recognised lines with their approximate screen
+  coordinates and OCR confidence.
+- `find text <phrase>` searches the recognised screen lines and reports
+  matching positions.
+- All three commands are read-only. They do not click, type, or submit anything.
+- `understand screen` captures the screen once and reuses that image for local OCR and known-template matching. It also inspects the active window's accessible control metadata. Each layer reports independently if it is unavailable.
+- The combined report checks up to 20 image templates in `computer/templates/` and shows only matches. It does not send the report or screenshot to an AI service.
+
+### ALFRED command-line UI inspection
+
+Use these commands in ALFRED after installing the desktop dependencies:
+
+```text
+list windows
+inspect active window
+inspect window Calculator
+```
+
+The first command lists visible titled windows. The other commands inspect
+accessible control metadata in the active or named window. They can report
+control types, names, enabled state, and approximate positions.
+
+These commands are read-only. They do not click or type, and the inspection
+module does not read editable-field contents or expose password controls.
+Some applications provide incomplete accessibility metadata.
+
 ## 5. Windows UI Automation inspection
 
 ALFRED can inspect Windows UI Automation metadata through `pywinauto`.

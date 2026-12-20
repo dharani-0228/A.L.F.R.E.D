@@ -60,8 +60,15 @@ the local system speech engine. Do not use voice recognition for sensitive
 conversations.
 
 OCR also requires the separate Windows Tesseract application and English
-language data. Setup details for screen understanding and visual templates
-are in `computer/SCREEN_VISION_SETUP.md`.
+language data. Once desktop dependencies and Tesseract are installed, ALFRED
+supports `read screen` to print recognised text, `find text <phrase>` to
+locate a matching line, and `understand screen` to combine OCR, active-window
+UI metadata, and matches against saved icon templates in one local report. These commands are read-only; they do not click. Use `list windows` to list visible application windows,
+`inspect active window` to inspect the focused window, or `inspect window <title>`
+to inspect a specific window's accessible controls. UI inspection is read-only
+and does not read editable-field contents, click, or type.
+Setup details for screen understanding and visual templates are in
+`computer/SCREEN_VISION_SETUP.md`.
 
 ## Tests
 
@@ -89,3 +96,22 @@ necessarily implemented yet.
 ## Creator
 
 DHARANI DHARAN K.S.
+
+## Graphical desktop interface
+
+ALFRED includes a native Windows desktop interface built with Python's
+standard-library Tkinter; no separate UI framework is required. Launch it with:
+
+```powershell
+python run_gui.py
+```
+
+The interface provides a chat workspace, Auto/Local/Cloud model selection,
+screen understanding, saved-memory viewing, Start Menu application launching
+and discovery, and safe file search/read/open commands. AI requests and
+computer inspection run in background workers so the window remains responsive.
+The existing terminal interface is still available with `python main.py`.
+
+The screen-inspection action is local and read-only. It does not send screenshots
+or extracted screen text to cloud AI. The Cloud AI mode may send ordinary chat
+messages to Groq; avoid entering credentials or sensitive information there.

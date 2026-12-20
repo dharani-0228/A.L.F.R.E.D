@@ -30,7 +30,9 @@ def main():
     print(f"AI mode: {current_mode.upper()}")
     print("Commands: mode local | mode cloud | mode auto")
     print("Files: find file <name> | read file <path> | open file <path>")
-    print("Screen: find icon <template image name> (reference images in computer/templates/)")
+    print("Screen: read screen | find text <phrase> | find icon <template image name>")
+    print("Screen summary: understand screen")
+    print("Windows: list windows | inspect active window | inspect window <title>")
     print("Memory: remember: <information>")
     print("Categorized: remember preference: <information>")
     print("Categories: preference, project, personal, instruction, general")
@@ -101,6 +103,152 @@ def main():
                     )
             except VisualDetectionError as error:
                 print(f"ALFRED: {error}")
+            continue
+
+        # Build one local, read-only report from OCR, UI Automation and known icons.
+        if user_message.lower() == "understand screen":
+            try:
+                from computer.screen_understanding import understand_screen
+                report = understand_screen()
+                print("ALFRED: Local screen understanding report")
+                ocr = report["ocr"]
+                print(f"OCR: {ocr['status']} ({ocr.get('word_count', 0)} words, {ocr.get('line_count', 0)} lines)")
+                if ocr.get("error"):
+                    print(f"  {ocr['error']}")
+                for line in ocr.get("lines", []):
+                    print(f"  ({line['left']}, {line['top']}) [{line['confidence']:.0f}%] {line['text']}")
+                if ocr.get("truncated"):
+                    print("  Additional OCR lines were omitted from this report.")
+
+                window = report["window"]
+                print(f"Active window: {window['status']} — {window.get('window') or 'unknown'}")
+                if window.get("error"):
+                    print(f"  {window['error']}")
+                for control in window.get("controls", []):
+                    bounds = control.get("bounds")
+                    position = f" at ({bounds['center_x']}, {bounds['center_y']})" if bounds else ""
+                    name = control.get("name") or "(unnamed)"
+                    print(f"  {control['control_type']}: {name} | enabled={control['enabled']}{position}")
+                if window.get("truncated"):
+                    print("  Additional UI controls were omitted from this report.")
+
+                icons = report["icons"]
+                print(f"Known icons: {icons['status']} ({icons.get('templates_checked', 0)} template(s) checked)")
+                for match in icons.get("matches", []):
+                    center = match["center"]
+                    print(f"  {match['template']} at ({center['x']}, {center['y']}) [{match['confidence']:.0%}]")
+                for error in icons.get("errors", []):
+                    print(f"  {error}")
+                if icons.get("error"):
+                    print(f"  {icons['error']}")
+                print("ALFRED: This report is local and read-only. No controls were activated.")
+            except Exception as error:
+                print(f"ALFRED: Screen understanding failed: {type(error).__name__}: {error}")
+            continue
+
+        # Read screen text locally with OCR; screenshots remain in memory.
+        if user_message.lower() == "read screen":
+            try:
+                from computer.screen_vision import read_screen_layout, ScreenVisionError
+                layout = read_screen_layout()
+                if not layout["lines"]:
+                    print("ALFRED: I couldn't detect readable text on the screen.")
+                else:
+                    print(f"ALFRED: I read {layout['word_count']} word(s) across {layout['line_count']} line(s):")
+                    for line in layout["lines"][:60]:
+                        print(
+                            f"({line['left']}, {line['top']}) "
+                            f"[{line['confidence']:.0f}%] {line['text']}"
+                        )
+                    if layout["line_count"] > 60:
+                        print(f"...and {layout['line_count'] - 60} more line(s).")
+            except ImportError:
+                print("ALFRED: OCR support is not installed. Install requirements-desktop.txt.")
+            except Exception as error:
+                print(f"ALFRED: Screen reading failed: {error}")
+            continue
+
+        if user_message.lower() == "find text" or user_message.lower().startswith("find text "):
+            phrase = user_message[len("find text"):].strip()
+            if not phrase:
+                print("ALFRED: Tell me which text to find.")
+                continue
+            try:
+                from computer.screen_vision import find_text_on_screen, ScreenVisionError
+                matches = find_text_on_screen(phrase)
+                if matches:
+                    print(f"ALFRED: I found {len(matches)} matching line(s):")
+                    for line in matches:
+                        print(
+                            f"({line['left']}, {line['top']}) "
+                            f"{line['width']}x{line['height']}: {line['text']}"
+                        )
+                else:
+                    print(f"ALFRED: I couldn't find '{phrase}' on the screen.")
+            except ImportError:
+                print("ALFRED: OCR support is not installed. Install requirements-desktop.txt.")
+            except Exception as error:
+                print(f"ALFRED: Text search failed: {error}")
+            continue
+
+        if user_message.lower() == "list windows":
+            try:
+                from computer.ui_inspection import list_windows
+                windows = list_windows()
+                if not windows:
+                    print("ALFRED: I couldn't find any titled visible windows.")
+                else:
+                    print(f"ALFRED: I found {len(windows)} visible window(s):")
+                    for window in windows:
+                        bounds = window.get("bounds")
+                        position = ""
+                        if bounds:
+                            position = (
+                                f" ({bounds['left']}, {bounds['top']}) "
+                                f"{bounds['right'] - bounds['left']}x"
+                                f"{bounds['bottom'] - bounds['top']}"
+                            )
+                        print(f"- {window['title']}{position}")
+            except ImportError:
+                print("ALFRED: UI inspection support is not installed. Install requirements-desktop.txt.")
+            except Exception as error:
+                print(f"ALFRED: Window listing failed: {error}")
+            continue
+
+        if user_message.lower() in ("inspect active window", "inspect window") or user_message.lower().startswith("inspect window "):
+            command = user_message.strip()
+            if command.lower() == "inspect window":
+                print("ALFRED: Tell me the exact window title, or use 'inspect active window'.")
+                continue
+            title = None
+            if command.lower().startswith("inspect window "):
+                title = command[len("inspect window "):].strip().strip('"')
+                if not title:
+                    print("ALFRED: Tell me the window title to inspect.")
+                    continue
+            try:
+                from computer.ui_inspection import inspect_window
+                result = inspect_window(title)
+                print(
+                    f"ALFRED: {result['window']} exposes "
+                    f"{result['control_count']} visible control(s):"
+                )
+                for control in result["controls"]:
+                    bounds = control.get("bounds")
+                    position = ""
+                    if bounds:
+                        position = f" at ({bounds['center_x']}, {bounds['center_y']})"
+                    name = control["name"] or "(unnamed)"
+                    print(
+                        f"- {control['control_type']}: {name}"
+                        f" | enabled={control['enabled']}{position}"
+                    )
+                if result["truncated"]:
+                    print("ALFRED: Output limited to the first 150 controls.")
+            except ImportError:
+                print("ALFRED: UI inspection support is not installed. Install requirements-desktop.txt.")
+            except Exception as error:
+                print(f"ALFRED: Window inspection failed: {error}")
             continue
 
         # Read-only file search, reading, and opening.

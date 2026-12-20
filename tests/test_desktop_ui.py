@@ -166,8 +166,8 @@ def test_floating_orb_opens_compact_panel_and_reuses_workspace():
 
     assert app.orb_expanded is True
     assert app.workspace_open is False
-    assert any(call[0] == "geometry" and call[1].startswith("380x430") for call in app.root.calls)
-    assert app._orb_panel.calls[-1] == ("place", {"x": 0, "y": 0, "width": 380, "height": 430})
+    assert any(call[0] == "geometry" and call[1].startswith("380x470") for call in app.root.calls)
+    assert app._orb_panel.calls[-1] == ("place", {"x": 0, "y": 0, "width": 380, "height": 470})
 
     app._open_full_workspace("type")
 

@@ -147,6 +147,55 @@ def test_inspect_window_requires_a_title_or_active_window_command():
     assert "exact window title" in app._handle_command("inspect window").lower()
 
 
+def test_orb_drag_keeps_the_borderless_window_on_screen():
+    class FakeRoot:
+        def __init__(self):
+            self.geometries = []
+
+        def winfo_screenwidth(self):
+            return 1920
+
+        def winfo_screenheight(self):
+            return 1080
+
+        def geometry(self, value):
+            self.geometries.append(value)
+
+    app = object.__new__(AlfredDesktopApp)
+    app.root = FakeRoot()
+    app._orb_drag_start = (100, 100, 1900, 1070)
+    app._orb_drag_moved = False
+
+    # A fast drag toward the bottom-right corner, well past the screen edge.
+    app._orb_drag(type("Event", (), {"x_root": 100 + 5000, "y_root": 100 + 5000})())
+
+    assert app.root.geometries[-1] == "88x88+1832+992"
+
+
+def test_panel_drag_keeps_the_expanded_panel_on_screen():
+    class FakeRoot:
+        def __init__(self):
+            self.geometries = []
+
+        def winfo_screenwidth(self):
+            return 1920
+
+        def winfo_screenheight(self):
+            return 1080
+
+        def geometry(self, value):
+            self.geometries.append(value)
+
+    app = object.__new__(AlfredDesktopApp)
+    app.root = FakeRoot()
+    app._panel_drag_start = (100, 100, 10, 10)
+
+    # A fast drag toward the top-left corner, well past the screen edge.
+    app._panel_drag(type("Event", (), {"x_root": 100 - 5000, "y_root": 100 - 5000})())
+
+    assert app.root.geometries[-1] == "380x470+0+0"
+
+
 def test_formatted_body_hides_markdown_markers_and_styles_lists_and_code():
     class FakeTranscript:
         def __init__(self):

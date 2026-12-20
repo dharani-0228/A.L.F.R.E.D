@@ -332,7 +332,8 @@ class AlfredDesktopApp:
         start_x, start_y, window_x, window_y = self._panel_drag_start
         dx = event.x_root - start_x
         dy = event.y_root - start_y
-        self.root.geometry(f"380x470{window_x + dx:+d}{window_y + dy:+d}")
+        x, y = self._clamp_window_position(380, 470, window_x + dx, window_y + dy)
+        self.root.geometry(f"380x470{x:+d}{y:+d}")
 
     def _orb_press(self, event):
         self._orb_drag_start = (
@@ -349,7 +350,8 @@ class AlfredDesktopApp:
         if abs(dx) + abs(dy) > 3:
             self._orb_drag_moved = True
         if self._orb_drag_moved:
-            self.root.geometry(f"88x88{window_x + dx:+d}{window_y + dy:+d}")
+            x, y = self._clamp_window_position(88, 88, window_x + dx, window_y + dy)
+            self.root.geometry(f"88x88{x:+d}{y:+d}")
 
     def _orb_release(self, _event):
         if self._orb_drag_start is not None and not self._orb_drag_moved:
@@ -371,6 +373,20 @@ class AlfredDesktopApp:
     def _quit_app(self):
         """Close ALFRED completely rather than merely collapsing the orb."""
         self.root.destroy()
+
+    def _clamp_window_position(self, width, height, x, y):
+        """Keep a dragged window's top-left corner fully on-screen.
+
+        The orb and its expanded panel are borderless and always-on-top, so
+        a free drag with no bounds check (unlike _set_window_geometry, used
+        everywhere else the window is repositioned) could push the window
+        off-screen with no title bar left to grab it back by.
+        """
+        screen_width = self.root.winfo_screenwidth()
+        screen_height = self.root.winfo_screenheight()
+        x = max(0, min(x, max(0, screen_width - width)))
+        y = max(0, min(y, max(0, screen_height - height)))
+        return x, y
 
     def _set_window_geometry(self, width, height, center_x=None, center_y=None):
         """Place a window fully inside the current display work area."""
@@ -979,7 +995,15 @@ class AlfredDesktopApp:
                 return str(error)
         if lowered.startswith(("open ", "launch ", "start ")):
             from computer.app_discovery import open_discovered_application
-            _verb, app_name = message.split(maxsplit=1)
+            # lowered is already casefold()+strip()'d, so reaching this branch
+            # guarantees message has a real second token; this length check is
+            # defensive only, kept so a future caller of _handle_command that
+            # skips that normalization (tests, a new entry point) can't hit an
+            # unpack crash here the way main.py once guarded against.
+            parts = message.split(maxsplit=1)
+            app_name = parts[1].strip() if len(parts) == 2 else ""
+            if not app_name:
+                return "Please provide an application name, e.g. 'open notepad'."
             return open_discovered_application(app_name)
         if lowered in ("memories", "my memories"):
             from memory.long_term_memory import get_memories

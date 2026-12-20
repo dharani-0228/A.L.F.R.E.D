@@ -12,6 +12,11 @@ OLLAMA_URL = "http://localhost:11434/api/chat"
 conversation_history = []
 
 
+def reset_conversation_history():
+    """Clear the current local chat context when the user starts a new chat."""
+    conversation_history.clear()
+
+
 def ask_local_ai(message):
 
     # Build the next conversation without saving it until a valid answer

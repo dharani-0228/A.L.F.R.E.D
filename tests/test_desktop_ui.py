@@ -157,10 +157,15 @@ def test_formatted_body_hides_markdown_markers_and_styles_lists_and_code():
 
     app = object.__new__(AlfredDesktopApp)
     app.transcript = FakeTranscript()
-    app._insert_formatted_body(
-        "## Result\\n- **Ready**\\n§§§python\\nprint('hello')\\n§§§",
-        ("assistant_body",),
+    code_fence = chr(96) * 3
+    formatted_reply = (
+        "## Result\n"
+        "- **Ready**\n"
+        + code_fence + "python\n"
+        + "print('hello')\n"
+        + code_fence
     )
+    app._insert_formatted_body(formatted_reply, ("assistant_body",))
 
     rendered = "".join(content for content, _tags in app.transcript.inserted)
     assert "##" not in rendered

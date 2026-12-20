@@ -7,6 +7,7 @@ computer-inspection work runs in a worker thread so the window stays responsive.
 from __future__ import annotations
 
 import queue
+import re
 import threading
 
 
@@ -157,12 +158,31 @@ class AlfredDesktopApp:
             pass
         self.root.wm_attributes("-topmost", True)
         self.root.overrideredirect(True)
+        self.root.protocol("WM_DELETE_WINDOW", self._quit_app)
         self._draw_floating_orb()
         self._build_orb_panel()
         self._orb_canvas.place(x=0, y=0, width=88, height=88)
         self._orb_canvas.bind("<ButtonPress-1>", self._orb_press)
         self._orb_canvas.bind("<B1-Motion>", self._orb_drag)
         self._orb_canvas.bind("<ButtonRelease-1>", self._orb_release)
+        self._orb_menu = self.tk.Menu(
+            self.root,
+            tearoff=0,
+            bg=self.PANEL,
+            fg=self.TEXT,
+            activebackground=self.ACCENT_DARK,
+            activeforeground=self.TEXT,
+            bd=0,
+            relief="flat",
+        )
+        self._orb_menu.add_command(label="Expand orb", command=self._expand_orb)
+        self._orb_menu.add_command(
+            label="Open full workspace",
+            command=lambda: self._open_full_workspace("type"),
+        )
+        self._orb_menu.add_separator()
+        self._orb_menu.add_command(label="Exit ALFRED", command=self._quit_app)
+        self._orb_canvas.bind("<Button-3>", self._show_orb_menu)
 
     def _draw_floating_orb(self):
         """Draw a compact energy-core orb with layered glow and orbital details."""
@@ -273,24 +293,25 @@ class AlfredDesktopApp:
                 font=("Segoe UI", 7, "bold"), anchor="w",
             ).pack(fill="x", padx=14, pady=(0, 4))
 
-        talk = tk.Button(
+        tk.Button(
             self._orb_panel,
-            text="◉   Talk   ·   Voice controls will be added later",
-            state="disabled",
+            text="Exit ALFRED  ·  Close the assistant",
+            command=self._quit_app,
             anchor="w",
             bg=self.PANEL,
-            fg=self.MUTED,
-            disabledforeground=self.MUTED,
+            fg="#ffb7c2",
+            activebackground=self.PANEL_LIGHT,
+            activeforeground=self.TEXT,
             relief="flat",
             bd=0,
-            font=("Segoe UI", 9),
+            font=("Segoe UI Semibold", 9, "bold"),
             padx=14,
-        )
-        talk.place(x=22, y=370, width=336, height=42)
+            cursor="hand2",
+        ).place(x=22, y=370, width=336, height=42)
 
         tk.Label(
             self._orb_panel,
-            text="LOCAL-FIRST  ·  PRIVATE SCREEN INSPECTION",
+            text="LOCAL-FIRST  ·  RIGHT-CLICK THE ORB FOR OPTIONS",
             bg=self.BACKGROUND, fg="#6f83a5",
             font=("Segoe UI", 7, "bold"),
         ).place(x=24, y=430)
@@ -335,6 +356,21 @@ class AlfredDesktopApp:
             self._expand_orb()
         self._orb_drag_start = None
         self._orb_drag_moved = False
+
+    def _show_orb_menu(self, event):
+        """Show actions that remain reachable while the window is borderless."""
+        try:
+            self._orb_menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            try:
+                self._orb_menu.grab_release()
+            except self.tk.TclError:
+                pass
+        return "break"
+
+    def _quit_app(self):
+        """Close ALFRED completely rather than merely collapsing the orb."""
+        self.root.destroy()
 
     def _set_window_geometry(self, width, height, center_x=None, center_y=None):
         """Place a window fully inside the current display work area."""
@@ -645,6 +681,34 @@ class AlfredDesktopApp:
             "system_body", foreground=self.MUTED,
             font=("Segoe UI", 9, "italic"), lmargin1=3, lmargin2=3, spacing3=9,
         )
+        self.transcript.tag_configure(
+            "heading1", foreground=self.ACCENT,
+            font=("Segoe UI Semibold", 13, "bold"), spacing1=10, spacing3=5,
+        )
+        self.transcript.tag_configure(
+            "heading2", foreground=self.TEXT,
+            font=("Segoe UI Semibold", 11, "bold"), spacing1=8, spacing3=4,
+        )
+        self.transcript.tag_configure(
+            "inline_bold", font=("Segoe UI Semibold", 10, "bold"),
+        )
+        self.transcript.tag_configure(
+            "inline_italic", font=("Segoe UI", 10, "italic"),
+        )
+        self.transcript.tag_configure(
+            "inline_code", foreground="#b9edff", background=self.PANEL_LIGHT,
+            font=("Consolas", 9),
+        )
+        self.transcript.tag_configure(
+            "code_block", foreground="#c8e7ff", background="#091321",
+            font=("Consolas", 9), lmargin1=12, lmargin2=12,
+            rmargin=10, spacing1=3, spacing3=5,
+        )
+        self.transcript.tag_configure(
+            "list_marker", foreground=self.ACCENT,
+            font=("Segoe UI Semibold", 10, "bold"),
+        )
+        self.transcript.tag_configure("separator", foreground=self.BORDER)
 
         composer_shell = tk.Frame(
             main, bg=self.PANEL, highlightthickness=1,
@@ -713,6 +777,67 @@ class AlfredDesktopApp:
         button.grid(row=row, column=0, sticky="ew", padx=13, pady=2)
         return button
 
+    def _insert_inline_markup(self, text, tags):
+        """Render basic bold, italic, and inline-code spans without markers."""
+        pattern = re.compile(r"(\*\*.+?\*\*|`[^`]+`|\*[^*\n]+\*)")
+        position = 0
+        for match in pattern.finditer(text):
+            if match.start() > position:
+                self.transcript.insert("end", text[position:match.start()], tags)
+            token = match.group(0)
+            if token.startswith("**"):
+                self.transcript.insert("end", token[2:-2], tags + ("inline_bold",))
+            elif token.startswith("`"):
+                self.transcript.insert("end", token[1:-1], tags + ("inline_code",))
+            else:
+                self.transcript.insert("end", token[1:-1], tags + ("inline_italic",))
+            position = match.end()
+        if position < len(text):
+            self.transcript.insert("end", text[position:], tags)
+
+    def _insert_formatted_body(self, message, base_tags):
+        """Render common Markdown structure as readable native chat formatting."""
+        in_code_block = False
+        for line in str(message).splitlines():
+            if line.strip().startswith("```"):
+                in_code_block = not in_code_block
+                continue
+            if in_code_block:
+                self.transcript.insert("end", line + "\n", base_tags + ("code_block",))
+                continue
+
+            if line.strip() in {"---", "***", "___"}:
+                self.transcript.insert("end", "────────────────────────\n", base_tags + ("separator",))
+                continue
+
+            heading = re.match(r"^\s*(#{1,3})\s+(.+?)\s*$", line)
+            if heading:
+                heading_tag = "heading1" if len(heading.group(1)) == 1 else "heading2"
+                self._insert_inline_markup(heading.group(2), base_tags + (heading_tag,))
+                self.transcript.insert("end", "\n", base_tags)
+                continue
+
+            bullet = re.match(r"^(\s*)[-*]\s+(.+)$", line)
+            if bullet:
+                self.transcript.insert(
+                    "end", bullet.group(1) + "• ", base_tags + ("list_marker",)
+                )
+                self._insert_inline_markup(bullet.group(2), base_tags)
+                self.transcript.insert("end", "\n", base_tags)
+                continue
+
+            numbered = re.match(r"^(\s*\d+[.)])\s+(.+)$", line)
+            if numbered:
+                self.transcript.insert(
+                    "end", numbered.group(1) + " ", base_tags + ("list_marker",)
+                )
+                self._insert_inline_markup(numbered.group(2), base_tags)
+                self.transcript.insert("end", "\n", base_tags)
+                continue
+
+            self._insert_inline_markup(line, base_tags)
+            self.transcript.insert("end", "\n", base_tags)
+
     def _append_message(self, sender, message, kind="assistant"):
         self.transcript.configure(state="normal")
         name_tag = "user_name" if kind == "user" else "assistant_name"
@@ -720,7 +845,7 @@ class AlfredDesktopApp:
             "system_body" if kind == "system" else "assistant_body"
         )
         self.transcript.insert("end", f"{sender}\n", name_tag)
-        self.transcript.insert("end", f"{message}\n", body_tag)
+        self._insert_formatted_body(message, (body_tag,))
         self.transcript.configure(state="disabled")
         self.transcript.see("end")
 
@@ -785,7 +910,9 @@ class AlfredDesktopApp:
             from computer.ui_inspection import list_windows
             windows = list_windows()
             return "\n".join(f"• {item['title']}" for item in windows) if windows else "No titled visible windows were found."
-        if lowered in ("inspect active window", "inspect window"):
+        if lowered == "inspect window":
+            return "Enter the exact window title, or use 'inspect active window'."
+        if lowered == "inspect active window":
             from computer.ui_inspection import inspect_window
             result = inspect_window()
             return (
@@ -808,27 +935,48 @@ class AlfredDesktopApp:
                     for control in result["controls"]
                 )
             )
-        if lowered.startswith("find text "):
-            from computer.screen_vision import find_text_on_screen
-            phrase = message[len("find text "):].strip()
+        if lowered == "find text" or lowered.startswith("find text "):
+            phrase = message[len("find text"):].strip()
             if not phrase:
-                return "Enter the text you want me to find."
+                return "Enter the text you want me to find on the screen."
+            from computer.screen_vision import find_text_on_screen
             matches = find_text_on_screen(phrase)
             return "\n".join(
                 f"({line['left']}, {line['top']}) {line['text']}"
                 for line in matches
             ) if matches else f"I couldn't find '{phrase}' on the screen."
-        if lowered.startswith(("find file ", "search file ")):
-            from computer.file_access import search_files
-            query = message.split(maxsplit=2)[-1]
-            matches = search_files(query)
-            return "\n".join(matches) if matches else "No matching files were found."
-        if lowered.startswith("read file "):
-            from computer.file_access import read_text_file
-            return read_text_file(message[len("read file "):].strip().strip('"'))
-        if lowered.startswith("open file "):
-            from computer.file_access import open_file
-            return open_file(message[len("open file "):].strip().strip('"'))
+        if (
+            lowered in ("find file", "search file", "search files")
+            or lowered.startswith(("find file ", "search file ", "search files "))
+        ):
+            from computer.file_access import FileAccessError, search_files
+            parts = message.split(maxsplit=2)
+            query = parts[2].strip() if len(parts) == 3 else ""
+            if not query:
+                return "Enter part of the file name you want me to find."
+            try:
+                matches = search_files(query)
+                return "\n".join(matches) if matches else "No matching files were found."
+            except FileAccessError as error:
+                return str(error)
+        if lowered == "read file" or lowered.startswith("read file "):
+            from computer.file_access import FileAccessError, read_text_file
+            path = message[len("read file"):].strip().strip('"')
+            if not path:
+                return "Provide the full path of the text file to read."
+            try:
+                return read_text_file(path)
+            except FileAccessError as error:
+                return str(error)
+        if lowered == "open file" or lowered.startswith("open file "):
+            from computer.file_access import FileAccessError, open_file
+            path = message[len("open file"):].strip().strip('"')
+            if not path:
+                return "Provide the full path of the file to open."
+            try:
+                return open_file(path)
+            except FileAccessError as error:
+                return str(error)
         if lowered.startswith(("open ", "launch ", "start ")):
             from computer.app_discovery import open_discovered_application
             _verb, app_name = message.split(maxsplit=1)
@@ -855,6 +1003,14 @@ class AlfredDesktopApp:
             if category not in MEMORY_CATEGORIES:
                 return "Available categories: " + ", ".join(MEMORY_CATEGORIES)
             return save_memory(information.strip(), category=category)
+        if lowered.startswith("forget:"):
+            from memory.long_term_memory import delete_memory
+            memory_id = message[len("forget:"):].strip()
+            try:
+                deleted = delete_memory(int(memory_id))
+            except ValueError:
+                return "Provide a valid memory ID, for example: forget: 12"
+            return "Memory deleted successfully." if deleted else "That memory ID was not found."
         if lowered == "memory history":
             from memory.long_term_memory import get_memory_history
             history = get_memory_history()
@@ -862,9 +1018,12 @@ class AlfredDesktopApp:
                 f"Memory #{row[0]} · {row[2]} · {row[3]}\n{row[1]}"
                 for row in history
             ) if history else "There are no archived memory versions."
-        if lowered.startswith("find icon "):
+        if lowered == "find icon" or lowered.startswith("find icon "):
+            template_name = message[len("find icon"):].strip().strip('"')
+            if not template_name:
+                return "Tell me the exact name of the icon reference image."
             from computer.visual_detection import find_template_on_screen
-            result = find_template_on_screen(message[len("find icon "):].strip())
+            result = find_template_on_screen(template_name)
             if result["found"]:
                 center = result["center"]
                 return (
@@ -945,6 +1104,8 @@ class AlfredDesktopApp:
     def _new_chat(self):
         if self.busy:
             return
+        from ai_engine.local_ai import reset_conversation_history
+        reset_conversation_history()
         self.transcript.configure(state="normal")
         self.transcript.delete("1.0", "end")
         self.transcript.configure(state="disabled")

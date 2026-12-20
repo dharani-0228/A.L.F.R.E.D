@@ -84,8 +84,11 @@ def main():
             continue
 
         # Find a known icon visually; this reports a location but never clicks.
-        if user_message.lower().startswith("find icon "):
-            template_name = user_message[len("find icon "):].strip().strip('"')
+        if user_message.lower() == "find icon" or user_message.lower().startswith("find icon "):
+            template_name = user_message[len("find icon"):].strip().strip('"')
+            if not template_name:
+                print("ALFRED: Tell me the exact name of the icon reference image.")
+                continue
             try:
                 result = find_template_on_screen(template_name)
                 if result["found"]:
@@ -253,7 +256,10 @@ def main():
 
         # Read-only file search, reading, and opening.
         lowered_message = user_message.lower()
-        if lowered_message.startswith(("find file ", "search file ", "search files ")):
+        if (
+            lowered_message in ("find file", "search file", "search files")
+            or lowered_message.startswith(("find file ", "search file ", "search files "))
+        ):
             command_words = user_message.split(maxsplit=2)
             query = command_words[2].strip() if len(command_words) == 3 else ""
             if not query:
@@ -275,8 +281,11 @@ def main():
                 print(f"ALFRED: {error}")
             continue
 
-        if lowered_message.startswith("read file "):
-            path = user_message[len("read file "):].strip().strip('"')
+        if lowered_message == "read file" or lowered_message.startswith("read file "):
+            path = user_message[len("read file"):].strip().strip('"')
+            if not path:
+                print("ALFRED: Provide the full path of the text file to read.")
+                continue
             try:
                 file_content = read_text_file(path)
                 print("\nALFRED: File contents:\n")
@@ -285,8 +294,11 @@ def main():
                 print(f"ALFRED: {error}")
             continue
 
-        if lowered_message.startswith("open file "):
-            path = user_message[len("open file "):].strip().strip('"')
+        if lowered_message == "open file" or lowered_message.startswith("open file "):
+            path = user_message[len("open file"):].strip().strip('"')
+            if not path:
+                print("ALFRED: Provide the full path of the file to open.")
+                continue
             try:
                 result = open_file(path)
                 print("ALFRED:", result)

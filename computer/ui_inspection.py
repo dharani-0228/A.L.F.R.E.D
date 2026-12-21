@@ -23,7 +23,9 @@ def _get_desktop():
     try:
         return Desktop(backend="uia")
     except Exception as error:
-        raise UIInspectionError(f"Could not connect to Windows UI Automation: {error}") from error
+        raise UIInspectionError(
+            f"Could not connect to Windows UI Automation: {error}"
+        ) from error
 
 
 def _safe_property(obj, name, default=None):
@@ -41,7 +43,11 @@ def _window_title(window) -> str:
 
 def list_windows(max_windows: int = 50) -> list[dict]:
     """List visible top-level windows without inspecting their contents."""
-    if isinstance(max_windows, bool) or not isinstance(max_windows, int) or not 1 <= max_windows <= 100:
+    if (
+        isinstance(max_windows, bool)
+        or not isinstance(max_windows, int)
+        or not 1 <= max_windows <= 100
+    ):
         raise UIInspectionError("max_windows must be a whole number from 1 to 100.")
 
     try:
@@ -78,19 +84,34 @@ def list_windows(max_windows: int = 50) -> list[dict]:
     return results
 
 
-def _describe_control(control, window_title: str) -> dict | None:
+def _describe_control(
+    control,
+    window_title: str,
+    *,
+    include_unnamed: bool = False,
+) -> dict | None:
     info = control.element_info
     if _safe_property(info, "visible", True) is False:
         return None
 
-    control_type = str(_safe_property(info, "control_type", "Unknown") or "Unknown")
-    # Do not expose values or accessible names of editable fields. Password
-    # controls are excluded entirely as an additional privacy safeguard.
+    control_type = str(
+        _safe_property(info, "control_type", "Unknown") or "Unknown"
+    )
     if _safe_property(info, "is_password", False) is True:
         return None
+
     name = "" if control_type.casefold() == "edit" else str(
         _safe_property(info, "name", "") or ""
     ).strip()
+
+    # Unnamed container nodes add little meaning and often dominate UIA output.
+    # Keep named containers and unnamed actionable/content controls.
+    if (
+        not include_unnamed
+        and not name
+        and control_type.casefold() in {"pane", "group", "custom"}
+    ):
+        return None
 
     rect = _safe_property(info, "rectangle")
     if rect is None:
@@ -119,23 +140,32 @@ def _describe_control(control, window_title: str) -> dict | None:
     }
 
 
-def inspect_window(title: str | None = None, max_controls: int = 150) -> dict:
-    """Inspect visible UI control metadata in a titled or currently active window.
+def inspect_window(
+    title: str | None = None,
+    max_controls: int = 150,
+    *,
+    include_unnamed: bool = False,
+) -> dict:
+    """Inspect visible control metadata in an active or titled window.
 
-    Editable-field contents are never read. The result is metadata only and
-    must not be treated as proof that a control is safe to activate.
+    Editable-field contents are never read. Password controls are excluded.
+    Unnamed container nodes are hidden by default to reduce noise; set
+    include_unnamed=True when diagnosing an accessibility tree.
     """
-    if isinstance(max_controls, bool) or not isinstance(max_controls, int) or not 1 <= max_controls <= 500:
+    if (
+        isinstance(max_controls, bool)
+        or not isinstance(max_controls, int)
+        or not 1 <= max_controls <= 500
+    ):
         raise UIInspectionError("max_controls must be a whole number from 1 to 500.")
     if title is not None and (not isinstance(title, str) or not title.strip()):
         raise UIInspectionError("Window title must be a non-empty string.")
+    if not isinstance(include_unnamed, bool):
+        raise UIInspectionError("include_unnamed must be True or False.")
 
     desktop = _get_desktop()
     try:
         if title is None:
-            # Desktop has no get_active(); that method only exists on the
-            # lower-level element-info/wrapper classes. windows(active_only=True)
-            # is pywinauto's documented way to find the active top-level window.
             active_windows = desktop.windows(active_only=True)
             window = active_windows[0] if active_windows else None
             if window is None:
@@ -143,7 +173,10 @@ def inspect_window(title: str | None = None, max_controls: int = 150) -> dict:
         else:
             candidates = desktop.windows()
             window = next(
-                (item for item in candidates if _window_title(item).casefold() == title.strip().casefold()),
+                (
+                    item for item in candidates
+                    if _window_title(item).casefold() == title.strip().casefold()
+                ),
                 None,
             )
             if window is None:
@@ -151,29 +184,39 @@ def inspect_window(title: str | None = None, max_controls: int = 150) -> dict:
 
         actual_title = _window_title(window) or "Untitled window"
         controls = []
+        truncated = False
         try:
             descendants = window.descendants()
         except Exception as error:
-            raise UIInspectionError(f"Could not inspect window controls: {error}") from error
+            raise UIInspectionError(
+                f"Could not inspect window controls: {error}"
+            ) from error
 
         for control in descendants:
             try:
-                item = _describe_control(control, actual_title)
+                item = _describe_control(
+                    control,
+                    actual_title,
+                    include_unnamed=include_unnamed,
+                )
             except Exception:
-                # A single inaccessible UI element should not stop inspection.
                 continue
-            if item is not None:
-                controls.append(item)
+            if item is None:
+                continue
             if len(controls) >= max_controls:
+                truncated = True
                 break
+            controls.append(item)
 
         return {
             "window": actual_title,
             "control_count": len(controls),
-            "truncated": len(controls) >= max_controls,
+            "truncated": truncated,
             "controls": controls,
         }
     except UIInspectionError:
         raise
     except Exception as error:
-        raise UIInspectionError(f"Windows UI inspection failed: {error}") from error
+        raise UIInspectionError(
+            f"Windows UI inspection failed: {error}"
+        ) from error

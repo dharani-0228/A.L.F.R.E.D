@@ -76,7 +76,12 @@ Important limitations:
 
 The Python functions are in `computer/screen_vision.py`:
 - `read_screen_text()` returns individual recognised words.
-- `read_screen_layout()` returns words and grouped text lines.
+- `read_screen_layout()` returns words, grouped text lines, average OCR
+  confidence, screenshot dimensions, and a combined text string.
+- `read_screen_layout_from_image(image, psm=11)` analyses an image already
+  captured by another local screen-reading step, avoiding a second capture.
+- `find_text_on_screen("Save changes", region=(0, 0, 900, 600))` can limit OCR
+  to a region when the relevant part of the display is known.
 - `find_text_on_screen("Save changes")` returns matching line locations.
 
 OCR runs locally through Tesseract. Screenshots are held in memory; this
@@ -118,7 +123,10 @@ control types, names, enabled state, and approximate positions.
 
 These commands are read-only. They do not click or type, and the inspection
 module does not read editable-field contents or expose password controls.
-Some applications provide incomplete accessibility metadata.
+Unnamed Pane/Group/Custom container nodes are hidden by default to reduce
+noise. Use inspect_window(..., include_unnamed=True) when debugging the
+complete accessibility tree. Some applications provide incomplete
+accessibility metadata.
 
 ## 5. Windows UI Automation inspection
 

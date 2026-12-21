@@ -37,6 +37,27 @@ def format_screen_report(report: dict) -> str:
             f"I can read {ocr.get('word_count', 0)} words across "
             f"{ocr.get('line_count', 0)} line{'s' if ocr.get('line_count', 0) != 1 else ''}."
         )
+        average_confidence = ocr.get("average_confidence")
+        if isinstance(average_confidence, (int, float)):
+            sections.append(
+                f"Average OCR confidence: {average_confidence:.0f}% "
+                "(estimates can be wrong)."
+            )
+        visible_lines = ocr.get("lines", [])
+        if visible_lines:
+            sections.extend(["", "TEXT READ FROM THE SCREEN"])
+            for line in visible_lines[:16]:
+                position = ""
+                if isinstance(line.get("left"), int) and isinstance(line.get("top"), int):
+                    position = f"({line['left']}, {line['top']}) "
+                confidence = line.get("confidence")
+                confidence_label = (
+                    f" [{confidence:.0f}%]" if isinstance(confidence, (int, float))
+                    else ""
+                )
+                sections.append(f"{position}{line.get('text', '')}{confidence_label}")
+            if ocr.get("truncated") or len(visible_lines) > 16:
+                sections.append("More recognised lines were omitted from this summary.")
     elif ocr.get("status") == "empty":
         sections.append("I captured the screen, but couldn't find readable text.")
     else:
@@ -934,7 +955,8 @@ class AlfredDesktopApp:
             if not layout["lines"]:
                 return "I couldn't detect readable text on the screen."
             return "\n".join(
-                f"({line['left']}, {line['top']}) {line['text']}"
+                f"({line['left']}, {line['top']}) "
+                f"[{line.get('confidence', 0):.0f}%] {line['text']}"
                 for line in layout["lines"][:60]
             )
         if lowered == "list windows":

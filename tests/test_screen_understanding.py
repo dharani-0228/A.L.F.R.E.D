@@ -108,3 +108,35 @@ def test_understand_screen_reports_ocr_failure_but_keeps_other_layers(monkeypatc
 def test_understand_screen_rejects_invalid_limits(kwargs):
     with pytest.raises(ValueError):
         screen_understanding.understand_screen(**kwargs)
+
+
+def test_understand_screen_includes_ocr_confidence_text_and_image_size(monkeypatch):
+    image = type("Image", (), {"size": (1600, 900)})()
+    words = [{"text": "Open", "confidence": 90}, {"text": "file", "confidence": 80}]
+    monkeypatch.setattr("computer.desktop_control.capture_screen", lambda: image)
+    monkeypatch.setattr("computer.screen_vision.read_text_from_image", lambda captured: words)
+    monkeypatch.setattr(
+        "computer.screen_vision.group_words_into_lines",
+        lambda items: [{"text": "Open file", "left": 10, "top": 20}],
+    )
+    monkeypatch.setattr(
+        visual_detection, "TEMPLATE_DIRECTORY",
+        __import__("pathlib").Path("missing-template-folder")
+    )
+    monkeypatch.setattr(
+        "computer.ui_inspection.inspect_window",
+        lambda max_controls: {
+            "window": "Editor", "control_count": 0,
+            "controls": [], "truncated": False,
+        },
+    )
+    result = screen_understanding.understand_screen()
+    assert result["ocr"]["average_confidence"] == 85.0
+    assert result["ocr"]["text"] == "Open file"
+    assert result["ocr"]["image_size"] == {"width": 1600, "height": 900}
+
+
+@pytest.mark.parametrize("limit", [0, 101, True])
+def test_understand_screen_rejects_invalid_template_limit(limit):
+    with pytest.raises(ValueError):
+        screen_understanding.understand_screen(max_templates=limit)

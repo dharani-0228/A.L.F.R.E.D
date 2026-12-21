@@ -208,7 +208,7 @@ class AlfredDesktopApp:
                 t = j/8
                 r = 9+20*t
                 theta = i*math.tau/7 + 1.25*t + 0.12*math.sin(t*9+i)
-                points.extend(((44+r*math.cos(theta))*k,(44+r*math.sin(theta))*k))
+                points.extend(((44+r*math.cos(theta))*k, (44+r*math.sin(theta))*k))
             canvas.create_line(*points, fill="#397e98" if i%2 else "#656da0",
                                width=max(1,k), smooth=True)
         arc((3,3,85,85),28,105,"#77e5ed",1.5)

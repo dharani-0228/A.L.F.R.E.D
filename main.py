@@ -329,6 +329,26 @@ def main():
                 print(f"ALFRED: {error}")
             continue
 
+        # Open supported websites in the default browser (no AI request).
+        web_command = user_message.strip().lower().split(maxsplit=1)
+        if len(web_command) == 2 and web_command[0] in ("open", "launch", "start"):
+            site = web_command[1].strip()
+            if site in ("youtube", "youtube.com", "youtube in web", "youtube in browser", "youtube in the browser"):
+                import webbrowser
+                try:
+                    opened = webbrowser.open("https://www.youtube.com/", new=2)
+                    result = ("Opening YouTube in your default browser." if opened
+                              else "I couldn't open the browser. Please check your default browser settings.")
+                except webbrowser.Error as error:
+                    result = f"Could not open YouTube: {error}"
+                print("ALFRED:", result)
+                if voice_enabled:
+                    try:
+                        speak(result)
+                    except RuntimeError as error:
+                        print(f"ALFRED: {error}")
+                continue
+
         # Open applications found in the Windows Start Menu.
         command_parts = user_message.strip().split(maxsplit=1)
         if (

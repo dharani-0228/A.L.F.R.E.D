@@ -8,6 +8,9 @@ from computer.app_discovery import (
     open_registered_application,
 )
 from computer.web_sites import resolve_website
+from computer.item_discovery import parse_item_request, find_items, open_item
+from computer.file_access import FileAccessError
+from pathlib import Path
 
 FOLDERS = {
     "pictures": "My Pictures", "picture": "My Pictures",
@@ -43,6 +46,26 @@ def open_target(name):
     lower = name.casefold()
     if not name:
         return "Please specify an app, folder or website."
+    kind, item_name = parse_item_request(name)
+    # Explicit paths and named file/folder requests must not become web searches.
+    if kind or Path(item_name).is_absolute():
+        try:
+            if Path(item_name).exists():
+                if kind == "folder" and not Path(item_name).is_dir():
+                    return "That path is not a folder."
+                if kind == "file" and not Path(item_name).is_file():
+                    return "That path is not a file."
+                return open_item(item_name)
+            if Path(item_name).is_absolute():
+                return "That path does not exist."
+            matches = find_items(item_name, kind=kind)
+            if len(matches) == 1:
+                return open_item(matches[0])
+            if matches:
+                return "Multiple matches; use the full path to open one:\\n" + "\\n".join(str(p) for p in matches)
+            return f"No matching {kind or 'item'} found for '{item_name}'."
+        except FileAccessError as error:
+            return str(error)
     explicit_web = any(lower.endswith(s) for s in
                        (" in web", " in browser", " in the browser"))
     if not explicit_web:
@@ -54,6 +77,16 @@ def open_target(name):
         app_result = open_registered_application(name)
         if app_result is not None:
             return app_result
+    # Plain names may refer to a user file or folder, not an application.
+    if not explicit_web and "." not in name:
+        try:
+            matches = find_items(name)
+            if len(matches) == 1:
+                return open_item(matches[0])
+            if matches:
+                return "Multiple matches; use the full path to open one:\\n" + "\\n".join(str(p) for p in matches)
+        except FileAccessError as error:
+            return str(error)
     url = resolve_website(name)
     if url:
         # Do not silently substitute a website for an app with the same name.

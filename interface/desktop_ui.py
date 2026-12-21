@@ -93,15 +93,15 @@ def format_memory_records(records) -> str:
 class AlfredDesktopApp:
     """ALFRED's native desktop chat and quick-action window."""
 
-    BACKGROUND = "#0b101b"
-    SIDEBAR = "#101723"
-    PANEL = "#151e2d"
-    PANEL_LIGHT = "#202e40"
+    BACKGROUND = "#0d1018"
+    SIDEBAR = "#151a25"
+    PANEL = "#171e2a"
+    PANEL_LIGHT = "#222e3d"
     TEXT = "#f2f7ff"
     MUTED = "#8495b3"
     ACCENT = "#80e1e9"
     ACCENT_DARK = "#102f4b"
-    BORDER = "#304256"
+    BORDER = "#303b4c"
 
     def __init__(self, root):
         import tkinter as tk
@@ -543,152 +543,104 @@ class AlfredDesktopApp:
         )
 
     def _build_layout(self):
-        """Build ALFRED's dark, minimal assistant workspace."""
+        """Workspace: quiet navigation, an identity header and a conversation surface."""
         tk = self.tk
-        self.root.grid_columnconfigure(1, weight=1)
+        self.root.grid_columnconfigure(0, weight=1)
+        self.root.grid_columnconfigure(1, weight=0)
         self.root.grid_rowconfigure(0, weight=1)
 
-        # Narrow navigation rail.
-        sidebar = tk.Frame(self.root, bg=self.SIDEBAR, width=214)
-        sidebar.grid(row=0, column=0, sticky="nsew")
-        sidebar.grid_propagate(False)
-        sidebar.grid_columnconfigure(0, weight=1)
+        # Navigation is a single horizontal strip, leaving the canvas uncluttered.
+        shell = tk.Frame(self.root, bg=self.BACKGROUND)
+        shell.grid(row=0, column=0, sticky="nsew")
+        shell.grid_columnconfigure(0, weight=1)
+        shell.grid_rowconfigure(2, weight=1)
+        nav = tk.Frame(shell, bg=self.SIDEBAR)
+        nav.grid(row=0, column=0, sticky="ew")
+        brand = tk.Frame(nav, bg=self.SIDEBAR)
+        brand.pack(side="left", padx=(22, 24), pady=12)
+        mark = tk.Canvas(brand, width=36, height=36, bg=self.SIDEBAR,
+                         highlightthickness=0)
+        mark.pack(side="left", padx=(0, 9))
+        self._draw_hologram(mark, 36, self.SIDEBAR)
+        tk.Label(brand, text="ALFRED", bg=self.SIDEBAR, fg=self.TEXT,
+                 font=("Segoe UI Semibold", 15, "bold")).pack(side="left")
+        tk.Frame(nav, bg=self.BORDER, width=1, height=28).pack(side="left", padx=(0, 12))
+        def nav_button(label, action):
+            button = tk.Button(nav, text=label, command=action, bg=self.SIDEBAR,
+                fg=self.MUTED, activebackground=self.PANEL_LIGHT,
+                activeforeground=self.TEXT, relief="flat", bd=0, padx=9, pady=9,
+                font=("Segoe UI", 9), cursor="hand2")
+            button.pack(side="left")
+        nav_button("New chat", self._new_chat)
+        nav_button("Screen", self._screen_action)
+        nav_button("Memory", self._memory_action)
+        nav_button("Files", self._find_file_action)
+        nav_button("Apps", self._list_apps_action)
+        tk.Button(nav, text="◉  Orb", command=self._collapse_to_orb,
+                  bg=self.SIDEBAR, fg=self.ACCENT, activebackground=self.PANEL_LIGHT,
+                  activeforeground=self.TEXT, relief="flat", bd=0, padx=14, pady=8,
+                  font=("Segoe UI Semibold", 9), cursor="hand2").pack(side="right", padx=14)
+        tk.Frame(shell, bg=self.BORDER, height=1).grid(row=1, column=0, sticky="ew")
 
-        brand = tk.Frame(sidebar, bg=self.SIDEBAR)
-        brand.grid(row=0, column=0, sticky="ew", padx=20, pady=(24, 30))
-        brand_mark = tk.Canvas(
-            brand, width=42, height=42, bg=self.SIDEBAR,
-            highlightthickness=0,
-        )
-        brand_mark.pack(side="left", padx=(0, 10))
-        self._draw_hologram(brand_mark, 42, self.SIDEBAR)
-        brand_text = tk.Frame(brand, bg=self.SIDEBAR)
-        brand_text.pack(side="left")
-        tk.Label(
-            brand_text, text="ALFRED", bg=self.SIDEBAR, fg=self.TEXT,
-            font=("Segoe UI Semibold", 16, "bold"),
-        ).pack(anchor="w")
-        tk.Label(
-            brand_text, text="PERSONAL AI", bg=self.SIDEBAR, fg=self.MUTED,
-            font=("Segoe UI", 7, "bold"),
-        ).pack(anchor="w", pady=(2, 0))
-
-        tk.Label(
-            sidebar, text="WORKSPACE", bg=self.SIDEBAR, fg="#607796",
-            font=("Segoe UI", 8, "bold"),
-        ).grid(row=1, column=0, sticky="w", padx=22, pady=(0, 10))
-        self._sidebar_button(sidebar, "＋   New chat", self._new_chat, 2, primary=True)
-        self._sidebar_button(sidebar, "▣   Understand screen", self._screen_action, 3)
-        self._sidebar_button(sidebar, "▤   Saved memories", self._memory_action, 4)
-
-        tk.Label(
-            sidebar, text="TOOLS", bg=self.SIDEBAR, fg="#607796",
-            font=("Segoe UI", 8, "bold"),
-        ).grid(row=5, column=0, sticky="w", padx=22, pady=(24, 10))
-        self._sidebar_button(sidebar, "↗   Open application", self._open_app_action, 6)
-        self._sidebar_button(sidebar, "⌕   Find a file", self._find_file_action, 7)
-        self._sidebar_button(sidebar, "▦   Installed apps", self._list_apps_action, 8)
-
-        sidebar_bottom = tk.Frame(sidebar, bg=self.SIDEBAR)
-        sidebar_bottom.grid(row=9, column=0, sticky="sew", padx=18, pady=18)
-        tk.Frame(sidebar_bottom, bg=self.BORDER, height=1).pack(fill="x", pady=(0, 12))
-        tk.Label(
-            sidebar_bottom, text="●  PRIVATE BY DEFAULT", bg=self.SIDEBAR,
-            fg=self.ACCENT, font=("Segoe UI", 8, "bold"),
-        ).pack(anchor="w")
-        tk.Label(
-            sidebar_bottom, text="Screen inspection stays on this device.",
-            bg=self.SIDEBAR, fg=self.MUTED, font=("Segoe UI", 8),
-            wraplength=175, justify="left",
-        ).pack(anchor="w", pady=(6, 0))
-
-        # Main assistant area.
-        main = tk.Frame(self.root, bg=self.BACKGROUND)
-        main.grid(row=0, column=1, sticky="nsew", padx=24, pady=20)
+        main = tk.Frame(shell, bg=self.BACKGROUND)
+        main.grid(row=2, column=0, sticky="nsew", padx=28, pady=(18, 8))
         main.grid_columnconfigure(0, weight=1)
         main.grid_rowconfigure(1, weight=1)
-
         header = tk.Frame(main, bg=self.BACKGROUND)
-        header.grid(row=0, column=0, sticky="ew", pady=(0, 18))
-        header.grid_columnconfigure(0, weight=1)
-
+        header.grid(row=0, column=0, sticky="ew", pady=(0, 16))
+        header.grid_columnconfigure(1, weight=1)
+        core = tk.Canvas(header, width=76, height=76, bg=self.BACKGROUND,
+                         highlightthickness=0)
+        core.grid(row=0, column=0, padx=(0, 16))
+        self._draw_hologram(core, 76, self.BACKGROUND)
         heading = tk.Frame(header, bg=self.BACKGROUND)
-        heading.grid(row=0, column=0, sticky="w")
-        tk.Label(
-            heading, text="ALFRED  /  INTELLIGENCE", bg=self.BACKGROUND,
-            fg=self.ACCENT, font=("Segoe UI", 8, "bold"),
-        ).pack(anchor="w")
-        tk.Label(
-            heading, text="Conversation", bg=self.BACKGROUND,
-            fg=self.TEXT, font=("Segoe UI Semibold", 22, "bold"),
-        ).pack(anchor="w", pady=(3, 0))
-        tk.Label(
-            heading, text="LOCAL CORE  •  HYBRID INTELLIGENCE",
-            bg=self.BACKGROUND, fg=self.MUTED, font=("Segoe UI", 9),
-        ).pack(anchor="w", pady=(3, 0))
-
-        header_actions = tk.Frame(header, bg=self.BACKGROUND)
-        header_actions.grid(row=0, column=1, sticky="e")
-        mode_card = tk.Frame(
-            header_actions, bg=self.PANEL, highlightthickness=1,
-            highlightbackground=self.BORDER, padx=10, pady=7,
-        )
-        mode_card.pack(side="left", padx=(0, 8))
-        tk.Label(
-            mode_card, text="AI MODE", bg=self.PANEL, fg=self.MUTED,
-            font=("Segoe UI", 7, "bold"),
-        ).pack(side="left", padx=(0, 8))
+        heading.grid(row=0, column=1, sticky="w")
+        tk.Label(heading, text="Conversation", bg=self.BACKGROUND, fg=self.TEXT,
+                 font=("Segoe UI Semibold", 24, "bold")).pack(anchor="w")
+        tk.Label(heading, text="●  PERSONAL INTELLIGENCE", bg=self.BACKGROUND,
+                 fg=self.ACCENT, font=("Segoe UI", 8, "bold")).pack(anchor="w", pady=(3, 0))
+        mode_card = tk.Frame(header, bg=self.PANEL, padx=10, pady=7)
+        mode_card.grid(row=0, column=2, sticky="e")
+        tk.Label(mode_card, text="ENGINE", bg=self.PANEL, fg=self.MUTED,
+                 font=("Segoe UI", 8, "bold")).pack(side="left", padx=(0, 8))
         self.mode_picker = self.ttk.Combobox(
             mode_card, textvariable=self.mode, values=("auto", "local", "cloud"),
-            state="readonly", width=8, style="Alfred.TCombobox",
-        )
+            state="readonly", width=8, style="Alfred.TCombobox")
         self.mode_picker.pack(side="left")
         self.mode_picker.bind("<<ComboboxSelected>>", self._mode_changed)
-        tk.Button(
-            header_actions, text="MINIMIZE TO ORB",
-            command=self._collapse_to_orb,
-            bg=self.PANEL, fg=self.ACCENT, activebackground=self.PANEL_LIGHT,
-            activeforeground=self.TEXT, relief="flat", bd=0,
-            font=("Segoe UI", 8, "bold"), padx=12, pady=10, cursor="hand2",
-        ).pack(side="left")
 
-        # Retro instrument rail: segmented, low-cost canvas decoration.
-        rail = tk.Canvas(main, height=7, bg=self.BACKGROUND,
-                         highlightthickness=0, bd=0)
-        rail.grid(row=0, column=0, sticky="sew", pady=(0, 3))
-        rail.bind("<Configure>", lambda event: self._draw_command_rail(rail, event.width))
-
-        chat_panel = tk.Frame(
-            main, bg=self.PANEL, highlightthickness=1,
-            highlightbackground=self.BORDER,
-        )
+        chat_panel = tk.Frame(main, bg=self.PANEL, highlightthickness=1,
+                              highlightbackground=self.BORDER)
         chat_panel.grid(row=1, column=0, sticky="nsew")
         chat_panel.grid_columnconfigure(0, weight=1)
         chat_panel.grid_rowconfigure(0, weight=1)
-
         transcript_frame = tk.Frame(chat_panel, bg=self.PANEL)
-        transcript_frame.grid(row=0, column=0, sticky="nsew", padx=22, pady=(20, 10))
+        transcript_frame.grid(row=0, column=0, sticky="nsew", padx=22, pady=16)
         transcript_frame.grid_columnconfigure(0, weight=1)
         transcript_frame.grid_rowconfigure(0, weight=1)
         self.transcript = tk.Text(
-            transcript_frame, wrap="word", state="disabled",
-            bg=self.PANEL, fg=self.TEXT, insertbackground=self.TEXT,
-            relief="flat", borderwidth=0, padx=12, pady=12,
-            font=("Segoe UI", 10), spacing1=5, spacing3=10,
-            selectbackground="#24517a",
-        )
+            transcript_frame, wrap="word", state="disabled", bg=self.PANEL,
+            fg=self.TEXT, insertbackground=self.TEXT, relief="flat", borderwidth=0,
+            padx=8, pady=8, font=("Segoe UI", 11), spacing1=4, spacing3=8,
+            selectbackground="#34506a")
         self.transcript.grid(row=0, column=0, sticky="nsew")
-        style = self.ttk.Style(self.root)
-        style.configure("Alfred.Vertical.TScrollbar", background=self.BORDER,
-                        troughcolor=self.PANEL, bordercolor=self.PANEL,
-                        arrowcolor=self.MUTED, lightcolor=self.BORDER,
-                        darkcolor=self.BORDER)
-        scrollbar = self.ttk.Scrollbar(
-            transcript_frame, orient="vertical", command=self.transcript.yview,
-            style="Alfred.Vertical.TScrollbar",
-        )
-        scrollbar.grid(row=0, column=1, sticky="ns")
-        self.transcript.configure(yscrollcommand=scrollbar.set)
+        # A thin native canvas scrollbar avoids Windows' bright system arrows.
+        scrollbar = tk.Canvas(transcript_frame, width=8, bg=self.PANEL,
+                              highlightthickness=0, bd=0)
+        scrollbar.grid(row=0, column=1, sticky="ns", padx=(5, 0))
+        def draw_scroll(first, last):
+            scrollbar.delete("all")
+            h = max(1, scrollbar.winfo_height())
+            if float(last) - float(first) < 0.999:
+                scrollbar.create_line(4, float(first)*h+2, 4, float(last)*h-2,
+                                      fill=self.MUTED, width=3, capstyle="round")
+        def scroll_click(event):
+            h = max(1, scrollbar.winfo_height())
+            self.transcript.yview_moveto(max(0, min(1, event.y/h)))
+        scrollbar.bind("<Button-1>", scroll_click)
+        scrollbar.bind("<B1-Motion>", scroll_click)
+        self.transcript.configure(yscrollcommand=draw_scroll)
+
         self.transcript.tag_configure(
             "assistant_name", foreground=self.ACCENT,
             font=("Segoe UI Semibold", 10, "bold"), spacing1=14, spacing3=5,
@@ -699,7 +651,7 @@ class AlfredDesktopApp:
         )
         self.transcript.tag_configure(
             "assistant_body", foreground=self.TEXT,
-            font=("Segoe UI", 10), lmargin1=3, lmargin2=3, spacing3=10,
+            font=("Segoe UI", 11), lmargin1=3, lmargin2=3, spacing3=10,
         )
         self.transcript.tag_configure(
             "user_body", foreground="#dceaff",

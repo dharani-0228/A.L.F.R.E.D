@@ -10,13 +10,13 @@ from computer.app_discovery import (
 from computer.web_sites import resolve_website
 
 FOLDERS = {
-    "pictures": "MyPictures", "picture": "MyPictures",
-    "pictures folder": "MyPictures", "picture folder": "MyPictures",
+    "pictures": "My Pictures", "picture": "My Pictures",
+    "pictures folder": "My Pictures", "picture folder": "My Pictures",
     "downloads": "Downloads", "downloads folder": "Downloads",
-    "documents": "MyDocuments", "documents folder": "MyDocuments",
+    "documents": "Personal", "documents folder": "Personal",
     "desktop": "Desktop", "desktop folder": "Desktop",
-    "music": "MyMusic", "music folder": "MyMusic",
-    "videos": "MyVideos", "videos folder": "MyVideos",
+    "music": "My Music", "music folder": "My Music",
+    "videos": "My Video", "videos folder": "My Video",
 }
 
 def open_known_folder(name):

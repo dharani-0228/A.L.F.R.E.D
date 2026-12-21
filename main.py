@@ -113,7 +113,9 @@ def main():
             try:
                 from computer.screen_understanding import understand_screen
                 report = understand_screen()
-                print("ALFRED: Local screen understanding report")
+                from computer.screen_explanation import explain_screen
+                print("ALFRED:", explain_screen(report))
+                continue
                 ocr = report["ocr"]
                 print(f"OCR: {ocr['status']} ({ocr.get('word_count', 0)} words, {ocr.get('line_count', 0)} lines)")
                 if ocr.get("error"):

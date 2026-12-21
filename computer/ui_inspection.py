@@ -142,12 +142,15 @@ def inspect_window(title: str | None = None, max_controls: int = 150) -> dict:
                 raise UIInspectionError("No active window was found.")
         else:
             candidates = desktop.windows()
-            window = next(
-                (item for item in candidates if _window_title(item).casefold() == title.strip().casefold()),
-                None,
-            )
-            if window is None:
+            query = title.strip().casefold()
+            exact = [item for item in candidates if _window_title(item).casefold() == query]
+            matches = exact or [item for item in candidates if query in _window_title(item).casefold()]
+            if not matches:
                 raise UIInspectionError(f"No open window matched: {title.strip()}")
+            if len(matches) > 1:
+                titles = ", ".join(_window_title(item) for item in matches)
+                raise UIInspectionError(f"Multiple windows matched: {titles}. Use a more specific title.")
+            window = matches[0]
 
         actual_title = _window_title(window) or "Untitled window"
         controls = []

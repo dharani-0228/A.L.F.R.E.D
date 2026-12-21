@@ -46,9 +46,21 @@ def open_target(name):
     lower = name.casefold()
     if not name:
         return "Please specify an app, folder or website."
+    explicit_web = any(lower.endswith(s) for s in
+                       (" in web", " in browser", " in the browser"))
+    # Built-in known folders take priority over the generic "NAME folder"
+    # parser, so "picture folder" keeps its traditional behaviour.
+    if not explicit_web:
+        folder_result = open_known_folder(name)
+        if folder_result is not None:
+            return folder_result
     kind, item_name = parse_item_request(name)
     # Explicit paths and named file/folder requests must not become web searches.
     if kind or Path(item_name).is_absolute():
+        if kind and not explicit_web:
+            folder_result = open_known_folder(item_name)
+            if folder_result is not None:
+                return folder_result
         try:
             if Path(item_name).exists():
                 if kind == "folder" and not Path(item_name).is_dir():
@@ -66,12 +78,7 @@ def open_target(name):
             return f"No matching {kind or 'item'} found for '{item_name}'."
         except FileAccessError as error:
             return str(error)
-    explicit_web = any(lower.endswith(s) for s in
-                       (" in web", " in browser", " in the browser"))
     if not explicit_web:
-        folder_result = open_known_folder(name)
-        if folder_result is not None:
-            return folder_result
         if find_application_shortcut(name):
             return open_discovered_application(name)
         app_result = open_registered_application(name)

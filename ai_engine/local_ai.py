@@ -17,7 +17,7 @@ def reset_conversation_history():
     conversation_history.clear()
 
 
-def ask_local_ai(message):
+def ask_local_ai(message, on_chunk=None):
 
     # Build the next conversation without saving it until a valid answer
     # has been received. This prevents failed/empty turns from polluting
@@ -53,7 +53,7 @@ def ask_local_ai(message):
         data = {
             "model": MODEL,
             "messages": messages,
-            "stream": False,
+            "stream": on_chunk is not None,
             "keep_alive": "30m",
             # Ollama supports this top-level parameter for thinking models.
             # We want the final answer in message.content, not a thinking trace.
@@ -70,7 +70,27 @@ def ask_local_ai(message):
         )
 
         with urllib.request.urlopen(request, timeout=120) as response:
-            result = json.loads(response.read().decode("utf-8"))
+            if on_chunk is None:
+                result = json.loads(response.read().decode("utf-8"))
+            else:
+                parts = []
+                completed = False
+                for line in response:
+                    if not line.strip():
+                        continue
+                    event = json.loads(line.decode("utf-8"))
+                    if event.get("error"):
+                        raise ValueError("Ollama streaming error")
+                    piece = event.get("message", {}).get("content", "")
+                    if piece:
+                        parts.append(piece)
+                        on_chunk(piece)
+                    if event.get("done"):
+                        completed = True
+                        break
+                if not completed:
+                    raise ValueError("Incomplete Ollama response")
+                result = {"message": {"content": "".join(parts)}}
 
         assistant_message = result.get("message", {})
         answer = assistant_message.get("content", "")

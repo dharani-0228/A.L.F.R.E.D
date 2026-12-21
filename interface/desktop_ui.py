@@ -863,7 +863,7 @@ class AlfredDesktopApp:
             response = self._handle_command(message, mode)
             if response is None:
                 from ai_engine.ai_router import ask_ai
-                response = ask_ai(message, model=mode)
+                response = ask_ai(message, model=mode, on_chunk=lambda chunk: self.messages.put(("chunk", chunk)))
             self.messages.put(("response", str(response)))
         except Exception as error:
             self.messages.put(("error", f"{type(error).__name__}: {error}"))
@@ -1041,6 +1041,23 @@ class AlfredDesktopApp:
                     self.status.set(f"AI MODE · {message.upper()}")
                     self._append_message("PRIVACY", mode_notice(message), "system")
                     continue
+                if kind == "chunk":
+                    self.transcript.configure(state="normal")
+                    if not getattr(self, "_stream_active", False):
+                        self.transcript.mark_set("stream_start", "end-1c")
+                        self.transcript.mark_gravity("stream_start", "left")
+                        self.transcript.insert("end", "ALFRED\n", "assistant_name")
+                        self._stream_active = True
+                    self.transcript.insert("end", message, "assistant_body")
+                    self.transcript.configure(state="disabled")
+                    self.transcript.see("end")
+                    continue
+                if getattr(self, "_stream_active", False):
+                    self.transcript.configure(state="normal")
+                    self.transcript.delete("stream_start", "end-1c")
+                    self.transcript.mark_unset("stream_start")
+                    self.transcript.configure(state="disabled")
+                    self._stream_active = False
                 self._append_message(
                     "ALFRED" if kind == "response" else "SYSTEM",
                     message,

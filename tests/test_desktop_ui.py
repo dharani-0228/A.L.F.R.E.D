@@ -366,3 +366,50 @@ def test_window_geometry_fits_small_display():
     app.root = FakeRoot()
     app._set_window_geometry(1100, 740)
     assert app.root.value == "776x552+12+12"
+
+
+def test_hologram_uses_scaled_vector_primitives():
+    class Canvas:
+        def __init__(self):
+            self.items = []
+
+        def delete(self, tag):
+            self.items.clear()
+
+        def create_oval(self, *coords, **kwargs):
+            self.items.append(("oval", coords))
+
+        def create_arc(self, *coords, **kwargs):
+            self.items.append(("arc", coords))
+
+        def create_line(self, *coords, **kwargs):
+            self.items.append(("line", coords))
+
+    app = object.__new__(AlfredDesktopApp)
+    small, large = Canvas(), Canvas()
+    app._draw_hologram(small, 44, app.SIDEBAR)
+    app._draw_hologram(large, 88, app.BACKGROUND)
+    assert {kind for kind, _ in small.items} == {"oval", "arc", "line"}
+    assert len(small.items) == len(large.items)
+    for (_, a), (_, b) in zip(small.items, large.items):
+        assert all(abs(x * 2 - y) < 0.001 for x, y in zip(a, b))
+
+
+def test_command_rail_handles_resize():
+    class Canvas:
+        def __init__(self):
+            self.lines = []
+
+        def delete(self, tag):
+            self.lines.clear()
+
+        def create_line(self, *coords, **kwargs):
+            self.lines.append(coords)
+
+    app = object.__new__(AlfredDesktopApp)
+    canvas = Canvas()
+    app._draw_command_rail(canvas, 0)
+    assert not canvas.lines
+    app._draw_command_rail(canvas, 180)
+    assert canvas.lines
+    assert all(0 <= x <= 180 for line in canvas.lines for x in line[::2])

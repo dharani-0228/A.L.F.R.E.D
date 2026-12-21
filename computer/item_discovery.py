@@ -7,76 +7,115 @@ from computer.file_access import (
 )
 
 
-def search_roots():
+def search_roots(include_drives=True):
+    """Prefer the user profile; optionally include shallow C: and D: searches."""
     roots = []
     home = Path.home()
     if home.is_dir():
         roots.append(home)
-    if os.name == "nt":
+    if include_drives and os.name == "nt":
         for letter in ("C", "D"):
             root = Path(letter + ":\\")
-            if root.is_dir():
+            if root.is_dir() and root not in roots:
                 roots.append(root)
     return roots
 
 
-def find_items(name, kind=None, roots=None, limit=20):
-    """Exact case-insensitive name or stem; return matches, never guess."""
-    query = name.strip().casefold()
-    if not query:
+def find_items(name, kind=None, roots=None, limit=20, include_drives=True):
+    """Find exact names (or file stems), preferring bounded user-area searches."""
+    if not isinstance(name, str) or not name.strip():
         return []
+    if kind not in (None, "file", "folder"):
+        raise ValueError("kind must be 'file', 'folder', or None")
+    if type(limit) is not int or not 1 <= limit <= 100:
+        raise ValueError("limit must be between 1 and 100")
+    query = name.strip().casefold()
+    use_default_roots = roots is None
+    search_paths = [Path(root) for root in (
+        search_roots(include_drives=include_drives) if use_default_roots else roots
+    )]
     matches = {}
+
+    # Make ALFRED's own project directory discoverable by its actual folder name,
+    # even when it is outside the Windows user profile.
+    if use_default_roots and kind != "file":
+        project_root = Path(__file__).resolve().parents[1]
+        if project_root.name.casefold() == query and project_root.is_dir():
+            matches[os.path.normcase(str(project_root))] = project_root
+
     visited = set()
-    for root in (search_roots() if roots is None else roots):
-        root = Path(root)
-        for current, dirs, files in os.walk(root, topdown=True, followlinks=False):
-            dirs[:] = [d for d in dirs if not _is_excluded_directory(d)
-                       and not (Path(current) / d).is_symlink()]
-            current_path = Path(current)
+    visited_count = 0
+    for root in search_paths:
+        if not root.is_dir():
+            continue
+        # Home can be searched more deeply. Drive-root fallback is deliberately
+        # shallow and bounded to avoid freezing the assistant on large disks.
+        max_depth = 12 if root == Path.home() else 5
+        for current_root, directories, files in os.walk(
+            root, topdown=True, followlinks=False, onerror=lambda _error: None
+        ):
+            current_path = Path(current_root)
             key = os.path.normcase(str(current_path))
             if key in visited:
-                dirs[:] = []
+                directories[:] = []
                 continue
             visited.add(key)
+            visited_count += 1
+
+            depth = len(current_path.parts) - len(root.parts)
+            directories[:] = sorted(
+                (directory for directory in directories
+                 if not _is_excluded_directory(directory)
+                 and not (current_path / directory).is_symlink()),
+                key=str.casefold,
+            )
+            if depth >= max_depth or visited_count >= 25000:
+                directories[:] = []
+
             candidates = []
             if kind != "file":
-                candidates.extend((d, True) for d in dirs)
+                candidates.extend((directory, True) for directory in directories)
             if kind != "folder":
-                candidates.extend((f, False) for f in files)
+                candidates.extend((filename, False) for filename in sorted(files, key=str.casefold))
+
             for entry, is_dir in candidates:
-                p = current_path / entry
                 if _is_sensitive_name(entry) or entry.startswith("."):
                     continue
-                if entry.casefold() == query or (not is_dir and p.stem.casefold() == query):
-                    matches[os.path.normcase(str(p))] = p
+                path = current_path / entry
+                if entry.casefold() == query or (not is_dir and path.stem.casefold() == query):
+                    matches[os.path.normcase(str(path))] = path
                     if len(matches) >= limit:
                         return list(matches.values())
+            if visited_count >= 25000:
+                break
     return list(matches.values())
 
 
 def open_item(path):
     """Open an existing user-selected file or folder on an allowed drive."""
     try:
-        p = Path(path).expanduser().resolve(strict=True)
-    except (OSError, ValueError, RuntimeError) as exc:
-        raise FileAccessError(f"Cannot resolve that path: {exc}") from exc
-    if os.name != "nt" or not _is_on_allowed_drive(p):
+        target = Path(path).expanduser().resolve(strict=True)
+    except (OSError, ValueError, RuntimeError) as error:
+        raise FileAccessError(f"Cannot resolve that path: {error}") from error
+    if os.name != "nt" or not _is_on_allowed_drive(target):
         raise FileAccessError("Only local C: and D: paths are supported.")
-    if _is_sensitive_path(p):
+    if _is_sensitive_path(target):
         raise FileAccessError("That path is protected.")
-    if p.is_file():
-        return open_file(str(p))
-    if not p.is_dir():
+    if target.is_file():
+        return open_file(str(target))
+    if not target.is_dir():
         raise FileAccessError("That path is not a file or folder.")
     try:
-        os.startfile(str(p))
-    except OSError as exc:
-        raise FileAccessError(f"Windows could not open the folder: {exc}") from exc
-    return f"Opening {p}."
+        os.startfile(str(target))
+    except OSError as error:
+        raise FileAccessError(f"Windows could not open the folder: {error}") from error
+    return f"Opening {target}."
 
 
 def parse_item_request(name):
     """Accept 'folder NAME', 'NAME folder', and equivalent file forms."""
+    if not isinstance(name, str):
+        return None, ""
     name = name.strip().strip('"').strip()
     lower = name.casefold()
     for kind in ("folder", "file"):

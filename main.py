@@ -31,7 +31,7 @@ def main():
     print("Commands: mode local | mode cloud | mode auto")
     print("Files: find file <name> | read file <path> | open file <path>")
     print("Screen: read screen | find text <phrase> | find icon <template image name>")
-    print("Screen summary: understand screen")
+    print("Screen summary: understand screen | understand window <title>")
     print("Windows: list windows | inspect active window | inspect window <title>")
     print("Memory: remember: <information>")
     print("Categorized: remember preference: <information>")
@@ -118,6 +118,22 @@ def main():
                 continue
             except Exception as error:
                 print(f"ALFRED: Screen understanding failed: {type(error).__name__}: {error}")
+            continue
+
+        # Explain a selected window using local UI metadata, not the active desktop.
+        if user_message.lower() == "understand window" or user_message.lower().startswith("understand window "):
+            title = user_message[len("understand window"):].strip().strip('"')
+            if not title:
+                print("ALFRED: Specify a window title, e.g. 'understand window Notepad'.")
+                continue
+            try:
+                from computer.ui_inspection import inspect_window
+                from computer.screen_explanation import explain_screen
+                result = inspect_window(title)
+                report = {"window": result}
+                print("ALFRED:", explain_screen(report))
+            except Exception as error:
+                print(f"ALFRED: Window understanding failed: {error}")
             continue
 
         # Read screen text locally with OCR; screenshots remain in memory.

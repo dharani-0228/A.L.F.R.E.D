@@ -315,20 +315,6 @@ def main():
                 print(f"ALFRED: {error}")
             continue
 
-        if lowered_message == "open file" or lowered_message.startswith("open file "):
-            path = user_message[len("open file"):].strip().strip('"')
-            if not path:
-                print("ALFRED: Provide the full path of the file to open.")
-                continue
-            try:
-                result = open_file(path)
-                print("ALFRED:", result)
-                if voice_enabled:
-                    speak(result)
-            except FileAccessError as error:
-                print(f"ALFRED: {error}")
-            continue
-
         # Resolve apps, known folders and websites before conversational AI.
         command_parts = user_message.strip().split(maxsplit=1)
         if len(command_parts) == 2 and command_parts[0].lower() in ("open", "launch", "start"):

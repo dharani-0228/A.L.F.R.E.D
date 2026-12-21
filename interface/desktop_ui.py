@@ -77,6 +77,20 @@ def format_screen_report(report: dict) -> str:
             "I couldn't inspect the active application's controls just now.",
         ])
 
+    from computer.screen_context import summarize_screen_context
+    context = summarize_screen_context(report)
+    if context["window_title"]:
+        sections.extend(["", "INTERFACE CONTEXT"])
+        controls = context["named_enabled_controls"]
+        if controls:
+            sections.append("Named enabled controls (not verified clickable):")
+            for control in controls:
+                sections.append(f"- {control['control_type']}: {control['name']}")
+            if context["controls_truncated"]:
+                sections.append("The control list is incomplete.")
+        else:
+            sections.append("No named enabled action controls were reported.")
+
     sections.extend(["", "VISUAL RECOGNITION"])
     if icons.get("status") == "no_templates":
         sections.append("No custom icon references have been added yet.")

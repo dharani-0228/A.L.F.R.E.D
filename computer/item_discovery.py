@@ -40,7 +40,7 @@ def find_items(name, kind=None, roots=None, limit=20, include_drives=True):
     # even when it is outside the Windows user profile.
     if use_default_roots and kind != "file":
         project_root = Path(__file__).resolve().parents[1]
-        if project_root.name.casefold() == query and project_root.is_dir():
+        if query in {project_root.name.casefold(), "alfred", "a.l.f.r.e.d"} and project_root.is_dir():
             matches[os.path.normcase(str(project_root))] = project_root
 
     visited = set()
@@ -69,12 +69,13 @@ def find_items(name, kind=None, roots=None, limit=20, include_drives=True):
                  and not (current_path / directory).is_symlink()),
                 key=str.casefold,
             )
+            searchable_directories = list(directories)
             if depth >= max_depth or visited_count >= 25000:
                 directories[:] = []
 
             candidates = []
             if kind != "file":
-                candidates.extend((directory, True) for directory in directories)
+                candidates.extend((directory, True) for directory in searchable_directories)
             if kind != "folder":
                 candidates.extend((filename, False) for filename in sorted(files, key=str.casefold))
 

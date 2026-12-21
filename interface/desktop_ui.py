@@ -392,8 +392,8 @@ class AlfredDesktopApp:
         """Place a window fully inside the current display work area."""
         screen_width = self.root.winfo_screenwidth()
         screen_height = self.root.winfo_screenheight()
-        width = min(width, max(320, screen_width - 24))
-        height = min(height, max(240, screen_height - 48))
+        width = min(width, max(1, screen_width - 24))
+        height = min(height, max(1, screen_height - 48))
         if center_x is None:
             center_x = screen_width // 2
         if center_y is None:
@@ -401,6 +401,14 @@ class AlfredDesktopApp:
         x = max(12, min(screen_width - width - 12, center_x - width // 2))
         y = max(12, min(screen_height - height - 36, center_y - height // 2))
         self.root.geometry(f"{width}x{height}{x:+d}{y:+d}")
+
+    def _set_orb_transparency(self, enabled):
+        """Use the Windows colour key only for the borderless orb and panel."""
+        try:
+            self.root.wm_attributes("-transparentcolor", self.BACKGROUND if enabled else "")
+        except self.tk.TclError:
+            # Other window managers may not support colour-key transparency.
+            pass
 
     def _expand_orb(self):
         """Expand into a small dashboard without allowing it off-screen."""
@@ -422,11 +430,17 @@ class AlfredDesktopApp:
         self._orb_canvas.place_forget()
         self.root.overrideredirect(False)
         self.root.wm_attributes("-topmost", False)
-        self.root.minsize(850, 580)
+        # The orb uses a transparent colour key on Windows. Disable it for
+        # the normal workspace so dark panels are not cut out of the window.
+        self._set_orb_transparency(False)
+        self.root.minsize(
+            min(850, max(1, self.root.winfo_screenwidth() - 24)),
+            min(580, max(1, self.root.winfo_screenheight() - 48)),
+        )
         screen_width = self.root.winfo_screenwidth()
         screen_height = self.root.winfo_screenheight()
-        width = min(1100, max(850, screen_width - 48))
-        height = min(740, max(580, screen_height - 72))
+        width = min(1100, max(1, screen_width - 48))
+        height = min(740, max(1, screen_height - 72))
         self._set_window_geometry(width, height)
         self.root.lift()
         self.root.focus_force()
@@ -451,6 +465,7 @@ class AlfredDesktopApp:
         self.root.overrideredirect(True)
         self.root.minsize(1, 1)
         self.root.wm_attributes("-topmost", True)
+        self._set_orb_transparency(True)
         self._set_window_geometry(88, 88, center_x, center_y)
         self._orb_canvas.place(x=0, y=0, width=88, height=88)
         self.root.lift()

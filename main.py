@@ -329,35 +329,11 @@ def main():
                 print(f"ALFRED: {error}")
             continue
 
-        # Open websites by name or explicit domain, before app discovery.
-        web_command = user_message.strip().split(maxsplit=1)
-        if len(web_command) == 2 and web_command[0].lower() in ("open", "launch", "start"):
-            from computer.web_sites import resolve_website
-            url = resolve_website(web_command[1])
-            if url:
-                import webbrowser
-                try:
-                    opened = webbrowser.open(url, new=2)
-                    result = ("Opening website in your default browser." if opened
-                              else "I couldn't open the browser. Please check your default browser settings.")
-                except webbrowser.Error as error:
-                    result = f"Could not open website: {error}"
-                print("ALFRED:", result)
-                if voice_enabled:
-                    try:
-                        speak(result)
-                    except RuntimeError as error:
-                        print(f"ALFRED: {error}")
-                continue
-
-        # Open applications found in the Windows Start Menu.
+        # Resolve apps, known folders and websites before conversational AI.
         command_parts = user_message.strip().split(maxsplit=1)
-        if (
-            len(command_parts) == 2
-            and command_parts[0].lower() in ("open", "launch", "start")
-        ):
-            application_name = command_parts[1].strip()
-            result = open_discovered_application(application_name)
+        if len(command_parts) == 2 and command_parts[0].lower() in ("open", "launch", "start"):
+            from computer.launch_targets import open_target
+            result = open_target(command_parts[1])
             print("ALFRED:", result)
             if voice_enabled:
                 try:

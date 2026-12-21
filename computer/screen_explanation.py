@@ -1,6 +1,7 @@
 """Local-only, read-only screen explanation. OCR is untrusted input."""
 import json
 import urllib.request
+import urllib.error
 
 
 def explain_screen(report):
@@ -40,7 +41,14 @@ def explain_screen(report):
             OLLAMA_URL, data=json.dumps(payload).encode("utf-8"),
             headers={"Content-Type": "application/json"}, method="POST",
         )
-        with urllib.request.urlopen(request, timeout=90) as response:
+        from ai_engine.ollama_service import start_ollama_after_connection_error
+        try:
+            response = urllib.request.urlopen(request, timeout=90)
+        except urllib.error.URLError as error:
+            if not start_ollama_after_connection_error(error):
+                raise
+            response = urllib.request.urlopen(request, timeout=90)
+        with response:
             result = json.loads(response.read().decode("utf-8"))
         answer = result.get("message", {}).get("content", "")
         if isinstance(answer, str) and answer.strip():

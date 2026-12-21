@@ -31,7 +31,7 @@ def main():
     print("Commands: mode local | mode cloud | mode auto")
     print("Files: find file <name> | read file <path> | open file <path>")
     print("Screen: read screen | find text <phrase> | find icon <template image name>")
-    print("Screen summary: understand screen")
+    print("Screen summary: understand screen | find target <name>")
     print("Windows: list windows | inspect active window | inspect window <title>")
     print("Memory: remember: <information>")
     print("Categorized: remember preference: <information>")
@@ -106,6 +106,27 @@ def main():
                     )
             except VisualDetectionError as error:
                 print(f"ALFRED: {error}")
+            continue
+
+        # Identify a named screen target without activating it.
+        if user_message.lower().startswith("find target "):
+            from computer.screen_targets import identify_targets
+            from computer.screen_understanding import understand_screen
+            query = user_message[len("find target "):].strip().strip('"')
+            try:
+                result = identify_targets(understand_screen(), query)
+                if not result["candidates"]:
+                    print("ALFRED: No matching target found.")
+                else:
+                    for item in result["candidates"]:
+                        pos = item["bounds"]
+                        location = f" at ({pos['center_x']}, {pos['center_y']})" if pos else ""
+                        print(f"ALFRED: {item['name']} [{item['source']}, {item['type'] or 'text'}]{location}")
+                    if result["ambiguous"]:
+                        print("ALFRED: Multiple equally ranked matches; please specify which one.")
+                print("ALFRED: Read-only results; no control was activated.")
+            except Exception as error:
+                print(f"ALFRED: Could not identify target: {error}")
             continue
 
         # Build one local, read-only report from OCR, UI Automation and known icons.

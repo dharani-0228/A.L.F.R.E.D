@@ -331,3 +331,38 @@ def test_floating_orb_opens_compact_panel_and_reuses_workspace():
     assert ("overrideredirect", True) in app.root.calls
     assert any(call[0] == "geometry" and call[1].startswith("88x88") for call in app.root.calls)
     assert app._orb_canvas.calls[-1] == ("place", {"x": 0, "y": 0, "width": 88, "height": 88})
+
+
+def test_workspace_disables_orb_transparency_and_restores_it():
+    class FakeRoot:
+        def __init__(self):
+            self.calls = []
+
+        def wm_attributes(self, *args):
+            self.calls.append(args)
+
+    app = object.__new__(AlfredDesktopApp)
+    app.root = FakeRoot()
+    app._set_orb_transparency(False)
+    app._set_orb_transparency(True)
+    assert app.root.calls == [
+        ("-transparentcolor", ""),
+        ("-transparentcolor", app.BACKGROUND),
+    ]
+
+
+def test_window_geometry_fits_small_display():
+    class FakeRoot:
+        def winfo_screenwidth(self):
+            return 800
+
+        def winfo_screenheight(self):
+            return 600
+
+        def geometry(self, value):
+            self.value = value
+
+    app = object.__new__(AlfredDesktopApp)
+    app.root = FakeRoot()
+    app._set_window_geometry(1100, 740)
+    assert app.root.value == "776x552+12+12"

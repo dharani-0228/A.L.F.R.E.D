@@ -44,4 +44,4 @@ def format_target_results(result: dict) -> str:
     if result.get("truncated"):
         lines.append("The window control list was incomplete; other matches may exist.")
     lines.append("Read-only result; no control was clicked.")
-    return "\\n".join(lines)
+    return "\n".join(lines)

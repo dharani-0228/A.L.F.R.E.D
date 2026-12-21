@@ -294,7 +294,7 @@ def read_screen_layout_from_image(
     psm: int = 3,
     coordinate_offset: tuple[int, int] = (0, 0),
 ) -> dict:
-    """Return words, readable lines, and confidence diagnostics for an image.""
+    """Return words, readable lines, and confidence diagnostics for an image."""
     words = read_text_from_image(
         image,
         language=language,

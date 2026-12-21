@@ -118,7 +118,29 @@ def read_text_from_image(
     ):
         raise ScreenVisionError("OCR scale factor must be between 1.0 and 3.0.")
 
+    if (
+        not isinstance(coordinate_offset, (tuple, list))
+        or len(coordinate_offset) != 2
+        or any(
+            isinstance(value, bool) or not isinstance(value, int) or value < 0
+            for value in coordinate_offset
+        )
+    ):
+        raise ScreenVisionError(
+            "Coordinate offset must contain two non-negative whole numbers."
+        )
+
     ocr_image = _prepare_ocr_image(image, scale_factor) if preprocess else image
+    scale_x = scale_y = 1.0
+    try:
+        original_width, original_height = image.size
+        processed_width, processed_height = ocr_image.size
+        if original_width > 0 and original_height > 0:
+            scale_x = processed_width / original_width
+            scale_y = processed_height / original_height
+    except (AttributeError, TypeError, ValueError, ZeroDivisionError):
+        pass
+    offset_x, offset_y = coordinate_offset
 
     try:
         pytesseract = _get_ocr_engine()
@@ -147,10 +169,10 @@ def read_text_from_image(
             if not text:
                 continue
             confidence = float(data["conf"][index])
-            left = int(data["left"][index])
-            top = int(data["top"][index])
-            width = int(data["width"][index])
-            height = int(data["height"][index])
+            left = round(int(data["left"][index]) / scale_x) + offset_x
+            top = round(int(data["top"][index]) / scale_y) + offset_y
+            width = max(1, round(int(data["width"][index]) / scale_x))
+            height = max(1, round(int(data["height"][index]) / scale_y))
             block_num = int(data.get("block_num", [0] * count)[index])
             par_num = int(data.get("par_num", [0] * count)[index])
             line_num = int(data.get("line_num", [0] * count)[index])
@@ -249,8 +271,13 @@ def read_screen_text(
     """Capture the screen (or region) and locally extract visible words."""
     try:
         image = capture_screen_region(region) if region is not None else _capture_screen()
+        offset = (region[0], region[1]) if region is not None else (0, 0)
         return read_text_from_image(
-            image, language=language, min_confidence=min_confidence, psm=psm
+            image,
+            language=language,
+            min_confidence=min_confidence,
+            psm=psm,
+            coordinate_offset=offset,
         )
     except ScreenVisionError:
         raise
@@ -264,13 +291,15 @@ def read_screen_layout_from_image(
     min_confidence: float = 0,
     *,
     psm: int = 3,
+    coordinate_offset: tuple[int, int] = (0, 0),
 ) -> dict:
-    """Return words, readable lines, and confidence diagnostics for an image."""
+    """Return words, readable lines, and confidence diagnostics for an image.""
     words = read_text_from_image(
         image,
         language=language,
         min_confidence=min_confidence,
         psm=psm,
+        coordinate_offset=coordinate_offset,
     )
     lines = group_words_into_lines(words)
     confidences = [
@@ -307,11 +336,13 @@ def read_screen_layout(
     """Capture once and return a structured screen-text layout grouped into lines."""
     try:
         image = capture_screen_region(region) if region is not None else _capture_screen()
+        offset = (region[0], region[1]) if region is not None else (0, 0)
         return read_screen_layout_from_image(
             image,
             language=language,
             min_confidence=min_confidence,
             psm=psm,
+            coordinate_offset=offset,
         )
     except ScreenVisionError:
         raise

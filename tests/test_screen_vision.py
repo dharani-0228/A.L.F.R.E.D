@@ -114,3 +114,70 @@ def test_find_text_on_screen_rejects_empty_query():
 def test_group_words_into_lines_rejects_malformed_word():
     with pytest.raises(screen_vision.ScreenVisionError):
         screen_vision.group_words_into_lines([{"text": "missing geometry"}])
+
+
+def test_read_text_from_image_supports_sparse_screen_mode_and_preprocessing(monkeypatch):
+    engine = FakeOCR(sample_data())
+    prepared = object()
+    calls = []
+    monkeypatch.setattr(screen_vision, "_get_ocr_engine", lambda: engine)
+    monkeypatch.setattr(
+        screen_vision, "_prepare_ocr_image",
+        lambda image, scale_factor: calls.append((image, scale_factor)) or prepared,
+    )
+    screen_vision.read_text_from_image("original", psm=11, scale_factor=2.0)
+    assert calls == [("original", 2.0)]
+    assert engine.calls[0] == (prepared, "eng", "dict", "--psm 11")
+
+
+@pytest.mark.parametrize("psm", [-1, 14, True, "3"])
+def test_read_text_from_image_rejects_invalid_page_segmentation_mode(psm):
+    with pytest.raises(screen_vision.ScreenVisionError):
+        screen_vision.read_text_from_image("image", psm=psm)
+
+
+@pytest.mark.parametrize("scale_factor", [0.5, 3.1, True, float("nan")])
+def test_read_text_from_image_rejects_invalid_scale_factor(scale_factor):
+    with pytest.raises(screen_vision.ScreenVisionError):
+        screen_vision.read_text_from_image("image", scale_factor=scale_factor)
+
+
+def test_read_text_from_image_can_disable_preprocessing(monkeypatch):
+    engine = FakeOCR(sample_data())
+    monkeypatch.setattr(screen_vision, "_get_ocr_engine", lambda: engine)
+    monkeypatch.setattr(
+        screen_vision, "_prepare_ocr_image",
+        lambda *_args: pytest.fail("preprocessing should have been disabled"),
+    )
+    screen_vision.read_text_from_image("original", preprocess=False)
+    assert engine.calls[0][0] == "original"
+
+
+def test_read_screen_layout_from_image_includes_text_and_confidence(monkeypatch):
+    words = [
+        {"text": "Hello", "confidence": 90, "left": 10, "top": 20, "width": 30,
+         "height": 12, "block_num": 1, "paragraph_num": 1, "line_num": 1},
+        {"text": "ALFRED", "confidence": 80, "left": 45, "top": 20, "width": 45,
+         "height": 12, "block_num": 1, "paragraph_num": 1, "line_num": 1},
+    ]
+    monkeypatch.setattr(screen_vision, "read_text_from_image", lambda *_a, **_k: words)
+    class SizedImage:
+        size = (1920, 1080)
+    result = screen_vision.read_screen_layout_from_image(SizedImage())
+    assert result["text"] == "Hello ALFRED"
+    assert result["word_count"] == 2
+    assert result["line_count"] == 1
+    assert result["average_confidence"] == 85.0
+    assert result["image_size"] == {"width": 1920, "height": 1080}
+
+
+def test_find_text_on_screen_can_limit_capture_to_a_region(monkeypatch):
+    calls = []
+    line = {"text": "Save changes", "left": 10, "top": 20, "width": 100, "height": 20}
+    monkeypatch.setattr(
+        screen_vision, "read_screen_layout",
+        lambda **kwargs: calls.append(kwargs) or {"words": [], "lines": [line]},
+    )
+    result = screen_vision.find_text_on_screen("Save", region=(10, 20, 300, 200))
+    assert result == [line]
+    assert calls[0]["region"] == (10, 20, 300, 200)

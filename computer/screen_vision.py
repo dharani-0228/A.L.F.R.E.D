@@ -7,6 +7,7 @@ is a clickable control.
 
 from __future__ import annotations
 
+import math
 import os
 from pathlib import Path
 
@@ -33,8 +34,6 @@ def _get_ocr_engine():
             )
         pytesseract.pytesseract.tesseract_cmd = executable
     else:
-        # Standard Windows installer location; avoids requiring the user to
-        # re-enter a session-only environment variable in every new terminal.
         standard_windows_path = Path(
             r"C:\Program Files\Tesseract-OCR\tesseract.exe"
         )
@@ -43,8 +42,57 @@ def _get_ocr_engine():
     return pytesseract
 
 
-def read_text_from_image(image, language: str = "eng", min_confidence: float = 0) -> list[dict]:
-    """Extract words, confidence scores, line IDs and bounding boxes from an image."""
+def _prepare_ocr_image(image, scale_factor: float = 1.5):
+    """Improve screenshot readability without modifying the original image.
+
+    Grayscale conversion and automatic contrast help with light/dark UI themes.
+    Small screenshots are enlarged for OCR, with a 3,200-pixel longest-edge
+    ceiling to prevent excessive memory use on high-resolution displays.
+    If Pillow cannot process an image, the original is returned so OCR can
+    still make a best effort.
+    """
+    if not hasattr(image, "convert") or not hasattr(image, "size"):
+        return image
+
+    try:
+        from PIL import Image, ImageOps
+
+        prepared = image.convert("L")
+        width, height = prepared.size
+        if width < 1 or height < 1:
+            return image
+
+        # Upscale only; never downscale a high-resolution screenshot.
+        scale = max(1.0, min(float(scale_factor), 3200 / max(width, height)))
+        if scale > 1.001:
+            resampling = getattr(getattr(Image, "Resampling", Image), "LANCZOS")
+            prepared = prepared.resize(
+                (max(1, round(width * scale)), max(1, round(height * scale))),
+                resample=resampling,
+            )
+        return ImageOps.autocontrast(prepared, cutoff=1)
+    except Exception:
+        # Image enhancement is optional: the original screenshot is still
+        # useful to Tesseract and should not cause screen reading to fail.
+        return image
+
+
+def read_text_from_image(
+    image,
+    language: str = "eng",
+    min_confidence: float = 0,
+    *,
+    psm: int = 3,
+    preprocess: bool = True,
+    scale_factor: float = 1.5,
+) -> list[dict]:
+    """Extract words, confidence scores, line IDs and bounding boxes from an image.
+
+    PSM 3 keeps Tesseract's automatic page segmentation as the default.
+    Use PSM 11 for sparse desktop interfaces with text scattered around
+    the screen. Coordinates refer to the original screenshot, not the
+    internally enlarged OCR image.
+    """
     if image is None:
         raise ScreenVisionError("No image was supplied for OCR.")
     if not isinstance(language, str) or not language.strip():
@@ -52,17 +100,33 @@ def read_text_from_image(image, language: str = "eng", min_confidence: float = 0
     if (
         isinstance(min_confidence, bool)
         or not isinstance(min_confidence, (int, float))
+        or not math.isfinite(min_confidence)
         or not 0 <= min_confidence <= 100
     ):
         raise ScreenVisionError("Minimum OCR confidence must be between 0 and 100.")
+    if isinstance(psm, bool) or not isinstance(psm, int) or not 0 <= psm <= 13:
+        raise ScreenVisionError(
+            "Tesseract page segmentation mode must be a whole number from 0 to 13."
+        )
+    if not isinstance(preprocess, bool):
+        raise ScreenVisionError("preprocess must be True or False.")
+    if (
+        isinstance(scale_factor, bool)
+        or not isinstance(scale_factor, (int, float))
+        or not math.isfinite(scale_factor)
+        or not 1.0 <= scale_factor <= 3.0
+    ):
+        raise ScreenVisionError("OCR scale factor must be between 1.0 and 3.0.")
+
+    ocr_image = _prepare_ocr_image(image, scale_factor) if preprocess else image
 
     try:
         pytesseract = _get_ocr_engine()
         data = pytesseract.image_to_data(
-            image,
+            ocr_image,
             lang=language.strip(),
             output_type=pytesseract.Output.DICT,
-            config="--psm 3",
+            config=f"--psm {psm}",
         )
     except ScreenVisionError:
         raise
@@ -72,13 +136,16 @@ def read_text_from_image(image, language: str = "eng", min_confidence: float = 0
             f"data are installed. Details: {error}"
         ) from error
 
-    results = []
+    if not isinstance(data, dict):
+        raise ScreenVisionError("Tesseract returned an unexpected OCR result.")
+
     count = len(data.get("text", []))
+    results = []
     for index in range(count):
-        text = str(data["text"][index]).strip()
-        if not text:
-            continue
         try:
+            text = str(data["text"][index]).strip()
+            if not text:
+                continue
             confidence = float(data["conf"][index])
             left = int(data["left"][index])
             top = int(data["top"][index])
@@ -90,7 +157,12 @@ def read_text_from_image(image, language: str = "eng", min_confidence: float = 0
         except (TypeError, ValueError, KeyError, IndexError):
             continue
 
-        if confidence < min_confidence or width <= 0 or height <= 0:
+        if (
+            not math.isfinite(confidence)
+            or confidence < min_confidence
+            or width <= 0
+            or height <= 0
+        ):
             continue
 
         results.append({
@@ -124,12 +196,20 @@ def group_words_into_lines(words: list[dict]) -> list[dict]:
             width, height = int(word["width"]), int(word["height"])
             confidence = float(word["confidence"])
         except (KeyError, TypeError, ValueError) as error:
-            raise ScreenVisionError("An OCR word is missing valid position or text data.") from error
+            raise ScreenVisionError(
+                "An OCR word is missing valid position or text data."
+            ) from error
+        if not math.isfinite(confidence):
+            continue
         if not text or width <= 0 or height <= 0:
             continue
         groups.setdefault(key, []).append({
-            "text": text, "left": left, "top": top, "width": width,
-            "height": height, "confidence": confidence,
+            "text": text,
+            "left": left,
+            "top": top,
+            "width": width,
+            "height": height,
+            "confidence": confidence,
         })
 
     lines = []
@@ -141,7 +221,9 @@ def group_words_into_lines(words: list[dict]) -> list[dict]:
         bottom = max(item["top"] + item["height"] for item in items)
         lines.append({
             "text": " ".join(item["text"] for item in items),
-            "confidence": round(sum(item["confidence"] for item in items) / len(items), 1),
+            "confidence": round(
+                sum(item["confidence"] for item in items) / len(items), 1
+            ),
             "left": left,
             "top": top,
             "width": right - left,
@@ -157,27 +239,84 @@ def group_words_into_lines(words: list[dict]) -> list[dict]:
     return sorted(lines, key=lambda line: (line["top"], line["left"]))
 
 
-def read_screen_text(language: str = "eng", region=None, min_confidence: float = 0) -> list[dict]:
+def read_screen_text(
+    language: str = "eng",
+    region=None,
+    min_confidence: float = 0,
+    *,
+    psm: int = 3,
+) -> list[dict]:
     """Capture the screen (or region) and locally extract visible words."""
     try:
         image = capture_screen_region(region) if region is not None else _capture_screen()
-        return read_text_from_image(image, language=language, min_confidence=min_confidence)
+        return read_text_from_image(
+            image, language=language, min_confidence=min_confidence, psm=psm
+        )
     except ScreenVisionError:
         raise
     except Exception as error:
         raise ScreenVisionError(f"Could not read screen text: {error}") from error
 
 
-def read_screen_layout(language: str = "eng", region=None, min_confidence: float = 0) -> dict:
-    """Return a structured screen-text layout grouped into lines."""
-    words = read_screen_text(language, region, min_confidence)
+def read_screen_layout_from_image(
+    image,
+    language: str = "eng",
+    min_confidence: float = 0,
+    *,
+    psm: int = 3,
+) -> dict:
+    """Return words, readable lines, and confidence diagnostics for an image."""
+    words = read_text_from_image(
+        image,
+        language=language,
+        min_confidence=min_confidence,
+        psm=psm,
+    )
     lines = group_words_into_lines(words)
+    confidences = [
+        float(word["confidence"])
+        for word in words
+        if isinstance(word.get("confidence"), (int, float))
+        and math.isfinite(float(word["confidence"]))
+    ]
+    image_size = None
+    size = getattr(image, "size", None)
+    if isinstance(size, (tuple, list)) and len(size) == 2:
+        image_size = {"width": int(size[0]), "height": int(size[1])}
+
     return {
         "word_count": len(words),
         "line_count": len(lines),
+        "average_confidence": (
+            round(sum(confidences) / len(confidences), 1) if confidences else None
+        ),
+        "image_size": image_size,
+        "text": "\n".join(line["text"] for line in lines),
         "words": words,
         "lines": lines,
     }
+
+
+def read_screen_layout(
+    language: str = "eng",
+    region=None,
+    min_confidence: float = 0,
+    *,
+    psm: int = 3,
+) -> dict:
+    """Capture once and return a structured screen-text layout grouped into lines."""
+    try:
+        image = capture_screen_region(region) if region is not None else _capture_screen()
+        return read_screen_layout_from_image(
+            image,
+            language=language,
+            min_confidence=min_confidence,
+            psm=psm,
+        )
+    except ScreenVisionError:
+        raise
+    except Exception as error:
+        raise ScreenVisionError(f"Could not read screen layout: {error}") from error
 
 
 def _capture_screen():
@@ -208,17 +347,39 @@ def capture_screen_region(region):
     except ScreenVisionError:
         raise
     except Exception as error:
-        raise ScreenVisionError(f"Could not capture the requested screen region: {error}") from error
+        raise ScreenVisionError(
+            f"Could not capture the requested screen region: {error}"
+        ) from error
 
 
-def find_text_on_screen(query: str, language: str = "eng", min_confidence: float = 0) -> list[dict]:
-    """Find full text phrases within OCR lines; returns target boxes, never clicks."""
+def find_text_on_screen(
+    query: str,
+    language: str = "eng",
+    min_confidence: float = 0,
+    *,
+    region=None,
+    match_case: bool = False,
+) -> list[dict]:
+    """Find text phrases within OCR lines and return their approximate screen boxes."""
     if not isinstance(query, str) or not query.strip():
         raise ScreenVisionError("Enter the text you want to find on the screen.")
+    if not isinstance(match_case, bool):
+        raise ScreenVisionError("match_case must be True or False.")
 
-    wanted = " ".join(query.casefold().split())
-    lines = read_screen_layout(language=language, min_confidence=min_confidence)["lines"]
+    wanted = " ".join(query.split())
+    lines = read_screen_layout(
+        language=language,
+        region=region,
+        min_confidence=min_confidence,
+    )["lines"]
+
+    if not match_case:
+        wanted = wanted.casefold()
+        return [
+            line for line in lines
+            if wanted in " ".join(line["text"].split()).casefold()
+        ]
     return [
         line for line in lines
-        if wanted in " ".join(line["text"].casefold().split())
+        if wanted in " ".join(line["text"].split())
     ]

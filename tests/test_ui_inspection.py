@@ -128,3 +128,43 @@ def test_inspect_window_rejects_invalid_control_limit(limit):
 def test_list_windows_rejects_invalid_limit():
     with pytest.raises(ui_inspection.UIInspectionError):
         ui_inspection.list_windows(max_windows=0)
+
+
+def test_inspect_window_hides_unnamed_container_noise_by_default(monkeypatch):
+    unnamed_pane = FakeControl(FakeInfo(name="", control_type="Pane"))
+    document = FakeControl(FakeInfo(name="Text editor", control_type="Document"))
+    window = FakeWindow("Editor", [unnamed_pane, document])
+    monkeypatch.setattr(ui_inspection, "_get_desktop", lambda: FakeDesktop([window]))
+    result = ui_inspection.inspect_window("Editor")
+    assert [item["name"] for item in result["controls"]] == ["Text editor"]
+
+
+def test_inspect_window_can_include_unnamed_containers_for_debugging(monkeypatch):
+    unnamed_pane = FakeControl(FakeInfo(name="", control_type="Pane"))
+    window = FakeWindow("Editor", [unnamed_pane])
+    monkeypatch.setattr(ui_inspection, "_get_desktop", lambda: FakeDesktop([window]))
+    result = ui_inspection.inspect_window("Editor", include_unnamed=True)
+    assert result["control_count"] == 1
+    assert result["controls"][0]["control_type"] == "Pane"
+
+
+def test_inspect_window_marks_truncated_only_when_more_controls_exist(monkeypatch):
+    first = FakeControl(FakeInfo(name="One"))
+    second = FakeControl(FakeInfo(name="Two"))
+    window = FakeWindow("Editor", [first, second])
+    monkeypatch.setattr(ui_inspection, "_get_desktop", lambda: FakeDesktop([window]))
+    exact_limit = ui_inspection.inspect_window("Editor", max_controls=2)
+    assert exact_limit["control_count"] == 2
+    assert exact_limit["truncated"] is False
+    window = FakeWindow("Editor", [first, second, FakeControl(FakeInfo(name="Three"))])
+    monkeypatch.setattr(ui_inspection, "_get_desktop", lambda: FakeDesktop([window]))
+    over_limit = ui_inspection.inspect_window("Editor", max_controls=2)
+    assert over_limit["control_count"] == 2
+    assert over_limit["truncated"] is True
+
+
+def test_inspect_window_rejects_non_boolean_include_unnamed(monkeypatch):
+    window = FakeWindow("Editor", [])
+    monkeypatch.setattr(ui_inspection, "_get_desktop", lambda: FakeDesktop([window]))
+    with pytest.raises(ui_inspection.UIInspectionError):
+        ui_inspection.inspect_window("Editor", include_unnamed="yes")

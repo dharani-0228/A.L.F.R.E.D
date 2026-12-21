@@ -30,7 +30,7 @@ def test_format_screen_report_is_clean_and_includes_local_status():
     assert "save.png" in output
     assert "No screen content was sent to an AI service." in output
     assert "read-only inspection" in output
-    assert "(12, 24)" not in output
+    assert "(12, 24) Save changes" in output
     assert "enabled=True" not in output
 
 

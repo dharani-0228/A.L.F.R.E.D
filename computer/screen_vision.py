@@ -85,6 +85,7 @@ def read_text_from_image(
     psm: int = 3,
     preprocess: bool = True,
     scale_factor: float = 1.5,
+    coordinate_offset: tuple[int, int] = (0, 0),
 ) -> list[dict]:
     """Extract words, confidence scores, line IDs and bounding boxes from an image.
 

@@ -44,7 +44,7 @@ def test_plain_unknown_name_uses_fast_search(monkeypatch):
         return []
 
     monkeypatch.setattr(targets, "find_items", fake_find)
-    assert "No installed app" in targets.open_target("unknown application")
+    assert "Could not find an app or folder" in targets.open_target("unknown application")
 
 
 def test_folder_command_variants():

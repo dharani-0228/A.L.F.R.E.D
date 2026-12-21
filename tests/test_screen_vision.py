@@ -181,3 +181,52 @@ def test_find_text_on_screen_can_limit_capture_to_a_region(monkeypatch):
     result = screen_vision.find_text_on_screen("Save", region=(10, 20, 300, 200))
     assert result == [line]
     assert calls[0]["region"] == (10, 20, 300, 200)
+
+
+def test_read_text_from_image_restores_original_coordinates_after_scaling(monkeypatch):
+    class OriginalImage:
+        size = (200, 100)
+
+    class EnlargedImage:
+        size = (300, 150)
+
+    engine = FakeOCR(sample_data())
+    monkeypatch.setattr(screen_vision, "_get_ocr_engine", lambda: engine)
+    monkeypatch.setattr(
+        screen_vision, "_prepare_ocr_image", lambda *_args: EnlargedImage()
+    )
+
+    result = screen_vision.read_text_from_image(
+        OriginalImage(), coordinate_offset=(10, 20)
+    )
+
+    save_word = result[0]
+    assert save_word["left"] == 77
+    assert save_word["top"] == 53
+    assert save_word["width"] == 27
+    assert save_word["height"] == 13
+    assert save_word["center_x"] == 90
+    assert save_word["center_y"] == 59
+
+
+@pytest.mark.parametrize("offset", [(-1, 0), (0, True), (0,), "10,20"])
+def test_read_text_from_image_rejects_invalid_coordinate_offset(offset):
+    with pytest.raises(screen_vision.ScreenVisionError):
+        screen_vision.read_text_from_image("image", coordinate_offset=offset)
+
+
+def test_read_screen_layout_translates_cropped_region_to_screen_coordinates(monkeypatch):
+    image = object()
+    calls = []
+    monkeypatch.setattr(
+        screen_vision, "capture_screen_region", lambda region: image
+    )
+    monkeypatch.setattr(
+        screen_vision,
+        "read_screen_layout_from_image",
+        lambda captured, **kwargs: calls.append(kwargs) or {"lines": []},
+    )
+
+    screen_vision.read_screen_layout(region=(120, 80, 400, 300))
+
+    assert calls[0]["coordinate_offset"] == (120, 80)

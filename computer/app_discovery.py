@@ -51,26 +51,39 @@ def discover_applications() -> list[str]:
     return sorted(applications.values(), key=str.casefold)
 
 
-def find_application_shortcut(application_name: str) -> Path | None:
-    """Find an exact, case-insensitive Start Menu shortcut name."""
+def _normalize_app_name(name: str) -> str:
+    """Normalize spoken and shortcut names without fuzzy guessing."""
+    return " ".join(name.casefold().split())
 
+
+def find_application_shortcut(application_name: str) -> Path | None:
+    """Prefer exact names, then known aliases; never launch ambiguous matches."""
     if not isinstance(application_name, str) or not application_name.strip():
         return None
-
-    requested_name = application_name.strip().casefold()
-
+    requested = _normalize_app_name(application_name)
+    aliases = {
+        "chrome": "google chrome",
+        "google chrome": "google chrome",
+        "notepad": "notepad",
+        "edge": "microsoft edge",
+        "vscode": "visual studio code",
+        "vs code": "visual studio code",
+    }
+    names = {requested, aliases.get(requested, requested)}
+    matches = []
     for root in _start_menu_roots():
         try:
             for shortcut in root.rglob("*.lnk"):
-                try:
-                    if shortcut.is_file() and shortcut.stem.strip().casefold() == requested_name:
-                        return shortcut
-                except OSError:
-                    continue
+                if shortcut.is_file() and _normalize_app_name(shortcut.stem) in names:
+                    matches.append(shortcut)
         except OSError:
             continue
-
-    return None
+    exact = [p for p in matches if _normalize_app_name(p.stem) == requested]
+    choices = exact or matches
+    # Duplicate shortcuts in different Start Menu folders have the same name.
+    if len({_normalize_app_name(p.stem) for p in choices}) != 1:
+        return None
+    return sorted(choices, key=str)[0] if choices else None
 
 
 def open_discovered_application(application_name: str) -> str:

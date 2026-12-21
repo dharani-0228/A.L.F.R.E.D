@@ -54,6 +54,7 @@ def ask_local_ai(message):
             "model": MODEL,
             "messages": messages,
             "stream": False,
+            "keep_alive": "30m",
             # Ollama supports this top-level parameter for thinking models.
             # We want the final answer in message.content, not a thinking trace.
             "think": False

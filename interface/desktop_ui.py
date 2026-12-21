@@ -93,15 +93,15 @@ def format_memory_records(records) -> str:
 class AlfredDesktopApp:
     """ALFRED's native desktop chat and quick-action window."""
 
-    BACKGROUND = "#07111f"
-    SIDEBAR = "#0a192a"
-    PANEL = "#10243a"
-    PANEL_LIGHT = "#19354d"
+    BACKGROUND = "#0b101b"
+    SIDEBAR = "#101723"
+    PANEL = "#151e2d"
+    PANEL_LIGHT = "#202e40"
     TEXT = "#f2f7ff"
     MUTED = "#8495b3"
-    ACCENT = "#65e1ff"
+    ACCENT = "#80e1e9"
     ACCENT_DARK = "#102f4b"
-    BORDER = "#28516b"
+    BORDER = "#304256"
 
     def __init__(self, root):
         import tkinter as tk
@@ -185,48 +185,40 @@ class AlfredDesktopApp:
         self._orb_canvas.bind("<Button-3>", self._show_orb_menu)
 
     def _draw_hologram(self, canvas, size, background):
-        """Draw a scalable retro-OVA hologram with lightweight vectors."""
+        """Draw a layered plasma nucleus using lightweight native vectors."""
+        import math
         canvas.delete("all")
-        scale = size / 88
-
-        def oval(x1, y1, x2, y2, **kw):
-            return canvas.create_oval(*(v * scale for v in (x1, y1, x2, y2)), **kw)
-
-        def arc(x1, y1, x2, y2, start, extent, color, width=1):
-            canvas.create_arc(*(v * scale for v in (x1, y1, x2, y2)),
-                              start=start, extent=extent, style="arc",
-                              outline=color, width=max(1, width * scale))
-
-        def line(points, color):
-            canvas.create_line(*(v * scale for v in points), fill=color,
-                               width=max(1, scale))
-
-        # Dark glass lens and concentric light layers.
-        oval(2, 2, 86, 86, fill="#07162b", outline="#18446c", width=1)
-        oval(7, 7, 81, 81, fill="#091d36", outline="#26688c", width=1)
-        oval(13, 13, 75, 75, fill="#0a2946", outline="#164a70", width=1)
-        oval(20, 20, 68, 68, fill="#103c5b", outline="#287e9e", width=1)
-        oval(27, 27, 61, 61, fill="#155e7e", outline="#45c3e3", width=1)
-        oval(33, 33, 55, 55, fill="#2389a8", outline="#71e3f5", width=1)
-        oval(38, 38, 50, 50, fill="#8beeff", outline="#c9faff", width=1)
-        oval(42, 42, 46, 46, fill="#f2ffff", outline="")
-        # Broken instrument rings and projected scan lines.
-        arc(3, 3, 85, 85, 20, 100, "#5de4ff", 2)
-        arc(3, 3, 85, 85, 200, 100, "#3bb8ec", 2)
-        arc(9, 9, 79, 79, 135, 85, "#2c83b3")
-        arc(9, 9, 79, 79, 315, 85, "#2c83b3")
-        arc(17, 17, 71, 71, 35, 110, "#80eaff")
-        arc(17, 17, 71, 71, 215, 110, "#4bc9f0")
-        for y in (26, 32, 38, 50, 56, 62):
-            inset = abs(44 - y) * 0.45
-            line((23 + inset, y, 65 - inset, y), "#28718e")
-        line((16, 44, 27, 44), "#56d6f4")
-        line((61, 44, 72, 44), "#56d6f4")
-        line((44, 16, 44, 25), "#56d6f4")
-        line((44, 63, 44, 72), "#56d6f4")
-        for x, y in ((13, 23), (72, 20), (76, 60), (20, 72)):
-            oval(x-1.5, y-1.5, x+1.5, y+1.5, fill="#a7f4ff", outline="")
-        arc(22, 19, 62, 59, 45, 80, "#b0f4ff", 2)
+        k = size / 88
+        def oval(x, y, r, color):
+            canvas.create_oval((x-r)*k, (y-r)*k, (x+r)*k, (y+r)*k,
+                               fill=color, outline="")
+        def arc(bounds, start, extent, color, width=1):
+            canvas.create_arc(*(v*k for v in bounds), start=start, extent=extent,
+                              style="arc", outline=color, width=max(1, width*k))
+        for r, color in ((42,"#101d35"),(40,"#17344c"),(38,"#123047"),
+                         (35,"#10253b"),(32,"#102039"),(28,"#101b32")):
+            oval(44,44,r,color)
+        for r, color in ((25,"#142944"),(22,"#193958"),(19,"#205170"),
+                         (16,"#286a87"),(13,"#388da4"),(10,"#58b9c9"),
+                         (7,"#8fe1e6"),(4,"#d3fbf7")):
+            oval(42,41,r,color)
+        for i in range(7):
+            points = []
+            for j in range(9):
+                t = j/8
+                r = 9+20*t
+                theta = i*math.tau/7 + 1.25*t + 0.12*math.sin(t*9+i)
+                points.extend(((44+r*math.cos(theta))*k,(44+r*math.sin(theta))*k))
+            canvas.create_line(*points, fill="#397e98" if i%2 else "#656da0",
+                               width=max(1,k), smooth=True)
+        arc((3,3,85,85),28,105,"#77e5ed",1.5)
+        arc((3,3,85,85),205,75,"#4d9ec8",1.5)
+        arc((7,14,81,74),12,150,"#7bc8e1")
+        arc((7,14,81,74),190,125,"#386e9a")
+        arc((15,6,73,82),48,95,"#a4a6e0")
+        for x,y,r in ((15,23,1.6),(70,16,1.3),(77,55,1.4),(24,72,1.2)):
+            oval(x,y,r,"#c2f5ff")
+        oval(42,41,3,"#e6ffff")
 
     def _draw_floating_orb(self):
         """Render the same holographic core used in the workspace."""
@@ -623,11 +615,11 @@ class AlfredDesktopApp:
         heading = tk.Frame(header, bg=self.BACKGROUND)
         heading.grid(row=0, column=0, sticky="w")
         tk.Label(
-            heading, text="ALFRED  /  COMMAND DECK", bg=self.BACKGROUND,
+            heading, text="ALFRED  /  INTELLIGENCE", bg=self.BACKGROUND,
             fg=self.ACCENT, font=("Segoe UI", 8, "bold"),
         ).pack(anchor="w")
         tk.Label(
-            heading, text="Assistant workspace", bg=self.BACKGROUND,
+            heading, text="Conversation", bg=self.BACKGROUND,
             fg=self.TEXT, font=("Segoe UI Semibold", 22, "bold"),
         ).pack(anchor="w", pady=(3, 0))
         tk.Label(
@@ -686,10 +678,14 @@ class AlfredDesktopApp:
             selectbackground="#24517a",
         )
         self.transcript.grid(row=0, column=0, sticky="nsew")
-        scrollbar = tk.Scrollbar(
-            transcript_frame, command=self.transcript.yview,
-            bg=self.PANEL, troughcolor=self.PANEL, relief="flat",
-            activebackground=self.ACCENT,
+        style = self.ttk.Style(self.root)
+        style.configure("Alfred.Vertical.TScrollbar", background=self.BORDER,
+                        troughcolor=self.PANEL, bordercolor=self.PANEL,
+                        arrowcolor=self.MUTED, lightcolor=self.BORDER,
+                        darkcolor=self.BORDER)
+        scrollbar = self.ttk.Scrollbar(
+            transcript_frame, orient="vertical", command=self.transcript.yview,
+            style="Alfred.Vertical.TScrollbar",
         )
         scrollbar.grid(row=0, column=1, sticky="ns")
         self.transcript.configure(yscrollcommand=scrollbar.set)

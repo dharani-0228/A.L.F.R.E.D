@@ -62,7 +62,7 @@ def open_target(name):
             if len(matches) == 1:
                 return open_item(matches[0])
             if matches:
-                return "Multiple matches; use the full path to open one:\\n" + "\\n".join(str(p) for p in matches)
+                return "Multiple matches; use the full path to open one:\n" + "\n".join(str(p) for p in matches)
             return f"No matching {kind or 'item'} found for '{item_name}'."
         except FileAccessError as error:
             return str(error)
@@ -84,7 +84,7 @@ def open_target(name):
             if len(matches) == 1:
                 return open_item(matches[0])
             if matches:
-                return "Multiple matches; use the full path to open one:\\n" + "\\n".join(str(p) for p in matches)
+                return "Multiple matches; use the full path to open one:\n" + "\n".join(str(p) for p in matches)
         except FileAccessError as error:
             return str(error)
     url = resolve_website(name)

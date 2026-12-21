@@ -884,7 +884,8 @@ class AlfredDesktopApp:
             return "Voice controls are not part of this desktop interface yet. The existing terminal voice mode remains available with python main.py."
         if lowered == "understand screen":
             from computer.screen_understanding import understand_screen
-            return format_screen_report(understand_screen())
+            from computer.screen_explanation import explain_screen
+            return explain_screen(understand_screen())
         if lowered == "read screen":
             from computer.screen_vision import read_screen_layout
             layout = read_screen_layout()

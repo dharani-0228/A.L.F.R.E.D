@@ -116,37 +116,6 @@ def main():
                 from computer.screen_explanation import explain_screen
                 print("ALFRED:", explain_screen(report))
                 continue
-                ocr = report["ocr"]
-                print(f"OCR: {ocr['status']} ({ocr.get('word_count', 0)} words, {ocr.get('line_count', 0)} lines)")
-                if ocr.get("error"):
-                    print(f"  {ocr['error']}")
-                for line in ocr.get("lines", []):
-                    print(f"  ({line['left']}, {line['top']}) [{line['confidence']:.0f}%] {line['text']}")
-                if ocr.get("truncated"):
-                    print("  Additional OCR lines were omitted from this report.")
-
-                window = report["window"]
-                print(f"Active window: {window['status']} — {window.get('window') or 'unknown'}")
-                if window.get("error"):
-                    print(f"  {window['error']}")
-                for control in window.get("controls", []):
-                    bounds = control.get("bounds")
-                    position = f" at ({bounds['center_x']}, {bounds['center_y']})" if bounds else ""
-                    name = control.get("name") or "(unnamed)"
-                    print(f"  {control['control_type']}: {name} | enabled={control['enabled']}{position}")
-                if window.get("truncated"):
-                    print("  Additional UI controls were omitted from this report.")
-
-                icons = report["icons"]
-                print(f"Known icons: {icons['status']} ({icons.get('templates_checked', 0)} template(s) checked)")
-                for match in icons.get("matches", []):
-                    center = match["center"]
-                    print(f"  {match['template']} at ({center['x']}, {center['y']}) [{match['confidence']:.0%}]")
-                for error in icons.get("errors", []):
-                    print(f"  {error}")
-                if icons.get("error"):
-                    print(f"  {icons['error']}")
-                print("ALFRED: This report is local and read-only. No controls were activated.")
             except Exception as error:
                 print(f"ALFRED: Screen understanding failed: {type(error).__name__}: {error}")
             continue

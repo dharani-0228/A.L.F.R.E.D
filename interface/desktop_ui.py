@@ -129,12 +129,10 @@ class AlfredDesktopApp:
         self._setup_floating_orb()
         self._bind_zoom_shortcuts()
         self._append_message(
-            "ALFRED",
-            "Good to see you. I'm ready to help with your work, files, "
-            "applications and questions. Choose an action or type a message below.",
+            "ALFRED  /  ONLINE",
+            "Welcome back. What shall we work on today?",
             "assistant",
         )
-        self._append_message("PRIVACY", mode_notice("auto"), "system")
         self._poll_messages()
         self.input.focus_set()
 
@@ -597,7 +595,7 @@ class AlfredDesktopApp:
         heading.grid(row=0, column=1, sticky="w")
         tk.Label(heading, text="Conversation", bg=self.BACKGROUND, fg=self.TEXT,
                  font=("Segoe UI Semibold", 24, "bold")).pack(anchor="w")
-        tk.Label(heading, text="●  PERSONAL INTELLIGENCE", bg=self.BACKGROUND,
+        tk.Label(heading, text="●  CORE ONLINE  /  PERSONAL INTELLIGENCE", bg=self.BACKGROUND,
                  fg=self.ACCENT, font=("Segoe UI", 8, "bold")).pack(anchor="w", pady=(3, 0))
         mode_card = tk.Frame(header, bg=self.PANEL, padx=10, pady=7)
         mode_card.grid(row=0, column=2, sticky="e")
@@ -655,7 +653,7 @@ class AlfredDesktopApp:
         )
         self.transcript.tag_configure(
             "user_body", foreground="#dceaff",
-            font=("Segoe UI", 10), lmargin1=3, lmargin2=3, spacing3=10,
+            font=("Segoe UI", 11), lmargin1=3, lmargin2=3, spacing3=12,
         )
         self.transcript.tag_configure(
             "system_body", foreground=self.MUTED,
@@ -691,7 +689,7 @@ class AlfredDesktopApp:
         self.transcript.tag_configure("separator", foreground=self.BORDER)
 
         composer_shell = tk.Frame(
-            main, bg=self.PANEL, highlightthickness=1,
+            main, bg=self.SIDEBAR, highlightthickness=1,
             highlightbackground=self.BORDER,
         )
         composer_shell.grid(row=2, column=0, sticky="ew", pady=(14, 0))
@@ -699,15 +697,15 @@ class AlfredDesktopApp:
         composer_top = tk.Frame(composer_shell, bg=self.PANEL)
         composer_top.grid(row=0, column=0, sticky="ew", padx=14, pady=(10, 0))
         tk.Label(
-            composer_top, text="MESSAGE ALFRED", bg=self.PANEL,
+            composer_top, text="MESSAGE ALFRED", bg=self.SIDEBAR,
             fg=self.MUTED, font=("Segoe UI", 7, "bold"),
         ).pack(side="left")
         tk.Label(
-            composer_top, text="ENTER TO SEND", bg=self.PANEL,
+            composer_top, text="ENTER TO SEND", bg=self.SIDEBAR,
             fg="#607796", font=("Segoe UI", 7, "bold"),
         ).pack(side="right")
 
-        composer = tk.Frame(composer_shell, bg=self.PANEL)
+        composer = tk.Frame(composer_shell, bg=self.SIDEBAR)
         composer.grid(row=1, column=0, sticky="ew", padx=12, pady=(6, 12))
         composer.grid_columnconfigure(0, weight=1)
         self.input = tk.Entry(

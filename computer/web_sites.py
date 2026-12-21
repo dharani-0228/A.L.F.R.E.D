@@ -1,0 +1,31 @@
+"""Resolve named websites or explicit domains for browser opening."""
+import re
+
+SITES = {
+    "youtube": "https://www.youtube.com/",
+    "google": "https://www.google.com/",
+    "gmail": "https://mail.google.com/",
+    "github": "https://github.com/",
+    "chatgpt": "https://chatgpt.com/",
+    "whatsapp": "https://web.whatsapp.com/",
+    "instagram": "https://www.instagram.com/",
+    "linkedin": "https://www.linkedin.com/",
+    "netflix": "https://www.netflix.com/",
+    "reddit": "https://www.reddit.com/",
+}
+
+def resolve_website(name):
+    """Return a known website URL or an explicit domain, otherwise None."""
+    name = name.strip().lower()
+    for suffix in (" in the browser", " in browser", " in web"):
+        if name.endswith(suffix):
+            name = name[:-len(suffix)].strip()
+            break
+    if name in SITES:
+        return SITES[name]
+    # Accept domain names only, not arbitrary URL schemes or commands.
+    if len(name) <= 253 and re.fullmatch(
+        r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", name
+    ):
+        return "https://" + name + "/"
+    return None

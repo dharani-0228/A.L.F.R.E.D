@@ -93,15 +93,15 @@ def format_memory_records(records) -> str:
 class AlfredDesktopApp:
     """ALFRED's native desktop chat and quick-action window."""
 
-    BACKGROUND = "#070b18"
-    SIDEBAR = "#0b1224"
-    PANEL = "#101a30"
-    PANEL_LIGHT = "#172640"
+    BACKGROUND = "#07111f"
+    SIDEBAR = "#0a192a"
+    PANEL = "#10243a"
+    PANEL_LIGHT = "#19354d"
     TEXT = "#f2f7ff"
     MUTED = "#8495b3"
-    ACCENT = "#45c8ff"
+    ACCENT = "#65e1ff"
     ACCENT_DARK = "#102f4b"
-    BORDER = "#203653"
+    BORDER = "#28516b"
 
     def __init__(self, root):
         import tkinter as tk
@@ -184,57 +184,53 @@ class AlfredDesktopApp:
         self._orb_menu.add_command(label="Exit ALFRED", command=self._quit_app)
         self._orb_canvas.bind("<Button-3>", self._show_orb_menu)
 
-    def _draw_floating_orb(self):
-        """Draw a compact energy-core orb with layered glow and orbital details."""
-        canvas = self._orb_canvas
+    def _draw_hologram(self, canvas, size, background):
+        """Draw a scalable retro-OVA hologram with lightweight vectors."""
         canvas.delete("all")
+        scale = size / 88
 
-        # Deep outer aura and nested rings create a brighter silhouette at small size.
-        canvas.create_oval(1, 1, 87, 87, fill="#081326", outline="#102b49", width=1)
-        canvas.create_oval(4, 4, 84, 84, outline="#164b78", width=2)
-        canvas.create_oval(8, 8, 80, 80, outline="#237db2", width=1)
-        canvas.create_oval(12, 12, 76, 76, outline="#174a75", width=1)
+        def oval(x1, y1, x2, y2, **kw):
+            return canvas.create_oval(*(v * scale for v in (x1, y1, x2, y2)), **kw)
 
-        # Two broken orbital paths and a fine inner orbit.
-        canvas.create_arc(
-            5, 5, 83, 83, start=18, extent=112, style="arc",
-            outline="#a2f0ff", width=2,
-        )
-        canvas.create_arc(
-            5, 5, 83, 83, start=198, extent=116, style="arc",
-            outline="#35b8f2", width=2,
-        )
-        canvas.create_arc(
-            15, 15, 73, 73, start=48, extent=265, style="arc",
-            outline="#397eae", width=1,
-        )
+        def arc(x1, y1, x2, y2, start, extent, color, width=1):
+            canvas.create_arc(*(v * scale for v in (x1, y1, x2, y2)),
+                              start=start, extent=extent, style="arc",
+                              outline=color, width=max(1, width * scale))
 
-        # Small orbiting energy points.
-        for x, y, radius, color in (
-            (13, 27, 2, "#baf7ff"),
-            (69, 15, 2, "#62d9ff"),
-            (76, 58, 2, "#d7fbff"),
-            (22, 74, 1, "#49bdf0"),
-        ):
-            canvas.create_oval(
-                x - radius, y - radius, x + radius, y + radius,
-                fill=color, outline="",
-            )
+        def line(points, color):
+            canvas.create_line(*(v * scale for v in points), fill=color,
+                               width=max(1, scale))
 
-        # Layered glass shell and luminous core.
-        canvas.create_oval(19, 19, 69, 69, fill="#091a30", outline="#4bcfff", width=2)
-        canvas.create_oval(24, 24, 64, 64, fill="#0d3153", outline="#267fb4", width=1)
-        canvas.create_oval(29, 29, 59, 59, fill="#145486", outline="#4ccfff", width=1)
-        canvas.create_oval(33, 33, 55, 55, fill="#3ba9dc", outline="#a5f1ff", width=1)
-        canvas.create_oval(37, 37, 51, 51, fill="#c9f8ff", outline="#efffff", width=1)
-        canvas.create_oval(40, 40, 48, 48, fill="#ffffff", outline="")
+        # Dark glass lens and concentric light layers.
+        oval(2, 2, 86, 86, fill="#07162b", outline="#18446c", width=1)
+        oval(7, 7, 81, 81, fill="#091d36", outline="#26688c", width=1)
+        oval(13, 13, 75, 75, fill="#0a2946", outline="#164a70", width=1)
+        oval(20, 20, 68, 68, fill="#103c5b", outline="#287e9e", width=1)
+        oval(27, 27, 61, 61, fill="#155e7e", outline="#45c3e3", width=1)
+        oval(33, 33, 55, 55, fill="#2389a8", outline="#71e3f5", width=1)
+        oval(38, 38, 50, 50, fill="#8beeff", outline="#c9faff", width=1)
+        oval(42, 42, 46, 46, fill="#f2ffff", outline="")
+        # Broken instrument rings and projected scan lines.
+        arc(3, 3, 85, 85, 20, 100, "#5de4ff", 2)
+        arc(3, 3, 85, 85, 200, 100, "#3bb8ec", 2)
+        arc(9, 9, 79, 79, 135, 85, "#2c83b3")
+        arc(9, 9, 79, 79, 315, 85, "#2c83b3")
+        arc(17, 17, 71, 71, 35, 110, "#80eaff")
+        arc(17, 17, 71, 71, 215, 110, "#4bc9f0")
+        for y in (26, 32, 38, 50, 56, 62):
+            inset = abs(44 - y) * 0.45
+            line((23 + inset, y, 65 - inset, y), "#28718e")
+        line((16, 44, 27, 44), "#56d6f4")
+        line((61, 44, 72, 44), "#56d6f4")
+        line((44, 16, 44, 25), "#56d6f4")
+        line((44, 63, 44, 72), "#56d6f4")
+        for x, y in ((13, 23), (72, 20), (76, 60), (20, 72)):
+            oval(x-1.5, y-1.5, x+1.5, y+1.5, fill="#a7f4ff", outline="")
+        arc(22, 19, 62, 59, 45, 80, "#b0f4ff", 2)
 
-        # A pair of highlights gives the centre a glass-like, energized finish.
-        canvas.create_oval(29, 27, 36, 34, fill="#dffbff", outline="")
-        canvas.create_arc(
-            25, 25, 63, 63, start=205, extent=85, style="arc",
-            outline="#8ceaff", width=2,
-        )
+    def _draw_floating_orb(self):
+        """Render the same holographic core used in the workspace."""
+        self._draw_hologram(self._orb_canvas, 88, self.BACKGROUND)
 
     def _build_orb_panel(self):
         """Build a polished quick-launch panel that visually belongs to the orb."""
@@ -243,16 +239,17 @@ class AlfredDesktopApp:
 
         top = tk.Frame(self._orb_panel, bg=self.PANEL)
         top.place(x=1, y=1, width=378, height=118)
+        tk.Frame(top, bg=self.ACCENT, height=2).place(x=0, y=0, width=378)
         tk.Label(
             top, text="ALFRED", bg=self.PANEL, fg=self.TEXT,
             font=("Segoe UI Semibold", 18, "bold"),
         ).place(x=104, y=25)
         tk.Label(
-            top, text="YOUR PERSONAL AI", bg=self.PANEL, fg=self.MUTED,
+            top, text="HOLOGRAPHIC CORE", bg=self.PANEL, fg=self.MUTED,
             font=("Segoe UI", 8, "bold"),
         ).place(x=106, y=53)
         tk.Label(
-            top, text="●  READY", bg=self.PANEL, fg=self.ACCENT,
+            top, text="●  CORE ONLINE", bg=self.PANEL, fg=self.ACCENT,
             font=("Segoe UI", 8, "bold"),
         ).place(x=106, y=78)
         tk.Button(
@@ -263,7 +260,7 @@ class AlfredDesktopApp:
         ).place(x=336, y=17, width=28, height=28)
 
         tk.Label(
-            self._orb_panel, text="WHAT WOULD YOU LIKE TO DO?",
+            self._orb_panel, text="01  /  QUICK COMMANDS",
             bg=self.BACKGROUND, fg=self.MUTED,
             font=("Segoe UI", 8, "bold"),
         ).place(x=24, y=137)
@@ -311,7 +308,7 @@ class AlfredDesktopApp:
 
         tk.Label(
             self._orb_panel,
-            text="LOCAL-FIRST  ·  RIGHT-CLICK THE ORB FOR OPTIONS",
+            text="CORE LINK  /  RIGHT-CLICK FOR OPTIONS",
             bg=self.BACKGROUND, fg="#6f83a5",
             font=("Segoe UI", 7, "bold"),
         ).place(x=24, y=430)
@@ -572,9 +569,7 @@ class AlfredDesktopApp:
             highlightthickness=0,
         )
         brand_mark.pack(side="left", padx=(0, 10))
-        brand_mark.create_oval(2, 2, 40, 40, outline="#247db5", width=2)
-        brand_mark.create_oval(8, 8, 34, 34, fill="#123d66", outline="#65dfff", width=1)
-        brand_mark.create_text(21, 21, text="A", fill="#e8faff", font=("Segoe UI Semibold", 15, "bold"))
+        self._draw_hologram(brand_mark, 42, self.SIDEBAR)
         brand_text = tk.Frame(brand, bg=self.SIDEBAR)
         brand_text.pack(side="left")
         tk.Label(
@@ -628,15 +623,15 @@ class AlfredDesktopApp:
         heading = tk.Frame(header, bg=self.BACKGROUND)
         heading.grid(row=0, column=0, sticky="w")
         tk.Label(
-            heading, text="ASSISTANT WORKSPACE", bg=self.BACKGROUND,
+            heading, text="ALFRED  /  COMMAND DECK", bg=self.BACKGROUND,
             fg=self.ACCENT, font=("Segoe UI", 8, "bold"),
         ).pack(anchor="w")
         tk.Label(
-            heading, text="How can I help?", bg=self.BACKGROUND,
+            heading, text="Assistant workspace", bg=self.BACKGROUND,
             fg=self.TEXT, font=("Segoe UI Semibold", 22, "bold"),
         ).pack(anchor="w", pady=(3, 0))
         tk.Label(
-            heading, text="Your work, your files, your digital world.",
+            heading, text="LOCAL CORE  •  HYBRID INTELLIGENCE",
             bg=self.BACKGROUND, fg=self.MUTED, font=("Segoe UI", 9),
         ).pack(anchor="w", pady=(3, 0))
 

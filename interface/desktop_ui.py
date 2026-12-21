@@ -660,6 +660,12 @@ class AlfredDesktopApp:
             font=("Segoe UI", 8, "bold"), padx=12, pady=10, cursor="hand2",
         ).pack(side="left")
 
+        # Retro instrument rail: segmented, low-cost canvas decoration.
+        rail = tk.Canvas(main, height=7, bg=self.BACKGROUND,
+                         highlightthickness=0, bd=0)
+        rail.grid(row=0, column=0, sticky="sew", pady=(0, 3))
+        rail.bind("<Configure>", lambda event: self._draw_command_rail(rail, event.width))
+
         chat_panel = tk.Frame(
             main, bg=self.PANEL, highlightthickness=1,
             highlightbackground=self.BORDER,
@@ -783,6 +789,16 @@ class AlfredDesktopApp:
             status_bar, text="ALFRED  ·  DHARANI DHARAN K.S.",
             bg=self.BACKGROUND, fg="#607796", font=("Segoe UI", 8),
         ).pack(side="right")
+
+    def _draw_command_rail(self, canvas, width):
+        """Redraw a thin, segmented instrument line only when resized."""
+        canvas.delete("all")
+        if width < 1:
+            return
+        canvas.create_line(0, 4, width, 4, fill=self.BORDER)
+        canvas.create_line(0, 4, min(110, width), 4, fill=self.ACCENT, width=2)
+        for x in range(118, min(width, 220), 12):
+            canvas.create_line(x, 2, x + 5, 6, fill="#3886a6")
 
     def _section_label(self, parent, text, row):
         self.tk.Label(

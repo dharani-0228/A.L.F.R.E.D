@@ -2,6 +2,7 @@ import json
 import urllib.request
 import urllib.error
 
+from ai_engine.ollama_service import start_ollama_after_connection_error
 from core.personality import ALFRED_PERSONALITY
 from memory.long_term_memory import search_memories
 
@@ -69,7 +70,15 @@ def ask_local_ai(message, on_chunk=None):
             method="POST"
         )
 
-        with urllib.request.urlopen(request, timeout=120) as response:
+        # Start Ollama only if the local server is not already running.
+        try:
+            response = urllib.request.urlopen(request, timeout=120)
+        except urllib.error.URLError as error:
+            if not start_ollama_after_connection_error(error):
+                raise
+            response = urllib.request.urlopen(request, timeout=120)
+
+        with response:
             if on_chunk is None:
                 result = json.loads(response.read().decode("utf-8"))
             else:

@@ -2,6 +2,13 @@
 import re
 
 SITES = {
+    "amazon": "https://www.amazon.in/",
+    "amazon india": "https://www.amazon.in/",
+    "flipkart": "https://www.flipkart.com/",
+    "google maps": "https://maps.google.com/",
+    "google drive": "https://drive.google.com/",
+    "microsoft": "https://www.microsoft.com/",
+    "stackoverflow": "https://stackoverflow.com/",
     "youtube": "https://www.youtube.com/",
     "google": "https://www.google.com/",
     "gmail": "https://mail.google.com/",

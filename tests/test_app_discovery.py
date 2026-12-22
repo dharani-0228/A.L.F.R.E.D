@@ -84,3 +84,24 @@ def test_unknown_application_is_not_launched(monkeypatch):
     result = app_discovery.open_discovered_application("Unknown App")
 
     assert "Could not find" in result
+
+def test_registered_app_unique_word_match():
+    entries = [
+        {"Name": "Lenovo Vantage", "AppID": "lenovo"},
+        {"Name": "WhatsApp", "AppID": "whatsapp"},
+        {"Name": "Visual Studio Code", "AppID": "vscode"},
+    ]
+    assert app_discovery.find_registered_app("vantage", entries) == "lenovo"
+    assert app_discovery.find_registered_app("whatsapp", entries) == "whatsapp"
+    assert app_discovery.find_registered_app("studio", entries) == "vscode"
+    assert app_discovery.find_registered_app("app", entries) is None
+    assert app_discovery.find_registered_app("unknown", entries) is None
+
+
+def test_registered_app_ambiguous_names_do_not_launch():
+    entries = [
+        {"Name": "Example Editor", "AppID": "one"},
+        {"Name": "Example Viewer", "AppID": "two"},
+    ]
+    assert app_discovery.find_registered_app("example", entries) is None
+    assert app_discovery.find_registered_app("example editor", entries) == "one"

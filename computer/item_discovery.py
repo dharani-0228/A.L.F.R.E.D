@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from computer.file_access import (
     _is_excluded_directory, _is_sensitive_name, _is_sensitive_path,
-    _is_on_allowed_drive, FileAccessError, open_file,
+    _is_on_allowed_drive, FileAccessError, open_file, get_search_roots,
 )
 
 
@@ -14,9 +14,8 @@ def search_roots(include_drives=True):
     if home.is_dir():
         roots.append(home)
     if include_drives and os.name == "nt":
-        for letter in ("C", "D"):
-            root = Path(letter + ":\\")
-            if root.is_dir() and root not in roots:
+        for root in get_search_roots():
+            if root not in roots:
                 roots.append(root)
     return roots
 
@@ -44,13 +43,13 @@ def find_items(name, kind=None, roots=None, limit=20, include_drives=True):
             matches[os.path.normcase(str(project_root))] = project_root
 
     visited = set()
-    visited_count = 0
     for root in search_paths:
         if not root.is_dir():
             continue
         # Home can be searched more deeply. Drive-root fallback is deliberately
         # shallow and bounded to avoid freezing the assistant on large disks.
         max_depth = 12 if root == Path.home() else 5
+        visited_count = 0
         for current_root, directories, files in os.walk(
             root, topdown=True, followlinks=False, onerror=lambda _error: None
         ):
@@ -99,7 +98,7 @@ def open_item(path):
     except (OSError, ValueError, RuntimeError) as error:
         raise FileAccessError(f"Cannot resolve that path: {error}") from error
     if os.name != "nt" or not _is_on_allowed_drive(target):
-        raise FileAccessError("Only local C: and D: paths are supported.")
+        raise FileAccessError("Only available local drive paths are supported.")
     if _is_sensitive_path(target):
         raise FileAccessError("That path is protected.")
     if target.is_file():

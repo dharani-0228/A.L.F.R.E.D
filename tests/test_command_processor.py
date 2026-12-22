@@ -1,0 +1,63 @@
+from core.command_processor import CommandResult, handle_command
+
+
+def test_mode_change_is_a_presentation_neutral_action():
+    result = handle_command("mode CLOUD", "auto")
+    assert result == CommandResult("CLOUD mode selected.", action="mode", value="cloud")
+
+
+def test_voice_commands_return_actions_for_each_frontend():
+    assert handle_command("voice on").action == "voice_on"
+    assert handle_command("voice off").action == "voice_off"
+
+
+def test_exit_is_shared_by_terminal_and_gui():
+    result = handle_command("exit")
+    assert result.action == "exit"
+    assert result.text == "Goodbye!"
+
+
+def test_unknown_text_is_left_for_ai():
+    assert handle_command("Explain how a CPU works") is None
+
+
+def test_app_discovery_can_be_injected_for_both_frontends():
+    result = handle_command(
+        "list apps",
+        services={"discover_all_applications": lambda: ["Calculator", "Notepad"]},
+    )
+    assert "Calculator" in result.text
+    assert "Notepad" in result.text
+
+
+def test_memory_command_validation_is_shared():
+    assert "category" in handle_command("remember project").text.lower()
+    assert "information" in handle_command("remember project: ").text.lower()
+
+
+def test_empty_file_and_screen_commands_do_not_fall_through_to_ai():
+    cases = {
+        "find file": "file name",
+        "read file": "full path",
+        "open file": "full path",
+        "find icon": "reference image",
+        "find text": "text",
+    }
+    for command, expected in cases.items():
+        result = handle_command(command)
+        assert result is not None
+        assert expected in result.text.lower()
+
+
+def test_unexpected_command_service_error_is_reported_not_raised():
+    result = handle_command(
+        "list apps",
+        services={
+            "discover_all_applications": lambda: (_ for _ in ()).throw(
+                RuntimeError("device failure")
+            )
+        },
+    )
+    assert result is not None
+    assert "RuntimeError" in result.text
+    assert "failed" in result.text.lower()

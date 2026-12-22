@@ -11,8 +11,9 @@ DATABASE_PATH = Path(__file__).resolve().parent / "alfred_memory.db"
 @contextmanager
 def _database_connection():
     """Commit or roll back database work, then always close the SQLite connection."""
-    connection = sqlite3.connect(DATABASE_PATH)
+    connection = sqlite3.connect(DATABASE_PATH, timeout=10)
     try:
+        connection.execute("PRAGMA busy_timeout = 10000")
         with connection:
             yield connection
     finally:

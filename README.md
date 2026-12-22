@@ -9,8 +9,9 @@ agent, and a privacy-conscious digital twin.
 
 - Hybrid AI: local NVIDIA Nemotron 3 Nano 4B through Ollama and cloud AI through Groq.
 - A central router chooses local or cloud processing in Auto mode.
+- One shared command processor and response pipeline serve both the terminal and desktop interfaces.
 - SQLite-based long-term memory with categories and reviewable replacements.
-- Optional voice interaction.
+- Optional voice interaction in both interfaces (Google-hosted speech recognition; local system speech output).
 - Optional local computer, OCR, Windows UI Automation, and visual-template tools.
 
 ## Windows setup
@@ -35,6 +36,8 @@ GROQ_MODEL=openai/gpt-oss-120b
 Keep `.env` private. Never commit or share your API key. Ollama must be
 installed separately and the `nemotron-3-nano:4b` model must be available
 locally before using local AI.
+
+Ollama is started and the NVIDIA Nemotron model is warmed in the background when either interface launches. An already-running Ollama server is reused; the interface remains responsive while startup runs.
 
 Start ALFRED with:
 
@@ -111,8 +114,7 @@ python run_gui.py
 
 The interface provides a chat workspace, Auto/Local/Cloud model selection,
 screen understanding, saved-memory viewing, Start Menu and Windows-registered application discovery, app/site/folder launching,
-and safe file and folder search/read/open commands. AI requests and
-computer inspection run in background workers so the window remains responsive.
+and safe file and folder search/read/open commands. AI requests, built-in commands, computer inspection, and voice capture run in background workers so the window remains responsive. The same built-in commands are available from both interfaces; use `help` to list them. Type `voice on` or `voice off` in either interface to control hands-free input. Speech recognition sends microphone audio to Google's service; speech output stays on the computer.
 Right-click the compact orb to open its quick menu or exit ALFRED; the expanded
 orb panel also includes an explicit Exit ALFRED action. Starting a new chat
 clears the local Nemotron conversation context as well as the visible transcript.

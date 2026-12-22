@@ -18,6 +18,8 @@ import time
 
 from interface.hud import PALETTE, HudFrame, HudStage, OrbCore, mix, resolve_fonts
 from interface.telemetry import SystemTelemetry, format_uptime
+from core.assistant_service import respond_to_message
+from core.command_processor import handle_command
 
 
 def mode_notice(mode: str) -> str:
@@ -140,6 +142,11 @@ class AlfredDesktopApp:
         self.panel_stats = tk.StringVar(value="CPU --   ·   RAM --")
         self.messages = queue.Queue()
         self.busy = False
+        self._voice_enabled = False
+        self._voice_stop = threading.Event()
+        self._voice_pause = threading.Event()
+        self._voice_thread = None
+        self._closing = False
         self.zoom_level = 1.0
         self._zoom_fonts = {}
         self._zoom_base_sizes = {}
@@ -602,7 +609,14 @@ class AlfredDesktopApp:
         return "break"
 
     def _quit_app(self):
-        """Close ALFRED completely rather than merely collapsing the orb."""
+        """Close ALFRED completely and ask background voice capture to stop."""
+        self._closing = True
+        stop_event = getattr(self, "_voice_stop", None)
+        if stop_event is not None:
+            stop_event.set()
+        pause_event = getattr(self, "_voice_pause", None)
+        if pause_event is not None:
+            pause_event.clear()
         self.root.destroy()
 
     def _clamp_window_position(self, width, height, x, y):
@@ -1143,46 +1157,106 @@ class AlfredDesktopApp:
         ).start()
         return "break"
 
-    def _process_message(self, message, mode):
+    def _process_message(self, message, mode, speak_response=False):
         try:
-            response = self._handle_command(message, mode)
-            if response is None:
-                from ai_engine.ai_router import ask_ai, classify_task
-                from computer.screen_context import (
-                    is_screen_related_request,
-                    build_screen_context_prompt,
-                )
-                if is_screen_related_request(message):
-                    if mode == "cloud":
-                        self.messages.put(("route", "privacy"))
-                        response = (
-                            "I keep screen content local for privacy. Switch to Auto "
-                            "or Local mode before asking about the current page or app."
-                        )
-                    else:
-                        from computer.screen_understanding import understand_screen
-                        screen_report = understand_screen()
-                        contextual_message = build_screen_context_prompt(
-                            message, screen_report
-                        )
-                        self.messages.put(("route", "local"))
-                        response = ask_ai(
-                            contextual_message, model="local",
-                            on_chunk=lambda chunk: self.messages.put(("chunk", chunk)),
-                        )
-                else:
-                    route = classify_task(message) if mode == "auto" else mode
-                    self.messages.put(("route", route))
-                    response = ask_ai(
-                        message, model=mode,
-                        on_chunk=lambda chunk: self.messages.put(("chunk", chunk)),
-                    )
-            else:
+            command = self._handle_command(message, mode)
+            if command is not None:
                 self.messages.put(("route", "command"))
+                response = command
+            else:
+                reply = respond_to_message(
+                    message,
+                    mode,
+                    on_chunk=lambda chunk: self.messages.put(("chunk", chunk)),
+                    on_route=lambda route: self.messages.put(("route", route)),
+                )
+                response = reply.text
+
+            if speak_response:
+                try:
+                    from interface.voice_assistant import speak
+                    speak(response)
+                except Exception as error:
+                    self.messages.put(("voice_output_error", str(error)))
+
             self.messages.put(("response", str(response)))
             self._refresh_memory_count()
         except Exception as error:
             self.messages.put(("error", f"{type(error).__name__}: {error}"))
+
+    def _start_voice_mode(self):
+        """Listen in a worker thread; Tk is only touched by the message poller."""
+        current_thread = getattr(self, "_voice_thread", None)
+        if getattr(self, "_voice_enabled", False) and current_thread is not None and current_thread.is_alive():
+            return "Voice mode is already active."
+
+        try:
+            from interface.voice_assistant import listen, VoiceInputError
+        except ImportError:
+            return (
+                "Voice support is not installed. Run: "
+                "python -m pip install -r requirements-voice.txt"
+            )
+
+        self._voice_stop = threading.Event()
+        self._voice_pause = threading.Event()
+        self._voice_enabled = True
+        stop_event = self._voice_stop
+        pause_event = self._voice_pause
+        self.messages.put((
+            "voice_status",
+            "Voice mode active. Speech recognition uses Google's online service; spoken replies use local system speech.",
+        ))
+
+        def listen_loop():
+            while not stop_event.is_set():
+                if pause_event.is_set():
+                    stop_event.wait(0.1)
+                    continue
+                try:
+                    phrase = listen(timeout=2, phrase_time_limit=8, feedback=False)
+                except VoiceInputError as error:
+                    reason = str(error).casefold()
+                    if "didn't hear anything" in reason or "couldn't understand that" in reason:
+                        continue
+                    if not stop_event.is_set():
+                        self.messages.put(("voice_error", str(error)))
+                    break
+                except Exception as error:
+                    if not stop_event.is_set():
+                        self.messages.put(("voice_error", f"{type(error).__name__}: {error}"))
+                    break
+
+                if stop_event.is_set() or not phrase:
+                    continue
+                pause_event.set()
+                self.messages.put(("voice_input", phrase))
+
+            self.messages.put(("voice_stopped", None))
+
+        self._voice_thread = threading.Thread(
+            target=listen_loop,
+            name="ALFRED-Voice-Input",
+            daemon=True,
+        )
+        self._voice_thread.start()
+        return (
+            "Voice mode activated. Speech recognition sends audio to Google's service; "
+            "spoken replies use the local system speech engine."
+        )
+
+    def _stop_voice_mode(self):
+        """Request a clean stop without blocking the GUI on microphone capture."""
+        stop_event = getattr(self, "_voice_stop", None)
+        if stop_event is not None:
+            stop_event.set()
+        pause_event = getattr(self, "_voice_pause", None)
+        if pause_event is not None:
+            pause_event.clear()
+        self._voice_enabled = False
+        if hasattr(self, "messages"):
+            self.messages.put(("voice_status", "Voice mode deactivated."))
+        return "Voice mode deactivated."
 
     def _collapse_to_orb(self):
         """Return the same ALFRED window to its compact orb form."""
@@ -1326,214 +1400,21 @@ class AlfredDesktopApp:
     # Commands and quick actions (unchanged behaviour)
     # ------------------------------------------------------------------
     def _handle_command(self, message, current_mode=None):
-        lowered = message.casefold().strip()
+        """Shared command processor plus UI-owned mode and voice actions."""
+        result = handle_command(message, current_mode or "auto")
+        if result is None:
+            return None
 
-        if lowered in ("mode", "show mode"):
-            return "Current AI mode: " + (current_mode or "auto").upper() + "."
-        if lowered.startswith("mode "):
-            requested = lowered.split()
-            if len(requested) != 2 or requested[1] not in ("auto", "local", "cloud"):
-                return "Choose one AI mode: auto, local, or cloud."
-            self.messages.put(("mode", requested[1]))
-            return f"{requested[1].upper()} mode selected."
+        if result.action == "mode":
+            self.messages.put(("mode", result.value))
+        elif result.action == "voice_on":
+            return self._start_voice_mode()
+        elif result.action == "voice_off":
+            return self._stop_voice_mode()
+        elif result.action == "exit":
+            self.messages.put(("exit_requested", None))
 
-        if lowered in ("voice on", "start voice", "enable voice"):
-            return "Voice controls are not part of this desktop interface yet. The existing terminal voice mode remains available with python main.py."
-        if lowered in ("list apps", "list applications", "installed apps"):
-            from computer.app_discovery import discover_all_applications
-            applications = discover_all_applications()
-            if not applications:
-                return "No Start Menu or Windows-registered applications were found."
-            shown = applications[:100]
-            result = "\n".join(f"• {name}" for name in shown)
-            if len(applications) > len(shown):
-                result += f"\n…and {len(applications) - len(shown)} more application(s)."
-            return result
-
-        if lowered == "find target" or lowered.startswith("find target "):
-            query = message[len("find target"):].strip().strip('"')
-            if not query:
-                return "Enter the name of the visible screen target to find."
-            from computer.screen_targets import identify_targets
-            from computer.screen_understanding import understand_screen
-            result = identify_targets(understand_screen(), query)
-            if not result["candidates"]:
-                return f"I couldn't find '{query}' on the current screen."
-            lines = []
-            for item in result["candidates"]:
-                bounds = item.get("bounds")
-                position = (
-                    f" at ({bounds['center_x']}, {bounds['center_y']})"
-                    if bounds else ""
-                )
-                lines.append(
-                    f"• {item['name']} [{item['source']}, {item['type'] or 'text'}]{position}"
-                )
-            if result["ambiguous"]:
-                lines.append("Multiple equally ranked matches were found; please be more specific.")
-            lines.append("Read-only identification; no control was activated.")
-            return "\n".join(lines)
-
-        if lowered == "understand screen":
-            from computer.screen_understanding import understand_screen
-            from computer.screen_explanation import explain_screen
-            return explain_screen(understand_screen())
-        if lowered == "read screen":
-            from computer.screen_vision import read_screen_layout
-            layout = read_screen_layout()
-            if not layout["lines"]:
-                return "I couldn't detect readable text on the screen."
-            return "\n".join(
-                f"({line['left']}, {line['top']}) {line['text']}"
-                for line in layout["lines"][:60]
-            )
-        if lowered == "list windows":
-            from computer.ui_inspection import list_windows
-            windows = list_windows()
-            return "\n".join(f"• {item['title']}" for item in windows) if windows else "No titled visible windows were found."
-        if lowered == "inspect window":
-            return "Enter the exact window title, or use 'inspect active window'."
-        if lowered == "inspect active window":
-            from computer.ui_inspection import inspect_window
-            result = inspect_window()
-            return (
-                f"{result['window']} · {result['control_count']} accessible controls\n"
-                + "\n".join(
-                    f"• {control['control_type']}: {control['name'] or '(unnamed)'}"
-                    for control in result["controls"]
-                )
-            )
-        if lowered.startswith("inspect window "):
-            from computer.ui_inspection import inspect_window
-            title = message[len("inspect window "):].strip().strip('"')
-            if not title:
-                return "Enter a window title, or choose inspect active window."
-            result = inspect_window(title)
-            return (
-                f"{result['window']} · {result['control_count']} accessible controls\n"
-                + "\n".join(
-                    f"• {control['control_type']}: {control['name'] or '(unnamed)'}"
-                    for control in result["controls"]
-                )
-            )
-        if lowered == "find text" or lowered.startswith("find text "):
-            phrase = message[len("find text"):].strip()
-            if not phrase:
-                return "Enter the text you want me to find on the screen."
-            from computer.screen_vision import find_text_on_screen
-            matches = find_text_on_screen(phrase)
-            return "\n".join(
-                f"({line['left']}, {line['top']}) {line['text']}"
-                for line in matches
-            ) if matches else f"I couldn't find '{phrase}' on the screen."
-        if (
-            lowered in ("find file", "search file", "search files")
-            or lowered.startswith(("find file ", "search file ", "search files "))
-        ):
-            from computer.file_access import FileAccessError, search_files
-            parts = message.split(maxsplit=2)
-            query = parts[2].strip() if len(parts) == 3 else ""
-            if not query:
-                return "Enter part of the file name you want me to find."
-            try:
-                matches = search_files(query)
-                return "\n".join(matches) if matches else "No matching files were found."
-            except FileAccessError as error:
-                return str(error)
-        if lowered == "find folder" or lowered.startswith("find folder "):
-            query = message[len("find folder"):].strip().strip('"')
-            if not query:
-                return "Enter part of the folder name you want me to find."
-            from computer.item_discovery import find_items
-            matches = find_items(query, kind="folder", partial=True)
-            if not matches:
-                return "No matching folders were found in the searched locations."
-            return "\n".join(str(path) for path in matches)
-
-        if lowered == "read file" or lowered.startswith("read file "):
-            from computer.file_access import FileAccessError, read_text_file
-            path = message[len("read file"):].strip().strip('"')
-            if not path:
-                return "Provide the full path of the text file to read."
-            try:
-                return read_text_file(path)
-            except FileAccessError as error:
-                return str(error)
-        if lowered == "open file" or lowered.startswith("open file "):
-            from computer.file_access import FileAccessError, open_file
-            path = message[len("open file"):].strip().strip('"')
-            if not path:
-                return "Provide the full path of the file to open."
-            try:
-                return open_file(path)
-            except FileAccessError as error:
-                return str(error)
-        if lowered.startswith(("open ", "launch ", "start ")):
-            from computer.launch_targets import open_target
-            # lowered is already casefold()+strip()'d, so reaching this branch
-            # guarantees message has a real second token; this length check is
-            # defensive only, kept so a future caller of _handle_command that
-            # skips that normalization (tests, a new entry point) can't hit an
-            # unpack crash here the way main.py once guarded against.
-            parts = message.split(maxsplit=1)
-            app_name = parts[1].strip() if len(parts) == 2 else ""
-            if not app_name:
-                return "Please provide an application name, e.g. 'open notepad'."
-            return open_target(app_name)
-        if lowered in ("memories", "my memories"):
-            from memory.long_term_memory import get_memories
-            return format_memory_records(get_memories())
-        if lowered.startswith("memories "):
-            from memory.long_term_memory import get_memories, MEMORY_CATEGORIES
-            category = lowered.split(maxsplit=1)[1]
-            if category not in MEMORY_CATEGORIES:
-                return "Unknown memory category. Available: " + ", ".join(MEMORY_CATEGORIES)
-            return format_memory_records(get_memories(category=category))
-        if lowered.startswith("remember:"):
-            from memory.long_term_memory import save_memory
-            information = message[len("remember:"):].strip()
-            return save_memory(information) if information else "Tell me what to remember."
-        if lowered.startswith("remember "):
-            from memory.long_term_memory import save_memory, MEMORY_CATEGORIES
-            category, separator, information = message[len("remember "):].partition(":")
-            if not separator:
-                return "Use: remember category: information"
-            category = category.strip().casefold()
-            if category not in MEMORY_CATEGORIES:
-                return "Available categories: " + ", ".join(MEMORY_CATEGORIES)
-            return save_memory(information.strip(), category=category)
-        if lowered.startswith("forget:"):
-            from memory.long_term_memory import delete_memory
-            memory_id = message[len("forget:"):].strip()
-            try:
-                deleted = delete_memory(int(memory_id))
-            except ValueError:
-                return "Provide a valid memory ID, for example: forget: 12"
-            return "Memory deleted successfully." if deleted else "That memory ID was not found."
-        if lowered == "memory history":
-            from memory.long_term_memory import get_memory_history
-            history = get_memory_history()
-            return "\n\n".join(
-                f"Memory #{row[0]} · {row[2]} · {row[3]}\n{row[1]}"
-                for row in history
-            ) if history else "There are no archived memory versions."
-        if lowered == "find icon" or lowered.startswith("find icon "):
-            template_name = message[len("find icon"):].strip().strip('"')
-            if not template_name:
-                return "Tell me the exact name of the icon reference image."
-            from computer.visual_detection import find_template_on_screen
-            result = find_template_on_screen(template_name)
-            if result["found"]:
-                center = result["center"]
-                return (
-                    f"Found {result['template']} at ({center['x']}, {center['y']}) "
-                    f"with {result['confidence']:.0%} confidence. I did not click it."
-                )
-            return (
-                f"No reliable match for {result['template']}. "
-                f"Best confidence: {result['confidence']:.0%}."
-            )
-        return None
+        return result.text
 
     def _run_quick_action(self, command):
         if self.busy:
@@ -1577,9 +1458,61 @@ class AlfredDesktopApp:
         threading.Thread(target=work, daemon=True).start()
 
     def _poll_messages(self):
+        if getattr(self, "_closing", False):
+            return
         try:
             while True:
                 kind, message = self.messages.get_nowait()
+
+                if kind == "exit_requested":
+                    self._quit_app()
+                    return
+
+                if kind == "voice_status":
+                    self.status.set(str(message))
+                    self._append_message("VOICE", str(message), "system")
+                    continue
+
+                if kind == "voice_stopped":
+                    if not getattr(self, "_voice_enabled", False):
+                        continue
+                    self._voice_enabled = False
+                    continue
+
+                if kind == "voice_error":
+                    self._voice_enabled = False
+                    stop_event = getattr(self, "_voice_stop", None)
+                    if stop_event is not None:
+                        stop_event.set()
+                    self._append_message("VOICE INPUT", str(message), "alert")
+                    self._flash_alert()
+                    continue
+
+                if kind == "voice_output_error":
+                    self._append_message("VOICE OUTPUT", str(message), "alert")
+                    continue
+
+                if kind == "voice_input":
+                    if str(message).casefold().strip() == "exit":
+                        self._quit_app()
+                        return
+                    if self.busy:
+                        self._append_message(
+                            "VOICE", "I skipped that phrase because another request is still running.",
+                            "system",
+                        )
+                        self._voice_pause.clear()
+                        continue
+                    self._append_message("YOU", str(message), "user")
+                    self._sent_at = time.perf_counter()
+                    self._set_busy(True)
+                    threading.Thread(
+                        target=self._process_message,
+                        args=(str(message), self.mode.get(), True),
+                        daemon=True,
+                    ).start()
+                    continue
+
                 if kind == "mode":
                     self.mode.set(message)
                     self.status.set(f"AI MODE · {message.upper()}")
@@ -1602,23 +1535,27 @@ class AlfredDesktopApp:
                 if kind == "chunk":
                     self._stream_chunk(message)
                     continue
+
                 streamed = self._end_stream()
                 if self._sent_at is not None:
                     self.latency_text.set(
                         f"LAST RESPONSE  {time.perf_counter() - self._sent_at:.1f} s")
                     self._sent_at = None
                 if kind == "response":
-                    # Text that already streamed in live is not typed out again.
+                    # Text that already streamed live is not typed out again.
                     self._append_message(
                         "ALFRED", message, "assistant", animate=not streamed)
                 else:
                     self._append_message("SYSTEM  /  FAULT", message, "alert")
                 self._set_busy(False)
+                if getattr(self, "_voice_enabled", False):
+                    self._voice_pause.clear()
                 if kind != "response":
                     self._flash_alert()
         except queue.Empty:
             pass
-        self.root.after(100, self._poll_messages)
+        if not getattr(self, "_closing", False):
+            self.root.after(100, self._poll_messages)
 
     def _stream_chunk(self, text):
         """Show local-model output live as it is generated."""

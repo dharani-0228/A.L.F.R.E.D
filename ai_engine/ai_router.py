@@ -55,7 +55,7 @@ def classify_task(message):
     return "local"
 
 
-def ask_ai(message, model="auto", on_chunk=None):
+def ask_ai(message, model="auto", on_chunk=None, on_route=None):
 
     if not isinstance(message, str) or not message.strip():
         return "ALFRED: Please provide a valid message."
@@ -70,6 +70,8 @@ def ask_ai(message, model="auto", on_chunk=None):
         return "Unknown AI model requested."
 
     if selected_model == "local":
+        if on_route:
+            on_route("local")
         return ask_local_ai(message, on_chunk=on_chunk) if on_chunk else ask_local_ai(message)
 
     cloud_response = ask_cloud_ai(message)
@@ -93,6 +95,10 @@ def ask_ai(message, model="auto", on_chunk=None):
             "\nSwitching to local NVIDIA Nemotron..."
         )
 
+        if on_route:
+            on_route("local")
         return ask_local_ai(message, on_chunk=on_chunk) if on_chunk else ask_local_ai(message)
 
+    if on_route:
+        on_route("cloud")
     return cloud_response

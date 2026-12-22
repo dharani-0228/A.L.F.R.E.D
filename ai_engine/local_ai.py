@@ -78,10 +78,11 @@ def ask_local_ai(message, on_chunk=None):
                 raise
             response = urllib.request.urlopen(request, timeout=120)
 
-        with response:
+        with response as response_body:
             if on_chunk is None:
-                result = json.loads(response.read().decode("utf-8"))
+                result = json.loads(response_body.read().decode("utf-8"))
             else:
+                response = response_body
                 parts = []
                 completed = False
                 for line in response:

@@ -48,3 +48,17 @@ BEHAVIOUR:
 Your goal is to be a reliable personal AI
 that helps the user manage their digital world.
 """
+
+
+def personality_with_current_time():
+    """Provide the computer's current local date and time to the AI each turn."""
+    from datetime import datetime
+
+    now = datetime.now().astimezone()
+    return (
+        ALFRED_PERSONALITY
+        + "\nCURRENT LOCAL DATE AND TIME (from the computer clock): "
+        + now.strftime("%A, %Y-%m-%d %H:%M:%S %Z (UTC%z)")
+        + "\nUse this for questions about the current date and time. "
+        + "Do not invent a different current date or time.\n"
+    )

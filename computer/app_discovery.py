@@ -141,11 +141,11 @@ def find_registered_app(name: str, entries=None):
     if exact:
         return next(iter(exact)) if len(exact) == 1 else None
     # Match complete words, not arbitrary substrings (e.g. 'word' in 'password').
-    words = set(re.findall(r"\\w+", requested))
+    words = set(re.findall(r"\w+", requested))
     if not words:
         return None
     matches = {e["AppID"] for e in valid
-               if words <= set(re.findall(r"\\w+", _normalize_app_name(e["Name"])))}
+               if words <= set(re.findall(r"\w+", _normalize_app_name(e["Name"])))}
     return next(iter(matches)) if len(matches) == 1 else None
 
 

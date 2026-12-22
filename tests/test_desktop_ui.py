@@ -366,3 +366,20 @@ def test_window_geometry_fits_small_display():
     app.root = FakeRoot()
     app._set_window_geometry(1100, 740)
     assert app.root.value == "776x552+12+12"
+
+def test_screen_report_shows_named_enabled_controls():
+    from interface.desktop_ui import format_screen_report
+
+    report = {
+        "window": {"status": "ok", "window": "Editor", "controls": [
+            {"name": "Save", "control_type": "Button", "enabled": True},
+            {"name": "Disabled", "control_type": "Button", "enabled": False},
+        ]},
+        "ocr": {"status": "empty"},
+        "icons": {"status": "no_templates"},
+    }
+    output = format_screen_report(report)
+    assert "INTERFACE CONTEXT" in output
+    assert "Button: Save" in output
+    assert "Button: Disabled" not in output
+    assert "not verified clickable" in output

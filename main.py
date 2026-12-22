@@ -29,9 +29,9 @@ def main():
     print("Cloud AI: Groq")
     print(f"AI mode: {current_mode.upper()}")
     print("Commands: mode local | mode cloud | mode auto")
-    print("Files: find file <name> | read file <path> | open file <path>")
+    print("Files: find file <name> | find folder <name> | read file <path> | open <name or path>")
     print("Screen: read screen | find text <phrase> | find icon <template image name>")
-    print("Screen summary: understand screen")
+    print("Screen summary: understand screen | find target <name>")
     print("Windows: list windows | inspect active window | inspect window <title>")
     print("Memory: remember: <information>")
     print("Categorized: remember preference: <information>")
@@ -106,6 +106,27 @@ def main():
                     )
             except VisualDetectionError as error:
                 print(f"ALFRED: {error}")
+            continue
+
+        # Identify a named screen target without activating it.
+        if user_message.lower().startswith("find target "):
+            from computer.screen_targets import identify_targets
+            from computer.screen_understanding import understand_screen
+            query = user_message[len("find target "):].strip().strip('"')
+            try:
+                result = identify_targets(understand_screen(), query)
+                if not result["candidates"]:
+                    print("ALFRED: No matching target found.")
+                else:
+                    for item in result["candidates"]:
+                        pos = item["bounds"]
+                        location = f" at ({pos['center_x']}, {pos['center_y']})" if pos else ""
+                        print(f"ALFRED: {item['name']} [{item['source']}, {item['type'] or 'text'}]{location}")
+                    if result["ambiguous"]:
+                        print("ALFRED: Multiple equally ranked matches; please specify which one.")
+                print("ALFRED: Read-only results; no control was activated.")
+            except Exception as error:
+                print(f"ALFRED: Could not identify target: {error}")
             continue
 
         # Build one local, read-only report from OCR, UI Automation and known icons.
@@ -274,11 +295,26 @@ def main():
                     if voice_enabled:
                         speak(f"I found {len(matches)} matching files. The paths are displayed on screen.")
                 else:
-                    print("ALFRED: I couldn't find any matching files on C: or D:.")
+                    print("ALFRED: I couldn't find matching files in the searched locations.")
                     if voice_enabled:
                         speak("I couldn't find any matching files.")
             except FileAccessError as error:
                 print(f"ALFRED: {error}")
+            continue
+
+        if lowered_message == "find folder" or lowered_message.startswith("find folder "):
+            from computer.item_discovery import find_items
+            query = user_message[len("find folder"):].strip().strip('"')
+            if not query:
+                print("ALFRED: Provide part of a folder name.")
+                continue
+            matches = find_items(query, kind="folder", partial=True)
+            if matches:
+                for index, match in enumerate(matches, start=1):
+                    print(f"{index}. {match}")
+                print("ALFRED: Use the full path with 'open folder' to open one.")
+            else:
+                print("ALFRED: No matching folder found in the searched locations.")
             continue
 
         if lowered_message == "read file" or lowered_message.startswith("read file "):
@@ -294,28 +330,11 @@ def main():
                 print(f"ALFRED: {error}")
             continue
 
-        if lowered_message == "open file" or lowered_message.startswith("open file "):
-            path = user_message[len("open file"):].strip().strip('"')
-            if not path:
-                print("ALFRED: Provide the full path of the file to open.")
-                continue
-            try:
-                result = open_file(path)
-                print("ALFRED:", result)
-                if voice_enabled:
-                    speak(result)
-            except FileAccessError as error:
-                print(f"ALFRED: {error}")
-            continue
-
-        # Open applications found in the Windows Start Menu.
+        # Resolve apps, known folders and websites before conversational AI.
         command_parts = user_message.strip().split(maxsplit=1)
-        if (
-            len(command_parts) == 2
-            and command_parts[0].lower() in ("open", "launch", "start")
-        ):
-            application_name = command_parts[1].strip()
-            result = open_discovered_application(application_name)
+        if len(command_parts) == 2 and command_parts[0].lower() in ("open", "launch", "start"):
+            from computer.launch_targets import open_target
+            result = open_target(command_parts[1])
             print("ALFRED:", result)
             if voice_enabled:
                 try:

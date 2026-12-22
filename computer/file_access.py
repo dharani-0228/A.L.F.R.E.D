@@ -48,9 +48,9 @@ class FileAccessError(Exception):
 
 
 def get_search_roots():
-    """Return available local drive roots, such as C:\\ and D:\\."""
+    """Return available local Windows drive roots."""
     roots = []
-    for letter in ("C", "D"):
+    for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
         root = Path(f"{letter}:\\")
         if root.is_dir():
             roots.append(root)
@@ -92,23 +92,12 @@ def search_files(name, roots=None, max_results=20):
         raise FileAccessError("max_results must be a whole number from 1 to 1,000.")
     query = name.strip().casefold()
 
-    search_roots = [Path(root) for root in (roots if roots is not None else get_search_roots())]
-    matches = []
+    # Share the bounded storage walker with folder and launch discovery.
+    from computer.item_discovery import find_items
+    return [str(path) for path in find_items(
+        query, kind="file", roots=roots, limit=max_results, partial=True
+    )]
 
-    for root in search_roots:
-        if not root.is_dir():
-            continue
-        for current_root, directories, files in os.walk(root, topdown=True, onerror=lambda _error: None):
-            directories[:] = [
-                directory for directory in directories
-                if not _is_excluded_directory(directory)
-            ]
-            for filename in files:
-                if query in filename.casefold() and not _is_sensitive_name(filename):
-                    matches.append(str(Path(current_root) / filename))
-                    if len(matches) >= max_results:
-                        return matches
-    return matches
 
 
 def _is_on_allowed_drive(path):
@@ -117,7 +106,7 @@ def _is_on_allowed_drive(path):
     if os.name != "nt":
         return False
     drive = resolved.drive.casefold()
-    return drive in {"c:", "d:"}
+    return drive in {root.drive.casefold() for root in get_search_roots()}
 
 
 def open_file(path):
@@ -131,7 +120,7 @@ def open_file(path):
     except OSError as error:
         raise FileAccessError(f"Windows could not resolve that file: {error}") from error
     if not _is_on_allowed_drive(target):
-        raise FileAccessError("ALFRED can currently open files only from C: or D:.")
+        raise FileAccessError("ALFRED can currently open files only from available local drives.")
     if _is_sensitive_path(target):
         raise FileAccessError(
             "I won't open a path inside a protected or hidden folder, or one whose name suggests it may contain credentials or secrets."
@@ -157,7 +146,7 @@ def read_text_file(path):
     except OSError as error:
         raise FileAccessError(f"Windows could not resolve that file: {error}") from error
     if not _is_on_allowed_drive(target):
-        raise FileAccessError("ALFRED can currently read files only from C: or D:.")
+        raise FileAccessError("ALFRED can currently read files only from available local drives.")
     if _is_sensitive_path(target):
         raise FileAccessError(
             "I won't read a path inside a protected or hidden folder, or one whose name suggests it may contain credentials or secrets."

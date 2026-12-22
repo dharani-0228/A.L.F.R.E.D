@@ -1,14 +1,23 @@
-"""Native Tkinter desktop interface for ALFRED.
+"""Native Tkinter desktop interface for ALFRED, styled as a JARVIS-like HUD.
 
 The interface uses only Python's standard library. Long-running AI and
 computer-inspection work runs in a worker thread so the window stays responsive.
+The visual building blocks (animated orb core, HUD frames, telemetry stage and
+fonts) live in ``interface/hud.py``.
 """
 
 from __future__ import annotations
 
+import datetime
+import math
 import queue
 import re
+import sys
 import threading
+import time
+
+from interface.hud import PALETTE, HudFrame, HudStage, OrbCore, mix, resolve_fonts
+from interface.telemetry import SystemTelemetry, format_uptime
 
 
 def mode_notice(mode: str) -> str:
@@ -93,15 +102,25 @@ def format_memory_records(records) -> str:
 class AlfredDesktopApp:
     """ALFRED's native desktop chat and quick-action window."""
 
-    BACKGROUND = "#0d1018"
-    SIDEBAR = "#151a25"
-    PANEL = "#171e2a"
-    PANEL_LIGHT = "#222e3d"
-    TEXT = "#f2f7ff"
-    MUTED = "#8495b3"
-    ACCENT = "#80e1e9"
-    ACCENT_DARK = "#102f4b"
-    BORDER = "#303b4c"
+    BACKGROUND = PALETTE.background
+    SIDEBAR = PALETTE.nav
+    PANEL = PALETTE.panel
+    PANEL_LIGHT = PALETTE.panel_light
+    TEXT = PALETTE.text
+    MUTED = PALETTE.muted
+    ACCENT = PALETTE.accent
+    ACCENT_DARK = PALETTE.accent_dark
+    BORDER = PALETTE.line
+    AMBER = PALETTE.amber
+
+    CORE_CAPTIONS = {
+        "boot": "Initialising",
+        "idle": "Standby",
+        "listening": "Listening",
+        "thinking": "Processing",
+        "speaking": "Responding",
+        "alert": "Attention",
+    }
 
     def __init__(self, root):
         import tkinter as tk
@@ -110,8 +129,15 @@ class AlfredDesktopApp:
         self.tk = tk
         self.ttk = ttk
         self.root = root
+        self.fonts = resolve_fonts(root)
+        self.telemetry = SystemTelemetry()
         self.mode = tk.StringVar(value="auto")
         self.status = tk.StringVar(value="READY · LOCAL + CLOUD ROUTING")
+        self.clock_text = tk.StringVar(value="--:--:--")
+        self.date_text = tk.StringVar(value="")
+        self.latency_text = tk.StringVar(value="")
+        self.compose_text = tk.StringVar(value="MESSAGE ALFRED")
+        self.panel_stats = tk.StringVar(value="CPU --   ·   RAM --")
         self.messages = queue.Queue()
         self.busy = False
         self.zoom_level = 1.0
@@ -119,6 +145,24 @@ class AlfredDesktopApp:
         self._zoom_base_sizes = {}
         self._zoom_original_widget_fonts = {}
         self._zoom_original_tag_fonts = {}
+
+        self._core_state = "idle"
+        self._boot_pending = True
+        self._boot_running = False
+        self._boot_callbacks = []
+        self._diagnostics = None
+        self._boot_waits = 0
+        self._reveal = None
+        self._reveal_job = None
+        self._stream_active = False
+        self._alert_job = None
+        self._sent_at = None
+        self._last_frame = time.perf_counter()
+        self._anim_clock = 0.0
+        self._caption_dots = -1
+        self._memory_count = None
+        self.orb = None
+        self.stage = None
 
         root.title("ALFRED — Personal AI")
         root.geometry("88x88+80+120")
@@ -128,13 +172,237 @@ class AlfredDesktopApp:
         self._build_layout()
         self._setup_floating_orb()
         self._bind_zoom_shortcuts()
+        self._start_background_diagnostics()
+        self._slow_tick()
+        self._animate()
+        self._poll_messages()
+        self.input.focus_set()
+
+    # ------------------------------------------------------------------
+    # Core state, animation and telemetry
+    # ------------------------------------------------------------------
+    def _set_core_state(self, state):
+        """Drive both orbs, the stage caption and the quick panel together."""
+        self._core_state = state
+        self._caption_dots = -1
+        for target in (getattr(self, "orb", None), getattr(self, "stage", None)):
+            if target is not None:
+                target.set_state(state)
+        stage = getattr(self, "stage", None)
+        if stage is not None:
+            stage.set_caption(
+                self.CORE_CAPTIONS.get(state, state),
+                "warn" if state == "alert" else "ok",
+            )
+        label = getattr(self, "_panel_status", None)
+        if label is not None:
+            label.configure(
+                text=f"{self.CORE_CAPTIONS.get(state, state).upper()}",
+                fg=self.AMBER if state == "alert" else self.ACCENT,
+            )
+
+    def _settle_core_state(self):
+        """Return to the resting state that matches what the person is doing."""
+        if getattr(self, "busy", False):
+            self._set_core_state("thinking")
+        elif getattr(self, "_reveal", None):
+            self._set_core_state("speaking")
+        elif self._input_has_text():
+            self._set_core_state("listening")
+        else:
+            self._set_core_state("idle")
+
+    def _input_has_text(self):
+        try:
+            return bool(self.input.get().strip())
+        except Exception:
+            return False
+
+    def _input_activity(self, _event=None):
+        """Typing puts the core into its attentive 'listening' state."""
+        if self._core_state in ("idle", "listening"):
+            self._set_core_state("listening" if self._input_has_text() else "idle")
+
+    def _flash_alert(self, milliseconds=2600):
+        self._set_core_state("alert")
+        if self._alert_job is not None:
+            self.root.after_cancel(self._alert_job)
+        self._alert_job = self.root.after(milliseconds, self._end_alert)
+
+    def _end_alert(self):
+        self._alert_job = None
+        if self._core_state == "alert":
+            self._settle_core_state()
+
+    def _animate(self):
+        """Advance the visible orb about 30 times a second."""
+        now = time.perf_counter()
+        dt = now - self._last_frame
+        self._last_frame = now
+        self._anim_clock += dt
+        try:
+            minimised = self.root.state() == "iconic"
+        except Exception:
+            minimised = False
+        if not minimised:
+            if self.workspace_open:
+                if self.stage is not None:
+                    self.stage.tick(dt)
+                self._animate_rail()
+                if self._core_state == "thinking":
+                    dots = int(self._anim_clock * 3) % 4
+                    if dots != self._caption_dots:
+                        self._caption_dots = dots
+                        self.stage.set_caption("Processing" + "." * dots)
+                        self.compose_text.set("PROCESSING" + " ·" * dots)
+            elif self.orb is not None:
+                self.orb.tick(dt)
+        self.root.after(33, self._animate)
+
+    def _animate_rail(self):
+        rail = getattr(self, "_rail", None)
+        item = getattr(self, "_rail_sweep", None)
+        if rail is None or item is None:
+            return
+        width = max(1, rail.winfo_width())
+        x = (self._anim_clock * 240) % (width + 200) - 100
+        x0, x1 = max(0, x), min(width, x + 90)
+        rail.coords(item, x0, 4, x1, 4) if x1 > x0 else rail.coords(item, 0, 0, 0, 0)
+
+    def _slow_tick(self):
+        """Once a second: clock, CPU/RAM/disk and uptime."""
+        now = datetime.datetime.now()
+        self.clock_text.set(now.strftime("%H:%M:%S"))
+        self.date_text.set(now.strftime("%a %d %b %Y").upper())
+        cpu = self.telemetry.cpu_percent()
+        ram = self.telemetry.ram_percent()
+        # Disk usage barely changes, so sample it every 30 seconds only.
+        self._disk_age = getattr(self, "_disk_age", 30) + 1
+        if self._disk_age >= 30:
+            self._disk_age = 0
+            self._disk = self.telemetry.disk_percent()
+        disk = self._disk
+        if self.stage is not None:
+            self.stage.set_metrics(cpu, ram, disk)
+            self.stage.set_info(uptime=format_uptime(self.telemetry.uptime()))
+        fmt = lambda value: "--" if value is None else f"{value:.0f}%"
+        self.panel_stats.set(f"CPU {fmt(cpu)}   ·   RAM {fmt(ram)}")
+        self.root.after(1000, self._slow_tick)
+
+    def _start_background_diagnostics(self, local_retries=1):
+        def work():
+            try:
+                from interface.diagnostics import run_diagnostics
+                results = run_diagnostics(local_retries=local_retries)
+            except Exception:
+                results = []
+            self.messages.put(("diagnostics", results))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _refresh_memory_count(self):
+        """Worker-thread helper: report how many long-term memories exist."""
+        try:
+            from memory.long_term_memory import get_memories
+            self.messages.put(("memory_count", len(get_memories())))
+        except Exception:
+            pass
+
+    # ------------------------------------------------------------------
+    # Boot sequence
+    # ------------------------------------------------------------------
+    def _run_boot_sequence(self):
+        """Type a real diagnostics log into the transcript when first opened."""
+        if self._diagnostics is None and self._boot_waits < 30:
+            self._boot_waits += 1
+            self.root.after(150, self._run_boot_sequence)
+            return
+        self._boot_running = True
+        self._set_core_state("boot")
+        rows = [("ARC CORE", "ONLINE", "ok")]
+        for label, status, level, _extra in (self._diagnostics or []):
+            rows.append((label, status, level))
+        rows.append(("ENGINE ROUTER", self.mode.get().upper(), "ok"))
+        rows.append(("PRIVACY GUARD", "ACTIVE", "ok"))
+        self._boot_rows = rows
+        self._boot_index = 0
+        self._boot_step()
+
+    def _boot_step(self):
+        t = self.transcript
+        if self._boot_index < len(self._boot_rows):
+            label, status, level = self._boot_rows[self._boot_index]
+            self._boot_index += 1
+            t.configure(state="normal")
+            t.insert("end", "› " + (label + " ").ljust(30, ".") + " ", "boot_line")
+            t.insert("end", f"[ {status} ]\n",
+                     "boot_warn" if level == "warn" else "boot_ok")
+            t.configure(state="disabled")
+            t.see("end")
+            self.root.after(240, self._boot_step)
+            return
+        warnings = sum(1 for _l, _s, level in self._boot_rows if level == "warn")
+        t.configure(state="normal")
+        if warnings:
+            t.insert("end", f"› {warnings} SUBSYSTEM{'S' if warnings != 1 else ''} "
+                            "NEED ATTENTION · CORE FULLY OPERATIONAL FOR COMMANDS\n\n",
+                     "boot_warn")
+        else:
+            t.insert("end", "› ALL SYSTEMS NOMINAL\n\n", "boot_ok")
+        t.configure(state="disabled")
+        self._boot_running = False
+        self._settle_core_state()
         self._append_message(
             "ALFRED  /  ONLINE",
             "Welcome back. What shall we work on today?",
-            "assistant",
+            "assistant", animate=True,
         )
-        self._poll_messages()
-        self.input.focus_set()
+        callbacks, self._boot_callbacks = self._boot_callbacks, []
+        for callback in callbacks:
+            self.root.after(900, callback)
+
+    # ------------------------------------------------------------------
+    # Floating orb and quick panel
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _draw_hologram(canvas, size, background):
+        """Draw a compact, scalable holographic head using canvas primitives.
+
+        All geometry is expressed as a fraction of ``size`` so the same
+        illustration remains proportionally identical at every resolution.
+        """
+        canvas.delete("all")
+        scale = float(size) / 88.0
+
+        def xy(*values):
+            return tuple(value * scale for value in values)
+
+        # Outer projection rings and calibration marks.
+        canvas.create_oval(*xy(7, 7, 81, 81), outline="#1B7890", width=max(1, scale))
+        canvas.create_arc(*xy(12, 12, 76, 76), start=205, extent=130,
+                          style="arc", outline="#39D7E8", width=max(1, scale))
+        canvas.create_arc(*xy(12, 12, 76, 76), start=25, extent=130,
+                          style="arc", outline="#39D7E8", width=max(1, scale))
+
+        # Head silhouette, neck and shoulders.
+        canvas.create_oval(*xy(31, 20, 57, 49), outline="#8CECF3",
+                           width=max(1, 1.4 * scale))
+        canvas.create_arc(*xy(35, 27, 53, 45), start=205, extent=130,
+                          style="arc", outline="#39D7E8", width=max(1, scale))
+        canvas.create_line(*xy(35, 49, 35, 58, 26, 64),
+                           fill="#8CECF3", width=max(1, scale))
+        canvas.create_line(*xy(53, 49, 53, 58, 62, 64),
+                           fill="#8CECF3", width=max(1, scale))
+        canvas.create_arc(*xy(24, 52, 64, 78), start=20, extent=140,
+                          style="arc", outline="#8CECF3", width=max(1, 1.4 * scale))
+
+        # Symmetric scan lines and side markers.
+        canvas.create_line(*xy(17, 34, 27, 34), fill="#39D7E8", width=max(1, scale))
+        canvas.create_line(*xy(61, 34, 71, 34), fill="#39D7E8", width=max(1, scale))
+        canvas.create_line(*xy(18, 45, 27, 45), fill="#1B7890", width=max(1, scale))
+        canvas.create_line(*xy(61, 45, 70, 45), fill="#1B7890", width=max(1, scale))
+        canvas.create_line(*xy(44, 10, 44, 16), fill="#39D7E8", width=max(1, scale))
+        canvas.create_line(*xy(44, 72, 44, 78), fill="#39D7E8", width=max(1, scale))
 
     def _setup_floating_orb(self):
         """Create a small, draggable orb and its matching quick-action surface."""
@@ -142,13 +410,18 @@ class AlfredDesktopApp:
         self.workspace_open = False
         self._orb_drag_start = None
         self._orb_drag_moved = False
+        # The panel is created first so the orb canvas stacks above it when
+        # the panel opens and the orb docks into the header.
+        self._orb_panel = self.tk.Frame(
+            self.root, bg=self.PANEL, highlightthickness=0,
+        )
         self._orb_canvas = self.tk.Canvas(
             self.root, width=88, height=88, bg=self.BACKGROUND,
             highlightthickness=0, bd=0,
         )
-        self._orb_panel = self.tk.Frame(
-            self.root, bg=self.PANEL, highlightthickness=1,
-            highlightbackground=self.BORDER,
+        self.orb = OrbCore(
+            self._orb_canvas, 44, 44, 43, background=self.BACKGROUND,
+            compact=True, tag="floatorb",
         )
         try:
             self.root.wm_attributes("-transparentcolor", self.BACKGROUND)
@@ -157,7 +430,6 @@ class AlfredDesktopApp:
         self.root.wm_attributes("-topmost", True)
         self.root.overrideredirect(True)
         self.root.protocol("WM_DELETE_WINDOW", self._quit_app)
-        self._draw_floating_orb()
         self._build_orb_panel()
         self._orb_canvas.place(x=0, y=0, width=88, height=88)
         self._orb_canvas.bind("<ButtonPress-1>", self._orb_press)
@@ -182,132 +454,104 @@ class AlfredDesktopApp:
         self._orb_menu.add_command(label="Exit ALFRED", command=self._quit_app)
         self._orb_canvas.bind("<Button-3>", self._show_orb_menu)
 
-    def _draw_hologram(self, canvas, size, background):
-        """Draw a layered plasma nucleus using lightweight native vectors."""
-        import math
-        canvas.delete("all")
-        k = size / 88
-        def oval(x, y, r, color):
-            canvas.create_oval((x-r)*k, (y-r)*k, (x+r)*k, (y+r)*k,
-                               fill=color, outline="")
-        def arc(bounds, start, extent, color, width=1):
-            canvas.create_arc(*(v*k for v in bounds), start=start, extent=extent,
-                              style="arc", outline=color, width=max(1, width*k))
-        for r, color in ((42,"#101d35"),(40,"#17344c"),(38,"#123047"),
-                         (35,"#10253b"),(32,"#102039"),(28,"#101b32")):
-            oval(44,44,r,color)
-        for r, color in ((25,"#142944"),(22,"#193958"),(19,"#205170"),
-                         (16,"#286a87"),(13,"#388da4"),(10,"#58b9c9"),
-                         (7,"#8fe1e6"),(4,"#d3fbf7")):
-            oval(42,41,r,color)
-        for i in range(7):
-            points = []
-            for j in range(9):
-                t = j/8
-                r = 9+20*t
-                theta = i*math.tau/7 + 1.25*t + 0.12*math.sin(t*9+i)
-                points.extend([(44+r*math.cos(theta))*k, (44+r*math.sin(theta))*k])
-            canvas.create_line(*points, fill="#397e98" if i%2 else "#656da0",
-                               width=max(1,k), smooth=True)
-        arc((3,3,85,85),28,105,"#77e5ed",1.5)
-        arc((3,3,85,85),205,75,"#4d9ec8",1.5)
-        arc((7,14,81,74),12,150,"#7bc8e1")
-        arc((7,14,81,74),190,125,"#386e9a")
-        arc((15,6,73,82),48,95,"#a4a6e0")
-        for x,y,r in ((15,23,1.6),(70,16,1.3),(77,55,1.4),(24,72,1.2)):
-            oval(x,y,r,"#c2f5ff")
-        oval(42,41,3,"#e6ffff")
+    def _hud_card(self, parent, x, y, width, height, title, detail, command):
+        """A clickable HUD tile for the quick panel."""
+        F = self.fonts
+        card = HudFrame(self.tk, parent, PALETTE, chamfer=10, pad=6)
+        card.place(x=x, y=y, width=width, height=height)
+        name = self.tk.Label(card.body, text=title.upper(), bg=self.PANEL,
+                             fg=self.TEXT, font=F.l(12), anchor="w")
+        name.place(x=10, y=8)
+        sub = self.tk.Label(card.body, text=detail, bg=self.PANEL, fg=self.MUTED,
+                            font=F.l(8), anchor="w")
+        sub.place(x=10, y=34)
+        widgets = (card.outer, card.canvas, card.body, name, sub)
 
-    def _draw_floating_orb(self):
-        """Render the same holographic core used in the workspace."""
-        self._draw_hologram(self._orb_canvas, 88, self.BACKGROUND)
+        def enter(_event):
+            name.configure(fg=self.ACCENT)
+            card.body.configure(bg=self.PANEL_LIGHT)
+            for label in (name, sub):
+                label.configure(bg=self.PANEL_LIGHT)
+
+        def leave(_event):
+            name.configure(fg=self.TEXT)
+            card.body.configure(bg=self.PANEL)
+            for label in (name, sub):
+                label.configure(bg=self.PANEL)
+
+        for widget in widgets:
+            widget.bind("<Enter>", enter)
+            widget.bind("<Leave>", leave)
+            widget.bind("<Button-1>", lambda _e: command())
+            widget.configure(cursor="hand2")
+        return card
 
     def _build_orb_panel(self):
-        """Build a polished quick-launch panel that visually belongs to the orb."""
-        tk = self.tk
+        """Build the quick-launch panel that docks beside the orb."""
+        tk, F = self.tk, self.fonts
         self._orb_panel.configure(bg=self.BACKGROUND)
 
-        top = tk.Frame(self._orb_panel, bg=self.PANEL)
-        top.place(x=1, y=1, width=378, height=118)
-        tk.Frame(top, bg=self.ACCENT, height=2).place(x=0, y=0, width=378)
-        tk.Label(
-            top, text="ALFRED", bg=self.PANEL, fg=self.TEXT,
-            font=("Segoe UI Semibold", 18, "bold"),
-        ).place(x=104, y=25)
-        tk.Label(
-            top, text="HOLOGRAPHIC CORE", bg=self.PANEL, fg=self.MUTED,
-            font=("Segoe UI", 8, "bold"),
-        ).place(x=106, y=53)
-        tk.Label(
-            top, text="●  CORE ONLINE", bg=self.PANEL, fg=self.ACCENT,
-            font=("Segoe UI", 8, "bold"),
-        ).place(x=106, y=78)
-        tk.Button(
-            top, text="×", command=self._collapse_to_orb,
-            bg=self.PANEL_LIGHT, fg=self.TEXT, activebackground=self.ACCENT_DARK,
-            activeforeground=self.TEXT, relief="flat", bd=0,
-            font=("Segoe UI", 15), cursor="hand2",
-        ).place(x=336, y=17, width=28, height=28)
+        header = HudFrame(tk, self._orb_panel, PALETTE, chamfer=14, pad=6)
+        header.place(x=44, y=18, width=328, height=84)
+        tk.Label(header.body, text="ALFRED", bg=self.PANEL, fg=self.TEXT,
+                 font=F.d(16, True)).place(x=58, y=8)
+        self._panel_status = tk.Label(
+            header.body, text="STANDBY", bg=self.PANEL, fg=self.ACCENT,
+            font=F.l(10))
+        self._panel_status.place(x=60, y=40)
+        close = tk.Button(
+            header.body, text="×", command=self._collapse_to_orb,
+            bg=self.PANEL, fg=self.MUTED, activebackground=self.PANEL_LIGHT,
+            activeforeground=self.ACCENT, relief="flat", bd=0,
+            highlightthickness=0, font=F.l(16), cursor="hand2")
+        close.place(x=262, y=4, width=34, height=30)
 
         tk.Label(
             self._orb_panel, text="01  /  QUICK COMMANDS",
-            bg=self.BACKGROUND, fg=self.MUTED,
-            font=("Segoe UI", 8, "bold"),
-        ).place(x=24, y=137)
+            bg=self.BACKGROUND, fg=self.MUTED, font=F.l(9),
+        ).place(x=24, y=116)
 
         actions = (
             ("Type a message", "CHAT WITH ALFRED", lambda: self._open_full_workspace("type")),
-            ("Understand screen", "INSPECT YOUR DESKTOP", lambda: self._open_full_workspace("desktop")),
+            ("Screen scan", "UNDERSTAND YOUR DESKTOP", lambda: self._open_full_workspace("desktop")),
             ("Find a file", "SEARCH YOUR FILES", lambda: self._open_full_workspace("files")),
-            ("Settings", "AI MODE & PREFERENCES", lambda: self._open_full_workspace("settings")),
+            ("Settings", "ENGINE & PREFERENCES", lambda: self._open_full_workspace("settings")),
         )
-        positions = ((22, 166), (202, 166), (22, 268), (202, 268))
+        positions = ((22, 140), (202, 140), (22, 234), (202, 234))
         for (label, detail, command), (x, y) in zip(actions, positions):
-            card = tk.Frame(
-                self._orb_panel, bg=self.PANEL, highlightthickness=1,
-                highlightbackground=self.BORDER,
-            )
-            card.place(x=x, y=y, width=156, height=88)
-            tk.Button(
-                card, text=label, command=command, anchor="w",
-                bg=self.PANEL, fg=self.TEXT, activebackground=self.PANEL_LIGHT,
-                activeforeground=self.ACCENT, relief="flat", bd=0,
-                font=("Segoe UI Semibold", 10), padx=12, pady=8,
-                cursor="hand2",
-            ).pack(fill="x", padx=2, pady=(7, 0))
-            tk.Label(
-                card, text=detail, bg=self.PANEL, fg=self.MUTED,
-                font=("Segoe UI", 7, "bold"), anchor="w",
-            ).pack(fill="x", padx=14, pady=(0, 4))
-
-        tk.Button(
-            self._orb_panel,
-            text="Exit ALFRED  ·  Close the assistant",
-            command=self._quit_app,
-            anchor="w",
-            bg=self.PANEL,
-            fg="#ffb7c2",
-            activebackground=self.PANEL_LIGHT,
-            activeforeground=self.TEXT,
-            relief="flat",
-            bd=0,
-            font=("Segoe UI Semibold", 9, "bold"),
-            padx=14,
-            cursor="hand2",
-        ).place(x=22, y=370, width=336, height=42)
+            self._hud_card(self._orb_panel, x, y, 156, 88, label, detail, command)
 
         tk.Label(
-            self._orb_panel,
-            text="CORE LINK  /  RIGHT-CLICK FOR OPTIONS",
-            bg=self.BACKGROUND, fg="#6f83a5",
-            font=("Segoe UI", 7, "bold"),
-        ).place(x=24, y=430)
+            self._orb_panel, textvariable=self.panel_stats, bg=self.BACKGROUND,
+            fg=self.ACCENT, font=F.m(10),
+        ).place(x=24, y=336)
+
+        exit_button = tk.Button(
+            self._orb_panel, text="EXIT ALFRED", command=self._quit_app,
+            anchor="w", bg=self.PANEL, fg=mix(self.AMBER, "#ff6b6b", 0.5),
+            activebackground=self.PANEL_LIGHT, activeforeground=self.TEXT,
+            relief="flat", bd=0, highlightthickness=1,
+            highlightbackground=self.BORDER, font=F.l(11), padx=14,
+            cursor="hand2")
+        exit_button.place(x=22, y=364, width=336, height=38)
+
+        tk.Label(
+            self._orb_panel, text="CORE LINK  /  RIGHT-CLICK THE ORB FOR OPTIONS",
+            bg=self.BACKGROUND, fg=self.MUTED, font=F.l(8),
+        ).place(x=24, y=424)
 
         self._panel_drag_start = None
-        for widget in (top, *top.winfo_children()):
+        draggable = [header.outer, header.canvas, header.body,
+                     *header.body.winfo_children()]
+        for widget in draggable:
+            if widget is close:
+                continue
             widget.bind("<ButtonPress-1>", self._panel_press)
             widget.bind("<B1-Motion>", self._panel_drag)
 
+    # ------------------------------------------------------------------
+    # Orb dragging, window geometry and zoom (unchanged behaviour)
+    # ------------------------------------------------------------------
     def _panel_press(self, event):
         self._panel_drag_start = (
             event.x_root, event.y_root, self.root.winfo_x(), self.root.winfo_y()
@@ -431,14 +675,487 @@ class AlfredDesktopApp:
         self._set_window_geometry(width, height)
         self.root.lift()
         self.root.focus_force()
+        self._style_titlebar()
+        # Windows rebuilds the frame after overrideredirect(False); style it again.
+        self.root.after(300, self._style_titlebar)
         if action == "desktop":
-            self.root.after(200, self._screen_action)
+            callback = self._screen_action
         elif action == "files":
-            self.root.after(200, self._find_file_action)
+            callback = self._find_file_action
         elif action == "settings":
-            self.root.after(200, self.mode_picker.focus_set)
+            callback = self.mode_picker.focus_set
         else:
-            self.root.after(200, self.input.focus_set)
+            callback = self.input.focus_set
+        if getattr(self, "_boot_pending", False):
+            # First visit: play the boot log, then run the requested action.
+            self._boot_pending = False
+            self._boot_callbacks.append(callback)
+            # Re-check now: Ollama may have finished starting since launch.
+            self._diagnostics, self._boot_waits = None, 0
+            self._start_background_diagnostics(local_retries=3)
+            self.root.after(350, self._run_boot_sequence)
+        else:
+            self.root.after(200, callback)
+
+    def _style_titlebar(self):
+        """Give the Windows title bar the HUD's dark colours (best effort)."""
+        if not sys.platform.startswith("win"):
+            return
+        try:
+            import ctypes
+
+            self.root.update_idletasks()
+            hwnd = ctypes.windll.user32.GetParent(self.root.winfo_id())
+
+            def set_attribute(code, value):
+                data = ctypes.c_int(value)
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                    hwnd, code, ctypes.byref(data), ctypes.sizeof(data))
+
+            def colorref(color):
+                r, g, b = (int(color[i:i + 2], 16) for i in (1, 3, 5))
+                return r | (g << 8) | (b << 16)
+
+            set_attribute(20, 1)   # immersive dark mode
+            set_attribute(19, 1)   # same switch on older Windows 10 builds
+            set_attribute(35, colorref(self.SIDEBAR))       # caption colour
+            set_attribute(36, colorref(PALETTE.accent_soft))  # caption text
+            set_attribute(34, colorref(self.BORDER))        # window border
+        except Exception:
+            pass
+
+    def _configure_styles(self):
+        style = self.ttk.Style(self.root)
+        try:
+            style.theme_use("clam")
+        except self.tk.TclError:
+            pass
+
+    # ------------------------------------------------------------------
+    # Workspace layout
+    # ------------------------------------------------------------------
+    def _draw_brand_mark(self, canvas, size):
+        """A tiny static reactor glyph for the navigation bar."""
+        c, mid, r = canvas, size / 2, size / 2 - 2
+        c.create_oval(mid - r, mid - r, mid + r, mid + r, outline=self.ACCENT_DARK, width=2)
+        c.create_arc(mid - r, mid - r, mid + r, mid + r, start=30, extent=95,
+                     style="arc", outline=self.ACCENT, width=2)
+        c.create_arc(mid - r, mid - r, mid + r, mid + r, start=210, extent=95,
+                     style="arc", outline=self.ACCENT, width=2)
+        for k, shade in ((0.46, "#0f4f6e"), (0.32, "#1b9cc0"), (0.18, "#e9fdff")):
+            rr = r * k * 1.6 / 1.6
+            c.create_oval(mid - rr, mid - rr, mid + rr, mid + rr, fill=shade, outline="")
+
+    def _nav_button(self, parent, label, action):
+        tk, F = self.tk, self.fonts
+        holder = tk.Frame(parent, bg=self.SIDEBAR)
+        holder.pack(side="left")
+        button = tk.Button(
+            holder, text=label.upper(), command=action, bg=self.SIDEBAR,
+            fg=self.MUTED, activebackground=self.SIDEBAR,
+            activeforeground=self.ACCENT, relief="flat", bd=0,
+            highlightthickness=0, padx=14, pady=11, font=F.l(11), cursor="hand2",
+        )
+        button.pack()
+        underline = tk.Frame(holder, bg=self.SIDEBAR, height=2)
+        underline.pack(fill="x")
+
+        def enter(_event):
+            button.configure(fg=self.ACCENT)
+            underline.configure(bg=self.ACCENT)
+
+        def leave(_event):
+            button.configure(fg=self.MUTED)
+            underline.configure(bg=self.SIDEBAR)
+
+        button.bind("<Enter>", enter)
+        button.bind("<Leave>", leave)
+        return button
+
+    def _build_engine_selector(self, parent):
+        """Segmented AUTO / LOCAL / CLOUD switch bound to ``self.mode``."""
+        tk, F = self.tk, self.fonts
+        holder = tk.Frame(parent, bg=self.PANEL)
+        holder.pack(side="right", padx=(0, 10))
+        tk.Label(holder, text="ENGINE", bg=self.PANEL, fg=self.MUTED,
+                 font=F.l(9)).pack(side="left", padx=(0, 8))
+        self._engine_buttons = {}
+        for value in ("auto", "local", "cloud"):
+            label = tk.Label(holder, text=value.upper(), font=F.l(10),
+                             padx=11, pady=3, cursor="hand2")
+            label.pack(side="left", padx=1)
+            label.bind("<Button-1>", lambda _e, v=value: self._select_engine(v))
+            self._engine_buttons[value] = label
+        self.mode_picker = holder
+        self.mode.trace_add("write", lambda *_args: self._refresh_engine_buttons())
+        self._refresh_engine_buttons()
+
+    def _refresh_engine_buttons(self):
+        current = self.mode.get()
+        for value, label in self._engine_buttons.items():
+            if value == current:
+                label.configure(bg=self.ACCENT, fg="#00161d")
+            else:
+                label.configure(bg=self.PANEL_LIGHT, fg=self.MUTED)
+        if self.stage is not None:
+            self.stage.set_info(engine=current.upper())
+
+    def _select_engine(self, value):
+        if self.mode.get() != value:
+            self.mode.set(value)
+            self._mode_changed()
+
+    def _build_layout(self):
+        """Workspace: HUD navigation bar, orb stage, comms log and composer."""
+        tk, F = self.tk, self.fonts
+        self.root.grid_columnconfigure(0, weight=1)
+        self.root.grid_rowconfigure(0, weight=1)
+        shell = tk.Frame(self.root, bg=self.BACKGROUND)
+        shell.grid(row=0, column=0, sticky="nsew")
+        shell.grid_columnconfigure(0, weight=1)
+        shell.grid_rowconfigure(3, weight=1)
+        shell.bind("<Configure>", self._shell_resized)
+
+        # Navigation bar.
+        nav = tk.Frame(shell, bg=self.SIDEBAR)
+        nav.grid(row=0, column=0, sticky="ew")
+        brand = tk.Frame(nav, bg=self.SIDEBAR)
+        brand.pack(side="left", padx=(20, 20), pady=8)
+        mark = tk.Canvas(brand, width=34, height=34, bg=self.SIDEBAR,
+                         highlightthickness=0)
+        mark.pack(side="left", padx=(0, 10))
+        self._draw_brand_mark(mark, 34)
+        tk.Label(brand, text="ALFRED", bg=self.SIDEBAR, fg=self.TEXT,
+                 font=F.d(14, True)).pack(side="left")
+        tk.Frame(nav, bg=self.BORDER, width=1, height=26).pack(side="left", padx=(0, 6))
+        self._nav_button(nav, "New chat", self._new_chat)
+        self._nav_button(nav, "Screen", self._screen_action)
+        self._nav_button(nav, "Memory", self._memory_action)
+        self._nav_button(nav, "Files", self._find_file_action)
+        self._nav_button(nav, "Apps", self._list_apps_action)
+        orb_button = tk.Button(
+            nav, text="ORB", command=self._collapse_to_orb, bg=self.SIDEBAR,
+            fg=self.ACCENT, activebackground=self.PANEL_LIGHT,
+            activeforeground=self.TEXT, relief="flat", bd=0, padx=14, pady=6,
+            highlightthickness=1, highlightbackground=self.BORDER,
+            font=F.l(10), cursor="hand2")
+        orb_button.pack(side="right", padx=16)
+        clock = tk.Frame(nav, bg=self.SIDEBAR)
+        clock.pack(side="right", padx=(0, 6))
+        tk.Label(clock, textvariable=self.clock_text, bg=self.SIDEBAR,
+                 fg=self.ACCENT, font=F.m(14)).pack(anchor="e")
+        tk.Label(clock, textvariable=self.date_text, bg=self.SIDEBAR,
+                 fg=self.MUTED, font=F.l(8)).pack(anchor="e")
+
+        # Animated rail under the navigation bar.
+        self._rail = tk.Canvas(shell, height=7, bg=self.BACKGROUND,
+                               highlightthickness=0)
+        self._rail.grid(row=1, column=0, sticky="ew")
+        self._rail_sweep = None
+        self._rail.bind("<Configure>", self._rail_resized)
+
+        # Orb stage.
+        self._stage_canvas = tk.Canvas(shell, height=236, bg=self.BACKGROUND,
+                                       highlightthickness=0)
+        self._stage_canvas.grid(row=2, column=0, sticky="ew", padx=18, pady=(8, 8))
+        self.stage = HudStage(self._stage_canvas, F, PALETTE, boot=True)
+        self._stage_canvas.bind("<Configure>", self._stage_resized)
+        self.stage.set_info(engine=self.mode.get().upper())
+
+        # Comms log.
+        chat = HudFrame(tk, shell, PALETTE, title="// COMMS LOG", title_font=F.l(10))
+        chat.grid(row=3, column=0, sticky="nsew", padx=18, pady=(0, 8))
+        self._build_engine_selector(chat.header)
+        transcript_frame = tk.Frame(chat.body, bg=self.PANEL)
+        transcript_frame.pack(fill="both", expand=True, padx=14, pady=(8, 10))
+        transcript_frame.grid_columnconfigure(0, weight=1)
+        transcript_frame.grid_rowconfigure(0, weight=1)
+        self.transcript = tk.Text(
+            transcript_frame, wrap="word", state="disabled", bg=self.PANEL,
+            fg=self.TEXT, insertbackground=self.TEXT, relief="flat",
+            borderwidth=0, highlightthickness=0, padx=8, pady=6,
+            font=F.b(13), spacing1=3, spacing3=6, selectbackground="#1d5873",
+            cursor="arrow")
+        self.transcript.grid(row=0, column=0, sticky="nsew")
+        # A thin canvas scrollbar avoids Windows' bright system arrows.
+        scrollbar = tk.Canvas(transcript_frame, width=8, bg=self.PANEL,
+                              highlightthickness=0, bd=0)
+        scrollbar.grid(row=0, column=1, sticky="ns", padx=(5, 0))
+
+        def draw_scroll(first, last):
+            scrollbar.delete("all")
+            h = max(1, scrollbar.winfo_height())
+            if float(last) - float(first) < 0.999:
+                scrollbar.create_line(4, float(first) * h + 2, 4, float(last) * h - 2,
+                                      fill=self.ACCENT_DARK, width=3, capstyle="round")
+
+        def scroll_click(event):
+            h = max(1, scrollbar.winfo_height())
+            self.transcript.yview_moveto(max(0, min(1, event.y / h)))
+
+        scrollbar.bind("<Button-1>", scroll_click)
+        scrollbar.bind("<B1-Motion>", scroll_click)
+        self.transcript.configure(yscrollcommand=draw_scroll)
+        self._configure_transcript_tags()
+
+        # Composer.
+        composer_shell = HudFrame(tk, shell, PALETTE, chamfer=10, pad=7,
+                                  plate=self.SIDEBAR)
+        composer_shell.outer.configure(height=108)
+        composer_shell.grid(row=4, column=0, sticky="ew", padx=18, pady=(0, 4))
+        top = tk.Frame(composer_shell.body, bg=self.SIDEBAR)
+        top.pack(fill="x", padx=12, pady=(8, 0))
+        tk.Label(top, textvariable=self.compose_text, bg=self.SIDEBAR,
+                 fg=self.MUTED, font=F.l(9)).pack(side="left")
+        tk.Label(top, text="ENTER TO SEND", bg=self.SIDEBAR, fg=self.BORDER,
+                 font=F.l(9)).pack(side="right")
+        row = tk.Frame(composer_shell.body, bg=self.SIDEBAR)
+        row.pack(fill="x", padx=12, pady=(5, 8))
+        row.grid_columnconfigure(1, weight=1)
+        tk.Label(row, text="»", bg=self.SIDEBAR, fg=self.ACCENT,
+                 font=F.l(20)).grid(row=0, column=0, padx=(0, 8))
+        self.input = tk.Entry(
+            row, bg=self.PANEL_LIGHT, fg=self.TEXT, insertbackground=self.ACCENT,
+            relief="flat", bd=0, font=F.m(13), highlightthickness=1,
+            highlightbackground=self.BORDER, highlightcolor=self.ACCENT)
+        self.input.grid(row=0, column=1, sticky="ew", ipady=8, padx=(0, 10))
+        self.input.bind("<Return>", self._send_message)
+        self.input.bind("<KeyRelease>", self._input_activity)
+        self.send_button = tk.Button(
+            row, text="SEND  »", command=self._send_message, bg=self.ACCENT,
+            fg="#00161d", activebackground=PALETTE.accent_soft,
+            activeforeground="#00161d", disabledforeground="#2d6a79",
+            relief="flat", bd=0, highlightthickness=0, font=F.l(12),
+            padx=20, pady=6, cursor="hand2")
+        self.send_button.grid(row=0, column=2)
+
+        # Status bar.
+        status_bar = tk.Frame(shell, bg=self.BACKGROUND)
+        status_bar.grid(row=5, column=0, sticky="ew", padx=22, pady=(0, 6))
+        tk.Label(status_bar, textvariable=self.status, bg=self.BACKGROUND,
+                 fg=self.MUTED, font=F.m(9)).pack(side="left")
+        tk.Label(status_bar, text="ALFRED  ·  DHARANI DHARAN K.S.",
+                 bg=self.BACKGROUND, fg=self.BORDER, font=F.l(9)).pack(side="right")
+        tk.Label(status_bar, textvariable=self.latency_text, bg=self.BACKGROUND,
+                 fg=self.MUTED, font=F.m(9)).pack(side="right", padx=18)
+
+    def _configure_transcript_tags(self):
+        t, F = self.transcript, self.fonts
+        t.tag_configure("assistant_name", foreground=self.ACCENT, font=F.l(11),
+                        spacing1=12, spacing3=2)
+        t.tag_configure("user_name", foreground="#9fc6d8", font=F.l(11),
+                        spacing1=12, spacing3=2)
+        t.tag_configure("alert_name", foreground=self.AMBER, font=F.l(11),
+                        spacing1=12, spacing3=2)
+        t.tag_configure("assistant_body", foreground=self.TEXT, font=F.b(13),
+                        lmargin1=14, lmargin2=14, spacing3=8)
+        t.tag_configure("user_body", foreground="#b4d3e0", font=F.b(13),
+                        lmargin1=14, lmargin2=14, spacing3=10)
+        t.tag_configure("system_body", foreground=self.MUTED, font=F.m(10),
+                        lmargin1=14, lmargin2=14, spacing3=8)
+        t.tag_configure("alert_body", foreground=mix(self.AMBER, "#ffffff", 0.35),
+                        font=F.b(13), lmargin1=14, lmargin2=14, spacing3=8)
+        t.tag_configure("boot_line", foreground=self.MUTED, font=F.m(11),
+                        spacing1=1, spacing3=1)
+        t.tag_configure("boot_ok", foreground=self.ACCENT, font=F.m(11))
+        t.tag_configure("boot_warn", foreground=self.AMBER, font=F.m(11))
+        t.tag_configure("heading1", foreground=self.ACCENT, font=F.l(15),
+                        spacing1=10, spacing3=5)
+        t.tag_configure("heading2", foreground=self.TEXT, font=F.l(13),
+                        spacing1=8, spacing3=4)
+        t.tag_configure("inline_bold", font=F.l(13))
+        t.tag_configure("inline_italic", font=(F.body, 13, "italic"))
+        t.tag_configure("inline_code", foreground="#b9f3ff",
+                        background=self.PANEL_LIGHT, font=F.m(11))
+        t.tag_configure("code_block", foreground="#bfeaf7", background="#06101b",
+                        font=F.m(11), lmargin1=22, lmargin2=22, rmargin=10,
+                        spacing1=3, spacing3=5)
+        t.tag_configure("list_marker", foreground=self.ACCENT, font=F.l(13))
+        t.tag_configure("separator", foreground=self.BORDER)
+        t.tag_configure("unrevealed", elide=True)
+        t.tag_configure("cursor", foreground=self.ACCENT, font=F.m(13))
+
+    def _shell_resized(self, event):
+        """Shrink the orb stage on short windows so the chat keeps its space."""
+        wanted = 150 if event.height < 650 else 236
+        try:
+            if int(float(self._stage_canvas.cget("height"))) != wanted:
+                self._stage_canvas.configure(height=wanted)
+        except Exception:
+            pass
+
+    def _stage_resized(self, event):
+        self.stage.relayout(event.width, event.height)
+        self.stage.set_info(engine=self.mode.get().upper())
+        if self._memory_count is not None:
+            self.stage.set_info(memory=self._memory_text())
+        self.stage.set_state(self._core_state)
+
+    def _memory_text(self):
+        count = self._memory_count
+        return f"{count} RECORD{'S' if count != 1 else ''}"
+
+    def _rail_resized(self, event):
+        self._draw_command_rail(self._rail, event.width)
+        self._rail_sweep = self._rail.create_line(
+            0, 0, 0, 0, fill=PALETTE.accent_soft, width=2)
+
+    def _draw_command_rail(self, canvas, width):
+        """Redraw a thin, segmented instrument line only when resized."""
+        canvas.delete("all")
+        if width < 1:
+            return
+        canvas.create_line(0, 4, width, 4, fill=self.BORDER)
+        canvas.create_line(0, 4, min(110, width), 4, fill=self.ACCENT, width=2)
+        for x in range(118, min(width, 220), 12):
+            canvas.create_line(x, 2, min(x + 5, width), 6, fill="#2b88a8")
+
+    # ------------------------------------------------------------------
+    # Chat rendering
+    # ------------------------------------------------------------------
+    def _append_message(self, sender, message, kind="assistant", animate=False):
+        self._finish_reveal()
+        transcript = self.transcript
+        at_bottom = transcript.yview()[1] >= 0.97
+        transcript.configure(state="normal")
+        if kind == "user":
+            name_tag, body_tag, glyph = "user_name", "user_body", "›"
+        elif kind == "system":
+            name_tag, body_tag, glyph = "assistant_name", "system_body", "·"
+        elif kind == "alert":
+            name_tag, body_tag, glyph = "alert_name", "alert_body", "!"
+        else:
+            name_tag, body_tag, glyph = "assistant_name", "assistant_body", "»"
+        transcript.insert("end", f"{glyph} {sender}\n", name_tag)
+        start = transcript.index("end-1c")
+        self._insert_formatted_body(message, (body_tag,))
+        if animate and kind in ("assistant", "alert"):
+            self._begin_reveal(start)
+        transcript.configure(state="disabled")
+        if at_bottom or kind == "user":
+            transcript.see("end")
+
+    def _begin_reveal(self, start):
+        """Hide the new message, then uncover it a few characters at a time."""
+        t = self.transcript
+        end = t.index("end-1c")
+        total = len(t.get(start, end))
+        if total <= 0:
+            return
+        t.mark_set("rv_head", start)
+        t.mark_gravity("rv_head", "left")
+        t.tag_add("unrevealed", start, end)
+        duration = max(0.45, min(2.2, total * 0.012))
+        self._reveal = {"step": max(1, math.ceil(total / (duration / 0.016)))}
+        self._set_core_state("speaking")
+        self._reveal_job = self.root.after(16, self._reveal_tick)
+
+    def _reveal_tick(self):
+        reveal = self._reveal
+        if not reveal:
+            return
+        t = self.transcript
+        at_bottom = t.yview()[1] >= 0.97
+        t.configure(state="normal")
+        self._remove_cursor()
+        end = t.index("end-1c")
+        head = t.index(f"rv_head + {reveal['step']} chars")
+        done = t.compare(head, ">=", end)
+        if done:
+            head = end
+        t.tag_remove("unrevealed", "rv_head", head)
+        t.mark_set("rv_head", head)
+        if not done:
+            t.insert(head, "▌", ("cursor",))
+        t.configure(state="disabled")
+        if at_bottom:
+            t.see("end")
+        if done:
+            self._finish_reveal()
+        else:
+            self._reveal_job = self.root.after(16, self._reveal_tick)
+
+    def _remove_cursor(self):
+        ranges = self.transcript.tag_ranges("cursor")
+        if ranges:
+            self.transcript.delete(ranges[0], ranges[1])
+
+    def _finish_reveal(self):
+        """Instantly show any text still being typed out."""
+        job = getattr(self, "_reveal_job", None)
+        if job is not None:
+            try:
+                self.root.after_cancel(job)
+            except Exception:
+                pass
+            self._reveal_job = None
+        if not getattr(self, "_reveal", None):
+            return
+        self._reveal = None
+        t = self.transcript
+        t.configure(state="normal")
+        self._remove_cursor()
+        t.tag_remove("unrevealed", "1.0", "end")
+        t.configure(state="disabled")
+        self._settle_core_state()
+
+    def _cancel_reveal(self):
+        job = getattr(self, "_reveal_job", None)
+        if job is not None:
+            try:
+                self.root.after_cancel(job)
+            except Exception:
+                pass
+        self._reveal_job = None
+        self._reveal = None
+
+    # ------------------------------------------------------------------
+    # Sending and receiving
+    # ------------------------------------------------------------------
+    def _set_busy(self, busy):
+        self.busy = busy
+        self.send_button.configure(state="disabled" if busy else "normal")
+        self.status.set("PROCESSING · PLEASE WAIT" if busy else "READY · LOCAL + CLOUD ROUTING")
+        if busy:
+            self._set_core_state("thinking")
+        else:
+            self.compose_text.set("MESSAGE ALFRED")
+            self._settle_core_state()
+
+    def _send_message(self, _event=None):
+        if self.busy:
+            return "break"
+        message = self.input.get().strip()
+        if not message:
+            return "break"
+        self.input.delete(0, "end")
+        self._append_message("YOU", message, "user")
+        self._sent_at = time.perf_counter()
+        self._set_busy(True)
+        threading.Thread(
+            target=self._process_message,
+            args=(message, self.mode.get()),
+            daemon=True,
+        ).start()
+        return "break"
+
+    def _process_message(self, message, mode):
+        try:
+            response = self._handle_command(message, mode)
+            if response is None:
+                from ai_engine.ai_router import ask_ai, classify_task
+                route = classify_task(message) if mode == "auto" else mode
+                self.messages.put(("route", route))
+                response = ask_ai(
+                    message, model=mode,
+                    on_chunk=lambda chunk: self.messages.put(("chunk", chunk)),
+                )
+            else:
+                self.messages.put(("route", "command"))
+            self.messages.put(("response", str(response)))
+            self._refresh_memory_count()
+        except Exception as error:
+            self.messages.put(("error", f"{type(error).__name__}: {error}"))
 
     def _collapse_to_orb(self):
         """Return the same ALFRED window to its compact orb form."""
@@ -517,254 +1234,6 @@ class AlfredDesktopApp:
         for child in widget.winfo_children():
             self._apply_zoom_to_tree(child)
 
-    def _configure_styles(self):
-        style = self.ttk.Style(self.root)
-        try:
-            style.theme_use("clam")
-        except self.tk.TclError:
-            pass
-        style.configure(
-            "Alfred.TCombobox",
-            fieldbackground=self.PANEL_LIGHT,
-            background=self.PANEL_LIGHT,
-            foreground=self.TEXT,
-            arrowcolor=self.ACCENT,
-            bordercolor=self.BORDER,
-            lightcolor=self.BORDER,
-            darkcolor=self.BORDER,
-            padding=7,
-        )
-        style.map(
-            "Alfred.TCombobox",
-            fieldbackground=[("readonly", self.PANEL_LIGHT)],
-            foreground=[("readonly", self.TEXT)],
-        )
-
-    def _build_layout(self):
-        """Workspace: quiet navigation, an identity header and a conversation surface."""
-        tk = self.tk
-        self.root.grid_columnconfigure(0, weight=1)
-        self.root.grid_columnconfigure(1, weight=0)
-        self.root.grid_rowconfigure(0, weight=1)
-
-        # Navigation is a single horizontal strip, leaving the canvas uncluttered.
-        shell = tk.Frame(self.root, bg=self.BACKGROUND)
-        shell.grid(row=0, column=0, sticky="nsew")
-        shell.grid_columnconfigure(0, weight=1)
-        shell.grid_rowconfigure(2, weight=1)
-        nav = tk.Frame(shell, bg=self.SIDEBAR)
-        nav.grid(row=0, column=0, sticky="ew")
-        brand = tk.Frame(nav, bg=self.SIDEBAR)
-        brand.pack(side="left", padx=(22, 24), pady=12)
-        mark = tk.Canvas(brand, width=36, height=36, bg=self.SIDEBAR,
-                         highlightthickness=0)
-        mark.pack(side="left", padx=(0, 9))
-        self._draw_hologram(mark, 36, self.SIDEBAR)
-        tk.Label(brand, text="ALFRED", bg=self.SIDEBAR, fg=self.TEXT,
-                 font=("Segoe UI Semibold", 15, "bold")).pack(side="left")
-        tk.Frame(nav, bg=self.BORDER, width=1, height=28).pack(side="left", padx=(0, 12))
-        def nav_button(label, action):
-            button = tk.Button(nav, text=label, command=action, bg=self.SIDEBAR,
-                fg=self.MUTED, activebackground=self.PANEL_LIGHT,
-                activeforeground=self.TEXT, relief="flat", bd=0, padx=9, pady=9,
-                font=("Segoe UI", 9), cursor="hand2")
-            button.pack(side="left")
-        nav_button("New chat", self._new_chat)
-        nav_button("Screen", self._screen_action)
-        nav_button("Memory", self._memory_action)
-        nav_button("Files", self._find_file_action)
-        nav_button("Apps", self._list_apps_action)
-        tk.Button(nav, text="◉  Orb", command=self._collapse_to_orb,
-                  bg=self.SIDEBAR, fg=self.ACCENT, activebackground=self.PANEL_LIGHT,
-                  activeforeground=self.TEXT, relief="flat", bd=0, padx=14, pady=8,
-                  font=("Segoe UI Semibold", 9), cursor="hand2").pack(side="right", padx=14)
-        tk.Frame(shell, bg=self.BORDER, height=1).grid(row=1, column=0, sticky="ew")
-
-        main = tk.Frame(shell, bg=self.BACKGROUND)
-        main.grid(row=2, column=0, sticky="nsew", padx=28, pady=(18, 8))
-        main.grid_columnconfigure(0, weight=1)
-        main.grid_rowconfigure(1, weight=1)
-        header = tk.Frame(main, bg=self.BACKGROUND)
-        header.grid(row=0, column=0, sticky="ew", pady=(0, 16))
-        header.grid_columnconfigure(1, weight=1)
-        core = tk.Canvas(header, width=76, height=76, bg=self.BACKGROUND,
-                         highlightthickness=0)
-        core.grid(row=0, column=0, padx=(0, 16))
-        self._draw_hologram(core, 76, self.BACKGROUND)
-        heading = tk.Frame(header, bg=self.BACKGROUND)
-        heading.grid(row=0, column=1, sticky="w")
-        tk.Label(heading, text="Conversation", bg=self.BACKGROUND, fg=self.TEXT,
-                 font=("Segoe UI Semibold", 24, "bold")).pack(anchor="w")
-        tk.Label(heading, text="●  CORE ONLINE  /  PERSONAL INTELLIGENCE", bg=self.BACKGROUND,
-                 fg=self.ACCENT, font=("Segoe UI", 8, "bold")).pack(anchor="w", pady=(3, 0))
-        mode_card = tk.Frame(header, bg=self.PANEL, padx=10, pady=7)
-        mode_card.grid(row=0, column=2, sticky="e")
-        tk.Label(mode_card, text="ENGINE", bg=self.PANEL, fg=self.MUTED,
-                 font=("Segoe UI", 8, "bold")).pack(side="left", padx=(0, 8))
-        self.mode_picker = self.ttk.Combobox(
-            mode_card, textvariable=self.mode, values=("auto", "local", "cloud"),
-            state="readonly", width=8, style="Alfred.TCombobox")
-        self.mode_picker.pack(side="left")
-        self.mode_picker.bind("<<ComboboxSelected>>", self._mode_changed)
-
-        chat_panel = tk.Frame(main, bg=self.PANEL, highlightthickness=1,
-                              highlightbackground=self.BORDER)
-        chat_panel.grid(row=1, column=0, sticky="nsew")
-        chat_panel.grid_columnconfigure(0, weight=1)
-        chat_panel.grid_rowconfigure(0, weight=1)
-        transcript_frame = tk.Frame(chat_panel, bg=self.PANEL)
-        transcript_frame.grid(row=0, column=0, sticky="nsew", padx=22, pady=16)
-        transcript_frame.grid_columnconfigure(0, weight=1)
-        transcript_frame.grid_rowconfigure(0, weight=1)
-        self.transcript = tk.Text(
-            transcript_frame, wrap="word", state="disabled", bg=self.PANEL,
-            fg=self.TEXT, insertbackground=self.TEXT, relief="flat", borderwidth=0,
-            padx=8, pady=8, font=("Segoe UI", 11), spacing1=4, spacing3=8,
-            selectbackground="#34506a")
-        self.transcript.grid(row=0, column=0, sticky="nsew")
-        # A thin native canvas scrollbar avoids Windows' bright system arrows.
-        scrollbar = tk.Canvas(transcript_frame, width=8, bg=self.PANEL,
-                              highlightthickness=0, bd=0)
-        scrollbar.grid(row=0, column=1, sticky="ns", padx=(5, 0))
-        def draw_scroll(first, last):
-            scrollbar.delete("all")
-            h = max(1, scrollbar.winfo_height())
-            if float(last) - float(first) < 0.999:
-                scrollbar.create_line(4, float(first)*h+2, 4, float(last)*h-2,
-                                      fill=self.MUTED, width=3, capstyle="round")
-        def scroll_click(event):
-            h = max(1, scrollbar.winfo_height())
-            self.transcript.yview_moveto(max(0, min(1, event.y/h)))
-        scrollbar.bind("<Button-1>", scroll_click)
-        scrollbar.bind("<B1-Motion>", scroll_click)
-        self.transcript.configure(yscrollcommand=draw_scroll)
-
-        self.transcript.tag_configure(
-            "assistant_name", foreground=self.ACCENT,
-            font=("Segoe UI Semibold", 10, "bold"), spacing1=14, spacing3=5,
-        )
-        self.transcript.tag_configure(
-            "user_name", foreground="#9fcaff",
-            font=("Segoe UI Semibold", 10, "bold"), spacing1=14, spacing3=5,
-        )
-        self.transcript.tag_configure(
-            "assistant_body", foreground=self.TEXT,
-            font=("Segoe UI", 11), lmargin1=3, lmargin2=3, spacing3=10,
-        )
-        self.transcript.tag_configure(
-            "user_body", foreground="#dceaff",
-            font=("Segoe UI", 11), lmargin1=3, lmargin2=3, spacing3=12,
-        )
-        self.transcript.tag_configure(
-            "system_body", foreground=self.MUTED,
-            font=("Segoe UI", 9, "italic"), lmargin1=3, lmargin2=3, spacing3=9,
-        )
-        self.transcript.tag_configure(
-            "heading1", foreground=self.ACCENT,
-            font=("Segoe UI Semibold", 13, "bold"), spacing1=10, spacing3=5,
-        )
-        self.transcript.tag_configure(
-            "heading2", foreground=self.TEXT,
-            font=("Segoe UI Semibold", 11, "bold"), spacing1=8, spacing3=4,
-        )
-        self.transcript.tag_configure(
-            "inline_bold", font=("Segoe UI Semibold", 10, "bold"),
-        )
-        self.transcript.tag_configure(
-            "inline_italic", font=("Segoe UI", 10, "italic"),
-        )
-        self.transcript.tag_configure(
-            "inline_code", foreground="#b9edff", background=self.PANEL_LIGHT,
-            font=("Consolas", 9),
-        )
-        self.transcript.tag_configure(
-            "code_block", foreground="#c8e7ff", background="#091321",
-            font=("Consolas", 9), lmargin1=12, lmargin2=12,
-            rmargin=10, spacing1=3, spacing3=5,
-        )
-        self.transcript.tag_configure(
-            "list_marker", foreground=self.ACCENT,
-            font=("Segoe UI Semibold", 10, "bold"),
-        )
-        self.transcript.tag_configure("separator", foreground=self.BORDER)
-
-        composer_shell = tk.Frame(
-            main, bg=self.SIDEBAR, highlightthickness=1,
-            highlightbackground=self.BORDER,
-        )
-        composer_shell.grid(row=2, column=0, sticky="ew", pady=(14, 0))
-        composer_shell.grid_columnconfigure(0, weight=1)
-        composer_top = tk.Frame(composer_shell, bg=self.PANEL)
-        composer_top.grid(row=0, column=0, sticky="ew", padx=14, pady=(10, 0))
-        tk.Label(
-            composer_top, text="MESSAGE ALFRED", bg=self.SIDEBAR,
-            fg=self.MUTED, font=("Segoe UI", 7, "bold"),
-        ).pack(side="left")
-        tk.Label(
-            composer_top, text="ENTER TO SEND", bg=self.SIDEBAR,
-            fg="#607796", font=("Segoe UI", 7, "bold"),
-        ).pack(side="right")
-
-        composer = tk.Frame(composer_shell, bg=self.SIDEBAR)
-        composer.grid(row=1, column=0, sticky="ew", padx=12, pady=(6, 12))
-        composer.grid_columnconfigure(0, weight=1)
-        self.input = tk.Entry(
-            composer, bg=self.PANEL_LIGHT, fg=self.TEXT,
-            insertbackground=self.TEXT, relief="flat", bd=0,
-            font=("Segoe UI", 11), highlightthickness=1,
-            highlightbackground=self.BORDER, highlightcolor=self.ACCENT,
-        )
-        self.input.grid(row=0, column=0, sticky="ew", ipady=13, padx=(0, 10))
-        self.input.bind("<Return>", self._send_message)
-        self.send_button = tk.Button(
-            composer, text="Send  ➤", command=self._send_message,
-            bg=self.ACCENT, fg="#041523", activebackground="#9beaff",
-            activeforeground="#041523", relief="flat", bd=0,
-            font=("Segoe UI Semibold", 10, "bold"), padx=20, pady=12,
-            cursor="hand2",
-        )
-        self.send_button.grid(row=0, column=1)
-
-        status_bar = tk.Frame(main, bg=self.BACKGROUND)
-        status_bar.grid(row=3, column=0, sticky="ew", pady=(10, 0))
-        tk.Label(
-            status_bar, textvariable=self.status, bg=self.BACKGROUND,
-            fg=self.MUTED, font=("Segoe UI", 8, "bold"),
-        ).pack(side="left")
-        tk.Label(
-            status_bar, text="ALFRED  ·  DHARANI DHARAN K.S.",
-            bg=self.BACKGROUND, fg="#607796", font=("Segoe UI", 8),
-        ).pack(side="right")
-
-    def _draw_command_rail(self, canvas, width):
-        """Redraw a thin, segmented instrument line only when resized."""
-        canvas.delete("all")
-        if width < 1:
-            return
-        canvas.create_line(0, 4, width, 4, fill=self.BORDER)
-        canvas.create_line(0, 4, min(110, width), 4, fill=self.ACCENT, width=2)
-        for x in range(118, min(width, 220), 12):
-            canvas.create_line(x, 2, x + 5, 6, fill="#3886a6")
-
-    def _section_label(self, parent, text, row):
-        self.tk.Label(
-            parent, text=text, bg=self.SIDEBAR, fg="#71819d",
-            font=("Segoe UI", 8, "bold"),
-        ).grid(row=row, column=0, sticky="w", padx=22, pady=(10, 8))
-
-    def _sidebar_button(self, parent, text, command, row, primary=False):
-        bg = self.ACCENT_DARK if primary else self.SIDEBAR
-        fg = self.ACCENT if primary else "#c3cee0"
-        button = self.tk.Button(
-            parent, text=text, command=command, anchor="w",
-            bg=bg, fg=fg, activebackground=self.PANEL_LIGHT,
-            activeforeground=self.TEXT, relief="flat", bd=0,
-            font=("Segoe UI", 9, "bold" if primary else "normal"),
-            padx=13, pady=11, cursor="hand2",
-        )
-        button.grid(row=row, column=0, sticky="ew", padx=13, pady=2)
-        return button
-
     def _insert_inline_markup(self, text, tags):
         """Render basic bold, italic, and inline-code spans without markers."""
         pattern = re.compile(r"(\*\*.+?\*\*|`[^`]+`|\*[^*\n]+\*)")
@@ -826,48 +1295,9 @@ class AlfredDesktopApp:
             self._insert_inline_markup(line, base_tags)
             self.transcript.insert("end", "\n", base_tags)
 
-    def _append_message(self, sender, message, kind="assistant"):
-        self.transcript.configure(state="normal")
-        name_tag = "user_name" if kind == "user" else "assistant_name"
-        body_tag = "user_body" if kind == "user" else (
-            "system_body" if kind == "system" else "assistant_body"
-        )
-        self.transcript.insert("end", f"{sender}\n", name_tag)
-        self._insert_formatted_body(message, (body_tag,))
-        self.transcript.configure(state="disabled")
-        self.transcript.see("end")
-
-    def _set_busy(self, busy):
-        self.busy = busy
-        self.send_button.configure(state="disabled" if busy else "normal")
-        self.status.set("WORKING · PLEASE WAIT" if busy else "READY · LOCAL + CLOUD ROUTING")
-
-    def _send_message(self, _event=None):
-        if self.busy:
-            return "break"
-        message = self.input.get().strip()
-        if not message:
-            return "break"
-        self.input.delete(0, "end")
-        self._append_message("YOU", message, "user")
-        self._set_busy(True)
-        threading.Thread(
-            target=self._process_message,
-            args=(message, self.mode.get()),
-            daemon=True,
-        ).start()
-        return "break"
-
-    def _process_message(self, message, mode):
-        try:
-            response = self._handle_command(message, mode)
-            if response is None:
-                from ai_engine.ai_router import ask_ai
-                response = ask_ai(message, model=mode, on_chunk=lambda chunk: self.messages.put(("chunk", chunk)))
-            self.messages.put(("response", str(response)))
-        except Exception as error:
-            self.messages.put(("error", f"{type(error).__name__}: {error}"))
-
+    # ------------------------------------------------------------------
+    # Commands and quick actions (unchanged behaviour)
+    # ------------------------------------------------------------------
     def _handle_command(self, message, current_mode=None):
         lowered = message.casefold().strip()
 
@@ -1033,47 +1463,6 @@ class AlfredDesktopApp:
             )
         return None
 
-    def _poll_messages(self):
-        try:
-            while True:
-                kind, message = self.messages.get_nowait()
-                if kind == "mode":
-                    self.mode.set(message)
-                    self.status.set(f"AI MODE · {message.upper()}")
-                    self._append_message("PRIVACY", mode_notice(message), "system")
-                    continue
-                if kind == "chunk":
-                    self.transcript.configure(state="normal")
-                    if not getattr(self, "_stream_active", False):
-                        self.transcript.mark_set("stream_start", "end-1c")
-                        self.transcript.mark_gravity("stream_start", "left")
-                        self.transcript.insert("end", "ALFRED\n", "assistant_name")
-                        self._stream_active = True
-                    self.transcript.insert("end", message, "assistant_body")
-                    self.transcript.configure(state="disabled")
-                    self.transcript.see("end")
-                    continue
-                if getattr(self, "_stream_active", False):
-                    self.transcript.configure(state="normal")
-                    self.transcript.delete("stream_start", "end-1c")
-                    self.transcript.mark_unset("stream_start")
-                    self.transcript.configure(state="disabled")
-                    self._stream_active = False
-                self._append_message(
-                    "ALFRED" if kind == "response" else "SYSTEM",
-                    message,
-                    "assistant" if kind == "response" else "system",
-                )
-                self._set_busy(False)
-        except queue.Empty:
-            pass
-        self.root.after(100, self._poll_messages)
-
-    def _mode_changed(self, _event=None):
-        self.status.set(f"AI MODE · {self.mode.get().upper()}")
-        self._append_message("SYSTEM", f"AI mode changed to {self.mode.get().upper()}.", "system")
-        self._append_message("PRIVACY", mode_notice(self.mode.get()), "system")
-
     def _run_quick_action(self, command):
         if self.busy:
             return
@@ -1115,11 +1504,90 @@ class AlfredDesktopApp:
 
         threading.Thread(target=work, daemon=True).start()
 
+    def _poll_messages(self):
+        try:
+            while True:
+                kind, message = self.messages.get_nowait()
+                if kind == "mode":
+                    self.mode.set(message)
+                    self.status.set(f"AI MODE · {message.upper()}")
+                    self._append_message("PRIVACY", mode_notice(message), "system")
+                    continue
+                if kind == "route":
+                    self.stage.set_info(route=str(message).upper())
+                    continue
+                if kind == "memory_count":
+                    self._memory_count = message
+                    self.stage.set_info(memory=self._memory_text())
+                    continue
+                if kind == "diagnostics":
+                    self._diagnostics = message
+                    for _label, _status, _level, extra in message:
+                        if extra is not None:
+                            self._memory_count = extra
+                            self.stage.set_info(memory=self._memory_text())
+                    continue
+                if kind == "chunk":
+                    self._stream_chunk(message)
+                    continue
+                streamed = self._end_stream()
+                if self._sent_at is not None:
+                    self.latency_text.set(
+                        f"LAST RESPONSE  {time.perf_counter() - self._sent_at:.1f} s")
+                    self._sent_at = None
+                if kind == "response":
+                    # Text that already streamed in live is not typed out again.
+                    self._append_message(
+                        "ALFRED", message, "assistant", animate=not streamed)
+                else:
+                    self._append_message("SYSTEM  /  FAULT", message, "alert")
+                self._set_busy(False)
+                if kind != "response":
+                    self._flash_alert()
+        except queue.Empty:
+            pass
+        self.root.after(100, self._poll_messages)
+
+    def _stream_chunk(self, text):
+        """Show local-model output live as it is generated."""
+        t = self.transcript
+        at_bottom = t.yview()[1] >= 0.97
+        t.configure(state="normal")
+        if not self._stream_active:
+            self._finish_reveal()
+            t.mark_set("stream_start", "end-1c")
+            t.mark_gravity("stream_start", "left")
+            t.insert("end", "» ALFRED\n", "assistant_name")
+            self._stream_active = True
+            self._set_core_state("speaking")
+        t.insert("end", text, "assistant_body")
+        t.configure(state="disabled")
+        if at_bottom:
+            t.see("end")
+
+    def _end_stream(self):
+        """Remove the raw streamed text so the formatted reply can replace it."""
+        if not getattr(self, "_stream_active", False):
+            return False
+        t = self.transcript
+        t.configure(state="normal")
+        t.delete("stream_start", "end-1c")
+        t.mark_unset("stream_start")
+        t.configure(state="disabled")
+        self._stream_active = False
+        return True
+
+    def _mode_changed(self, _event=None):
+        self.status.set(f"AI MODE · {self.mode.get().upper()}")
+        self._append_message("SYSTEM", f"AI mode changed to {self.mode.get().upper()}.", "system")
+        self._append_message("PRIVACY", mode_notice(self.mode.get()), "system")
+
     def _new_chat(self):
         if self.busy:
             return
         from ai_engine.local_ai import reset_conversation_history
         reset_conversation_history()
+        self._cancel_reveal()
         self.transcript.configure(state="normal")
         self.transcript.delete("1.0", "end")
         self.transcript.configure(state="disabled")
@@ -1128,6 +1596,7 @@ class AlfredDesktopApp:
             "New conversation started. Your saved long-term memories remain unchanged.",
             "assistant",
         )
+        self._settle_core_state()
         self.input.focus_set()
 
 

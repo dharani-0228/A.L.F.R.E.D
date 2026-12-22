@@ -172,15 +172,29 @@ def inspect_window(
                 raise UIInspectionError("No active window was found.")
         else:
             candidates = desktop.windows()
-            window = next(
-                (
+            requested = title.strip().casefold()
+            exact_matches = [
+                item for item in candidates
+                if _window_title(item).casefold() == requested
+            ]
+            if exact_matches:
+                matches = exact_matches
+            else:
+                # Partial matching makes titles practical to use when apps add
+                # document names or unsaved markers around their app name.
+                matches = [
                     item for item in candidates
-                    if _window_title(item).casefold() == title.strip().casefold()
-                ),
-                None,
-            )
-            if window is None:
+                    if requested in _window_title(item).casefold()
+                ]
+            if len(matches) > 1:
+                titles = sorted(_window_title(item) for item in matches)
+                raise UIInspectionError(
+                    "Multiple windows matched "
+                    f"'{title.strip()}': " + ", ".join(titles)
+                )
+            if not matches:
                 raise UIInspectionError(f"No open window matched: {title.strip()}")
+            window = matches[0]
 
         actual_title = _window_title(window) or "Untitled window"
         controls = []

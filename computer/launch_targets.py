@@ -89,7 +89,9 @@ def open_target(name):
     # Plain names may refer to a user file or folder, not an application.
     if not explicit_web:
         try:
-            matches = find_items(name, include_drives=True)
+            # Keep fallback lookup inside the user profile. A broad drive-root
+            # scan is expensive and can stall application launching.
+            matches = find_items(name, include_drives=False)
             if len(matches) == 1:
                 return open_item(matches[0])
             if matches:

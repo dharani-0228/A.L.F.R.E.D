@@ -20,7 +20,7 @@ def search_roots(include_drives=True):
     return roots
 
 
-def find_items(name, kind=None, roots=None, limit=20, include_drives=True):
+def find_items(name, kind=None, roots=None, limit=20, include_drives=True, partial=False):
     """Find exact names (or file stems), preferring bounded user-area searches."""
     if not isinstance(name, str) or not name.strip():
         return []
@@ -48,7 +48,7 @@ def find_items(name, kind=None, roots=None, limit=20, include_drives=True):
             continue
         # Home can be searched more deeply. Drive-root fallback is deliberately
         # shallow and bounded to avoid freezing the assistant on large disks.
-        max_depth = 12 if root == Path.home() else 5
+        max_depth = 20 if root == Path.home() else 12
         visited_count = 0
         for current_root, directories, files in os.walk(
             root, topdown=True, followlinks=False, onerror=lambda _error: None
@@ -82,7 +82,8 @@ def find_items(name, kind=None, roots=None, limit=20, include_drives=True):
                 if _is_sensitive_name(entry) or entry.startswith("."):
                     continue
                 path = current_path / entry
-                if entry.casefold() == query or (not is_dir and path.stem.casefold() == query):
+                if (entry.casefold() == query or (not is_dir and path.stem.casefold() == query)
+                    or (partial and query in entry.casefold())):
                     matches[os.path.normcase(str(path))] = path
                     if len(matches) >= limit:
                         return list(matches.values())

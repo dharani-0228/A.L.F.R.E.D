@@ -7,7 +7,7 @@ from computer.app_discovery import (
     find_application_shortcut, open_discovered_application,
     open_registered_application,
 )
-from computer.web_sites import resolve_website
+from computer.web_sites import resolve_website, website_search_url
 from computer.item_discovery import parse_item_request, find_items, open_item
 from computer.file_access import FileAccessError
 from pathlib import Path
@@ -97,6 +97,16 @@ def open_target(name):
         except FileAccessError as error:
             return str(error)
     url = resolve_website(name)
+    if not url and explicit_web:
+        search_url = website_search_url(name)
+        if not search_url:
+            return "Please specify a website name."
+        try:
+            if webbrowser.open(search_url, new=2):
+                return f"Searching the web for the official {name} website."
+            return "Could not open the browser."
+        except webbrowser.Error as error:
+            return f"Could not open browser: {error}"
     if url:
         # Do not silently substitute a website for an app with the same name.
         if not explicit_web and "." not in lower:

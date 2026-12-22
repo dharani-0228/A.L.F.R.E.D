@@ -129,11 +129,23 @@ def discover_registered_apps() -> list[dict]:
 
 
 def find_registered_app(name: str, entries=None):
-    """Find an exact registered name; do not guess between different apps."""
+    """Resolve an installed app by exact name or unique whole-word match."""
+    import re
     requested = _normalize_app_name(name)
+    if not requested:
+        return None
     entries = discover_registered_apps() if entries is None else entries
-    matches = {e["AppID"] for e in entries
-               if _normalize_app_name(e["Name"]) == requested and e["AppID"]}
+    valid = [e for e in entries if e.get("Name") and e.get("AppID")]
+    exact = {e["AppID"] for e in valid
+             if _normalize_app_name(e["Name"]) == requested}
+    if exact:
+        return next(iter(exact)) if len(exact) == 1 else None
+    # Match complete words, not arbitrary substrings (e.g. 'word' in 'password').
+    words = set(re.findall(r"\\w+", requested))
+    if not words:
+        return None
+    matches = {e["AppID"] for e in valid
+               if words <= set(re.findall(r"\\w+", _normalize_app_name(e["Name"])))}
     return next(iter(matches)) if len(matches) == 1 else None
 
 

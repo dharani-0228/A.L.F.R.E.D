@@ -29,7 +29,7 @@ def main():
     print("Cloud AI: Groq")
     print(f"AI mode: {current_mode.upper()}")
     print("Commands: mode local | mode cloud | mode auto")
-    print("Files: find file <name> | read file <path> | open file <path>")
+    print("Files: find file <name> | find folder <name> | read file <path> | open <name or path>")
     print("Screen: read screen | find text <phrase> | find icon <template image name>")
     print("Screen summary: understand screen | find target <name>")
     print("Windows: list windows | inspect active window | inspect window <title>")
@@ -295,11 +295,26 @@ def main():
                     if voice_enabled:
                         speak(f"I found {len(matches)} matching files. The paths are displayed on screen.")
                 else:
-                    print("ALFRED: I couldn't find any matching files on C: or D:.")
+                    print("ALFRED: I couldn't find matching files in the searched locations.")
                     if voice_enabled:
                         speak("I couldn't find any matching files.")
             except FileAccessError as error:
                 print(f"ALFRED: {error}")
+            continue
+
+        if lowered_message == "find folder" or lowered_message.startswith("find folder "):
+            from computer.item_discovery import find_items
+            query = user_message[len("find folder"):].strip().strip('"')
+            if not query:
+                print("ALFRED: Provide part of a folder name.")
+                continue
+            matches = find_items(query, kind="folder", partial=True)
+            if matches:
+                for index, match in enumerate(matches, start=1):
+                    print(f"{index}. {match}")
+                print("ALFRED: Use the full path with 'open folder' to open one.")
+            else:
+                print("ALFRED: No matching folder found in the searched locations.")
             continue
 
         if lowered_message == "read file" or lowered_message.startswith("read file "):

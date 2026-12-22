@@ -64,8 +64,10 @@ def respond_to_message(
         report_route("local")
         route = ["local"]
         def selected_route(selected):
+            previous = route[0]
             route[0] = selected
-            report_route(selected)
+            if selected != previous:
+                report_route(selected)
 
         response = ai_function(
             contextual_message,

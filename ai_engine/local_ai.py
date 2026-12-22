@@ -3,7 +3,7 @@ import urllib.request
 import urllib.error
 
 from ai_engine.ollama_service import start_ollama_after_connection_error
-from core.personality import ALFRED_PERSONALITY
+from core.personality import personality_with_current_time
 from memory.long_term_memory import search_memories
 
 
@@ -42,7 +42,7 @@ def ask_local_ai(message, on_chunk=None):
                 memory_context += f"- {record[1]}\n"
 
         # Combine personality and relevant saved memories.
-        system_prompt = ALFRED_PERSONALITY + memory_context
+        system_prompt = personality_with_current_time() + memory_context
 
         messages = [
             {

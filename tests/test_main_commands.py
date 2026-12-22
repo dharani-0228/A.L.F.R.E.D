@@ -67,3 +67,27 @@ def test_find_icon_command_reports_no_reliable_match(monkeypatch, capsys):
     main_module.main()
 
     assert "couldn't find a reliable match" in capsys.readouterr().out
+
+
+def test_list_apps_command_uses_discovery_and_does_not_call_ai(monkeypatch, capsys):
+    run_commands(monkeypatch, ["list apps", "exit"])
+    calls = []
+    monkeypatch.setattr(
+        main_module,
+        "discover_all_applications",
+        lambda: calls.append("discover") or ["Calculator", "Notepad"],
+    )
+    monkeypatch.setattr(
+        main_module,
+        "ask_ai",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("list apps must not be sent to AI")
+        ),
+    )
+
+    main_module.main()
+
+    output = capsys.readouterr().out
+    assert calls == ["discover"]
+    assert "Calculator" in output
+    assert "Notepad" in output

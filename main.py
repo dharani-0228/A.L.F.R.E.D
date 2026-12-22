@@ -1,5 +1,5 @@
 from ai_engine.ai_router import ask_ai
-from computer.app_discovery import open_discovered_application
+from computer.app_discovery import discover_all_applications
 from computer.file_access import FileAccessError, search_files, open_file, read_text_file
 from computer.visual_detection import VisualDetectionError, find_template_on_screen
 from memory.memory_suggestions import detect_memory_suggestion
@@ -29,9 +29,10 @@ def main():
     print("Cloud AI: Groq")
     print(f"AI mode: {current_mode.upper()}")
     print("Commands: mode local | mode cloud | mode auto")
-    print("Files: find file <name> | read file <path> | open file <path>")
+    print("Files: find file <name> | find folder <name> | read file <path> | open <name or path>")
     print("Screen: read screen | find text <phrase> | find icon <template image name>")
-    print("Screen summary: understand screen | understand window <title>")
+    print("Screen summary: understand screen | find target <name>")
+    print("Apps: list apps")
     print("Windows: list windows | inspect active window | inspect window <title>")
     print("Memory: remember: <information>")
     print("Categorized: remember preference: <information>")
@@ -83,6 +84,25 @@ def main():
             print("ALFRED: Voice mode deactivated. Keyboard mode restored.")
             continue
 
+        if user_message.lower() in ("list apps", "list applications", "installed apps"):
+            try:
+                applications = discover_all_applications()
+                if applications:
+                    visible = applications[:100]
+                    print(f"ALFRED: I found {len(applications)} installed application(s):")
+                    for index, application in enumerate(visible, start=1):
+                        print(f"{index}. {application}")
+                    if len(applications) > len(visible):
+                        print(f"...and {len(applications) - len(visible)} more application(s).")
+                    if voice_enabled:
+                        speak(f"I found {len(applications)} applications. Their names are displayed on screen.")
+                else:
+                    print("ALFRED: I couldn't find any Start Menu or registered applications.")
+            except Exception as error:
+                print(f"ALFRED: Application discovery failed: {error}")
+            continue
+
+
         # Find a known icon visually; this reports a location but never clicks.
         if user_message.lower() == "find icon" or user_message.lower().startswith("find icon "):
             template_name = user_message[len("find icon"):].strip().strip('"')
@@ -108,32 +128,66 @@ def main():
                 print(f"ALFRED: {error}")
             continue
 
+        # Identify a named screen target without activating it.
+        if user_message.lower().startswith("find target "):
+            from computer.screen_targets import identify_targets
+            from computer.screen_understanding import understand_screen
+            query = user_message[len("find target "):].strip().strip('"')
+            try:
+                result = identify_targets(understand_screen(), query)
+                if not result["candidates"]:
+                    print("ALFRED: No matching target found.")
+                else:
+                    for item in result["candidates"]:
+                        pos = item["bounds"]
+                        location = f" at ({pos['center_x']}, {pos['center_y']})" if pos else ""
+                        print(f"ALFRED: {item['name']} [{item['source']}, {item['type'] or 'text'}]{location}")
+                    if result["ambiguous"]:
+                        print("ALFRED: Multiple equally ranked matches; please specify which one.")
+                print("ALFRED: Read-only results; no control was activated.")
+            except Exception as error:
+                print(f"ALFRED: Could not identify target: {error}")
+            continue
+
         # Build one local, read-only report from OCR, UI Automation and known icons.
         if user_message.lower() == "understand screen":
             try:
                 from computer.screen_understanding import understand_screen
                 report = understand_screen()
-                from computer.screen_explanation import explain_screen
-                print("ALFRED:", explain_screen(report))
-                continue
+                print("ALFRED: Local screen understanding report")
+                ocr = report["ocr"]
+                print(f"OCR: {ocr['status']} ({ocr.get('word_count', 0)} words, {ocr.get('line_count', 0)} lines)")
+                if ocr.get("error"):
+                    print(f"  {ocr['error']}")
+                for line in ocr.get("lines", []):
+                    print(f"  ({line['left']}, {line['top']}) [{line['confidence']:.0f}%] {line['text']}")
+                if ocr.get("truncated"):
+                    print("  Additional OCR lines were omitted from this report.")
+
+                window = report["window"]
+                print(f"Active window: {window['status']} — {window.get('window') or 'unknown'}")
+                if window.get("error"):
+                    print(f"  {window['error']}")
+                for control in window.get("controls", []):
+                    bounds = control.get("bounds")
+                    position = f" at ({bounds['center_x']}, {bounds['center_y']})" if bounds else ""
+                    name = control.get("name") or "(unnamed)"
+                    print(f"  {control['control_type']}: {name} | enabled={control['enabled']}{position}")
+                if window.get("truncated"):
+                    print("  Additional UI controls were omitted from this report.")
+
+                icons = report["icons"]
+                print(f"Known icons: {icons['status']} ({icons.get('templates_checked', 0)} template(s) checked)")
+                for match in icons.get("matches", []):
+                    center = match["center"]
+                    print(f"  {match['template']} at ({center['x']}, {center['y']}) [{match['confidence']:.0%}]")
+                for error in icons.get("errors", []):
+                    print(f"  {error}")
+                if icons.get("error"):
+                    print(f"  {icons['error']}")
+                print("ALFRED: This report is local and read-only. No controls were activated.")
             except Exception as error:
                 print(f"ALFRED: Screen understanding failed: {type(error).__name__}: {error}")
-            continue
-
-        # Explain a selected window using local UI metadata, not the active desktop.
-        if user_message.lower() == "understand window" or user_message.lower().startswith("understand window "):
-            title = user_message[len("understand window"):].strip().strip('"')
-            if not title:
-                print("ALFRED: Specify a window title, e.g. 'understand window Notepad'.")
-                continue
-            try:
-                from computer.ui_inspection import inspect_window
-                from computer.screen_explanation import explain_screen
-                result = inspect_window(title)
-                report = {"window": result}
-                print("ALFRED:", explain_screen(report))
-            except Exception as error:
-                print(f"ALFRED: Window understanding failed: {error}")
             continue
 
         # Read screen text locally with OCR; screenshots remain in memory.
@@ -261,11 +315,26 @@ def main():
                     if voice_enabled:
                         speak(f"I found {len(matches)} matching files. The paths are displayed on screen.")
                 else:
-                    print("ALFRED: I couldn't find any matching files on C: or D:.")
+                    print("ALFRED: I couldn't find matching files in the searched locations.")
                     if voice_enabled:
                         speak("I couldn't find any matching files.")
             except FileAccessError as error:
                 print(f"ALFRED: {error}")
+            continue
+
+        if lowered_message == "find folder" or lowered_message.startswith("find folder "):
+            from computer.item_discovery import find_items
+            query = user_message[len("find folder"):].strip().strip('"')
+            if not query:
+                print("ALFRED: Provide part of a folder name.")
+                continue
+            matches = find_items(query, kind="folder", partial=True)
+            if matches:
+                for index, match in enumerate(matches, start=1):
+                    print(f"{index}. {match}")
+                print("ALFRED: Use the full path with 'open folder' to open one.")
+            else:
+                print("ALFRED: No matching folder found in the searched locations.")
             continue
 
         if lowered_message == "read file" or lowered_message.startswith("read file "):
@@ -281,28 +350,11 @@ def main():
                 print(f"ALFRED: {error}")
             continue
 
-        if lowered_message == "open file" or lowered_message.startswith("open file "):
-            path = user_message[len("open file"):].strip().strip('"')
-            if not path:
-                print("ALFRED: Provide the full path of the file to open.")
-                continue
-            try:
-                result = open_file(path)
-                print("ALFRED:", result)
-                if voice_enabled:
-                    speak(result)
-            except FileAccessError as error:
-                print(f"ALFRED: {error}")
-            continue
-
-        # Open applications found in the Windows Start Menu.
+        # Resolve apps, known folders and websites before conversational AI.
         command_parts = user_message.strip().split(maxsplit=1)
-        if (
-            len(command_parts) == 2
-            and command_parts[0].lower() in ("open", "launch", "start")
-        ):
-            application_name = command_parts[1].strip()
-            result = open_discovered_application(application_name)
+        if len(command_parts) == 2 and command_parts[0].lower() in ("open", "launch", "start"):
+            from computer.launch_targets import open_target
+            result = open_target(command_parts[1])
             print("ALFRED:", result)
             if voice_enabled:
                 try:
@@ -426,7 +478,31 @@ def main():
 
         print("\nALFRED: Thinking...")
 
-        response = ask_ai(user_message, model=current_mode)
+        from computer.screen_context import (
+            is_screen_related_request,
+            build_screen_context_prompt,
+        )
+        if is_screen_related_request(user_message):
+            if current_mode == "cloud":
+                response = (
+                    "I keep screen content local for privacy. Switch to Auto or Local "
+                    "mode before asking me about the current page or application."
+                )
+            else:
+                try:
+                    from computer.screen_understanding import understand_screen
+                    screen_report = understand_screen()
+                    contextual_message = build_screen_context_prompt(
+                        user_message, screen_report
+                    )
+                    response = ask_ai(contextual_message, model="local")
+                except Exception as error:
+                    response = (
+                        "I couldn't inspect the current screen locally: "
+                        f"{type(error).__name__}: {error}"
+                    )
+        else:
+            response = ask_ai(user_message, model=current_mode)
 
         print("\nALFRED:", response)
         if voice_enabled:

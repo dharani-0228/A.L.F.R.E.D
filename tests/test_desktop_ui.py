@@ -413,3 +413,102 @@ def test_command_rail_handles_resize():
     app._draw_command_rail(canvas, 180)
     assert canvas.lines
     assert all(0 <= x <= 180 for line in canvas.lines for x in line[::2])
+
+
+def test_list_apps_command_includes_registered_applications(monkeypatch):
+    app = object.__new__(AlfredDesktopApp)
+    monkeypatch.setattr(
+        "computer.app_discovery.discover_all_applications",
+        lambda: ["Calculator", "Notepad"],
+    )
+
+    result = app._handle_command("list apps")
+
+    assert "Calculator" in result
+    assert "Notepad" in result
+
+
+def test_open_command_uses_shared_app_website_and_folder_resolver(monkeypatch):
+    app = object.__new__(AlfredDesktopApp)
+    calls = []
+    monkeypatch.setattr(
+        "computer.launch_targets.open_target",
+        lambda name: calls.append(name) or f"Resolved {name}.",
+    )
+
+    result = app._handle_command("open whatsapp in web")
+
+    assert result == "Resolved whatsapp in web."
+    assert calls == ["whatsapp in web"]
+
+
+def test_find_folder_command_uses_partial_folder_discovery(monkeypatch, tmp_path):
+    app = object.__new__(AlfredDesktopApp)
+    folder = tmp_path / "College Projects"
+    monkeypatch.setattr(
+        "computer.item_discovery.find_items",
+        lambda query, **kwargs: [folder] if query == "projects" and kwargs.get("kind") == "folder" else [],
+    )
+
+    result = app._handle_command("find folder projects")
+
+    assert str(folder) in result
+
+
+def test_screen_related_chat_uses_local_ai_in_auto_mode(monkeypatch):
+    import queue
+
+    app = object.__new__(AlfredDesktopApp)
+    app.messages = queue.Queue()
+    app._handle_command = lambda *_args: None
+    app._refresh_memory_count = lambda: None
+    prompts = []
+
+    monkeypatch.setattr(
+        "computer.screen_context.is_screen_related_request", lambda _message: True
+    )
+    monkeypatch.setattr(
+        "computer.screen_context.build_screen_context_prompt",
+        lambda message, _report: "LOCAL CONTEXT: " + message,
+    )
+    monkeypatch.setattr(
+        "computer.screen_understanding.understand_screen", lambda: {"window": {}}
+    )
+    monkeypatch.setattr(
+        "ai_engine.ai_router.ask_ai",
+        lambda prompt, **kwargs: prompts.append((prompt, kwargs["model"])) or "Answered locally.",
+    )
+
+    app._process_message("What is on this website?", "auto")
+
+    assert prompts == [("LOCAL CONTEXT: What is on this website?", "local")]
+    queued = []
+    while not app.messages.empty():
+        queued.append(app.messages.get_nowait())
+    assert ("route", "local") in queued
+    assert ("response", "Answered locally.") in queued
+
+
+def test_screen_related_chat_does_not_capture_or_send_screen_in_cloud_mode(monkeypatch):
+    import queue
+
+    app = object.__new__(AlfredDesktopApp)
+    app.messages = queue.Queue()
+    app._handle_command = lambda *_args: None
+    app._refresh_memory_count = lambda: None
+
+    monkeypatch.setattr(
+        "computer.screen_context.is_screen_related_request", lambda _message: True
+    )
+    monkeypatch.setattr(
+        "computer.screen_understanding.understand_screen",
+        lambda: (_ for _ in ()).throw(AssertionError("cloud mode must not capture the screen")),
+    )
+
+    app._process_message("What is on this website?", "cloud")
+
+    queued = []
+    while not app.messages.empty():
+        queued.append(app.messages.get_nowait())
+    assert ("route", "privacy") in queued
+    assert any(kind == "response" and "keep screen content local" in message for kind, message in queued)

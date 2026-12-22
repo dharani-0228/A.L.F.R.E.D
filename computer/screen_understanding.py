@@ -7,8 +7,14 @@ capture or OCR is unavailable. Nothing is clicked, typed, saved, or uploaded.
 
 from __future__ import annotations
 
+import math
 
-def understand_screen(max_lines: int = 40, max_controls: int = 80) -> dict:
+
+def understand_screen(
+    max_lines: int = 40,
+    max_controls: int = 80,
+    max_templates: int = 20,
+) -> dict:
     """Collect OCR lines, active-window controls, and known icon matches.
 
     Each layer reports its own status. A failure in one optional layer does
@@ -18,6 +24,8 @@ def understand_screen(max_lines: int = 40, max_controls: int = 80) -> dict:
         raise ValueError("max_lines must be a whole number from 1 to 200.")
     if isinstance(max_controls, bool) or not isinstance(max_controls, int) or not 1 <= max_controls <= 200:
         raise ValueError("max_controls must be a whole number from 1 to 200.")
+    if isinstance(max_templates, bool) or not isinstance(max_templates, int) or not 1 <= max_templates <= 100:
+        raise ValueError("max_templates must be a whole number from 1 to 100.")
 
     report = {
         "screenshot_available": False,
@@ -41,10 +49,27 @@ def understand_screen(max_lines: int = 40, max_controls: int = 80) -> dict:
             from computer.screen_vision import read_text_from_image, group_words_into_lines
             words = read_text_from_image(image)
             lines = group_words_into_lines(words)
+            confidences = [
+                float(word["confidence"])
+                for word in words
+                if isinstance(word.get("confidence"), (int, float))
+                and math.isfinite(float(word["confidence"]))
+            ]
+            image_size = getattr(image, "size", None)
             report["ocr"] = {
                 "status": "ok" if lines else "empty",
                 "word_count": len(words),
                 "line_count": len(lines),
+                "average_confidence": (
+                    round(sum(confidences) / len(confidences), 1)
+                    if confidences else None
+                ),
+                "image_size": (
+                    {"width": int(image_size[0]), "height": int(image_size[1])}
+                    if isinstance(image_size, (tuple, list)) and len(image_size) == 2
+                    else None
+                ),
+                "text": "\n".join(line["text"] for line in lines),
                 "lines": lines[:max_lines],
                 "truncated": len(lines) > max_lines,
             }
@@ -67,7 +92,7 @@ def understand_screen(max_lines: int = 40, max_controls: int = 80) -> dict:
                     path.name for path in TEMPLATE_DIRECTORY.iterdir()
                     if path.suffix.casefold() in _ALLOWED_IMAGE_EXTENSIONS
                     and path.is_file()
-                )[:20]
+                )[:max_templates]
                 if not templates:
                     report["icons"]["status"] = "no_templates"
                 else:
@@ -88,6 +113,12 @@ def understand_screen(max_lines: int = 40, max_controls: int = 80) -> dict:
                     report["icons"] = {
                         "status": "ok" if not errors else ("error" if not matches else "partial"),
                         "templates_checked": checked,
+                        "template_limit": max_templates,
+                        "templates_truncated": len([
+                            path for path in TEMPLATE_DIRECTORY.iterdir()
+                            if path.suffix.casefold() in _ALLOWED_IMAGE_EXTENSIONS
+                            and path.is_file()
+                        ]) > max_templates,
                         "matches": matches,
                     }
                     if errors:

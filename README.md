@@ -66,7 +66,10 @@ locate a matching line, and `understand screen` to combine OCR, active-window
 UI metadata, and matches against saved icon templates in one local report. These commands are read-only; they do not click. Use `list windows` to list visible application windows,
 `inspect active window` to inspect the focused window, or `inspect window <title>`
 to inspect a specific window's accessible controls. UI inspection is read-only
-and does not read editable-field contents, click, or type.
+and does not read editable-field contents, click, or type. In Auto or Local mode,
+questions about the visible page or application can use a bounded local screen
+context built from OCR text and accessible control labels. Screen content is never
+sent to Groq; Cloud mode asks you to switch modes before screen-aware questions.
 Setup details for screen understanding and visual templates are in
 `computer/SCREEN_VISION_SETUP.md`.
 
@@ -107,13 +110,15 @@ python run_gui.py
 ```
 
 The interface provides a chat workspace, Auto/Local/Cloud model selection,
-screen understanding, saved-memory viewing, Start Menu application launching
-and discovery, and safe file search/read/open commands. AI requests and
+screen understanding, saved-memory viewing, Start Menu and Windows-registered application discovery, app/site/folder launching,
+and safe file and folder search/read/open commands. AI requests and
 computer inspection run in background workers so the window remains responsive.
 Right-click the compact orb to open its quick menu or exit ALFRED; the expanded
 orb panel also includes an explicit Exit ALFRED action. Starting a new chat
 clears the local Nemotron conversation context as well as the visible transcript.
-The existing terminal interface is still available with `python main.py`.
+The terminal interface is still available with `python main.py`. Use `list apps` to
+show Start Menu shortcuts and Windows-registered applications. The same discovery
+is available from the desktop app-list action.
 
 The screen-inspection action is local and read-only. It does not send screenshots
 or extracted screen text to cloud AI. The Cloud AI mode may send ordinary chat

@@ -1144,12 +1144,35 @@ class AlfredDesktopApp:
             response = self._handle_command(message, mode)
             if response is None:
                 from ai_engine.ai_router import ask_ai, classify_task
-                route = classify_task(message) if mode == "auto" else mode
-                self.messages.put(("route", route))
-                response = ask_ai(
-                    message, model=mode,
-                    on_chunk=lambda chunk: self.messages.put(("chunk", chunk)),
+                from computer.screen_context import (
+                    is_screen_related_request,
+                    build_screen_context_prompt,
                 )
+                if is_screen_related_request(message):
+                    if mode == "cloud":
+                        self.messages.put(("route", "privacy"))
+                        response = (
+                            "I keep screen content local for privacy. Switch to Auto "
+                            "or Local mode before asking about the current page or app."
+                        )
+                    else:
+                        from computer.screen_understanding import understand_screen
+                        screen_report = understand_screen()
+                        contextual_message = build_screen_context_prompt(
+                            message, screen_report
+                        )
+                        self.messages.put(("route", "local"))
+                        response = ask_ai(
+                            contextual_message, model="local",
+                            on_chunk=lambda chunk: self.messages.put(("chunk", chunk)),
+                        )
+                else:
+                    route = classify_task(message) if mode == "auto" else mode
+                    self.messages.put(("route", route))
+                    response = ask_ai(
+                        message, model=mode,
+                        on_chunk=lambda chunk: self.messages.put(("chunk", chunk)),
+                    )
             else:
                 self.messages.put(("route", "command"))
             self.messages.put(("response", str(response)))
@@ -1312,6 +1335,41 @@ class AlfredDesktopApp:
 
         if lowered in ("voice on", "start voice", "enable voice"):
             return "Voice controls are not part of this desktop interface yet. The existing terminal voice mode remains available with python main.py."
+        if lowered in ("list apps", "list applications", "installed apps"):
+            from computer.app_discovery import discover_all_applications
+            applications = discover_all_applications()
+            if not applications:
+                return "No Start Menu or Windows-registered applications were found."
+            shown = applications[:100]
+            result = "\n".join(f"• {name}" for name in shown)
+            if len(applications) > len(shown):
+                result += f"\n…and {len(applications) - len(shown)} more application(s)."
+            return result
+
+        if lowered == "find target" or lowered.startswith("find target "):
+            query = message[len("find target"):].strip().strip('"')
+            if not query:
+                return "Enter the name of the visible screen target to find."
+            from computer.screen_targets import identify_targets
+            from computer.screen_understanding import understand_screen
+            result = identify_targets(understand_screen(), query)
+            if not result["candidates"]:
+                return f"I couldn't find '{query}' on the current screen."
+            lines = []
+            for item in result["candidates"]:
+                bounds = item.get("bounds")
+                position = (
+                    f" at ({bounds['center_x']}, {bounds['center_y']})"
+                    if bounds else ""
+                )
+                lines.append(
+                    f"• {item['name']} [{item['source']}, {item['type'] or 'text'}]{position}"
+                )
+            if result["ambiguous"]:
+                lines.append("Multiple equally ranked matches were found; please be more specific.")
+            lines.append("Read-only identification; no control was activated.")
+            return "\n".join(lines)
+
         if lowered == "understand screen":
             from computer.screen_understanding import understand_screen
             from computer.screen_explanation import explain_screen
@@ -1378,6 +1436,16 @@ class AlfredDesktopApp:
                 return "\n".join(matches) if matches else "No matching files were found."
             except FileAccessError as error:
                 return str(error)
+        if lowered == "find folder" or lowered.startswith("find folder "):
+            query = message[len("find folder"):].strip().strip('"')
+            if not query:
+                return "Enter part of the folder name you want me to find."
+            from computer.item_discovery import find_items
+            matches = find_items(query, kind="folder", partial=True)
+            if not matches:
+                return "No matching folders were found in the searched locations."
+            return "\n".join(str(path) for path in matches)
+
         if lowered == "read file" or lowered.startswith("read file "):
             from computer.file_access import FileAccessError, read_text_file
             path = message[len("read file"):].strip().strip('"')
@@ -1397,7 +1465,7 @@ class AlfredDesktopApp:
             except FileAccessError as error:
                 return str(error)
         if lowered.startswith(("open ", "launch ", "start ")):
-            from computer.app_discovery import open_discovered_application
+            from computer.launch_targets import open_target
             # lowered is already casefold()+strip()'d, so reaching this branch
             # guarantees message has a real second token; this length check is
             # defensive only, kept so a future caller of _handle_command that
@@ -1407,7 +1475,7 @@ class AlfredDesktopApp:
             app_name = parts[1].strip() if len(parts) == 2 else ""
             if not app_name:
                 return "Please provide an application name, e.g. 'open notepad'."
-            return open_discovered_application(app_name)
+            return open_target(app_name)
         if lowered in ("memories", "my memories"):
             from memory.long_term_memory import get_memories
             return format_memory_records(get_memories())
@@ -1490,14 +1558,14 @@ class AlfredDesktopApp:
     def _list_apps_action(self):
         if self.busy:
             return
-        self._append_message("YOU", "List installed Start Menu applications", "user")
+        self._append_message("YOU", "List installed applications", "user")
         self._set_busy(True)
 
         def work():
             try:
-                from computer.app_discovery import discover_applications
-                apps = discover_applications()
-                response = "\n".join(f"• {name}" for name in apps) if apps else "No Start Menu application shortcuts were found."
+                from computer.app_discovery import discover_all_applications
+                apps = discover_all_applications()
+                response = "\n".join(f"• {name}" for name in apps) if apps else "No Start Menu or Windows-registered applications were found."
                 self.messages.put(("response", response))
             except Exception as error:
                 self.messages.put(("error", f"{type(error).__name__}: {error}"))

@@ -84,3 +84,21 @@ def test_unknown_application_is_not_launched(monkeypatch):
     result = app_discovery.open_discovered_application("Unknown App")
 
     assert "Could not find" in result
+
+
+def test_discover_all_applications_combines_shortcuts_and_registered_apps(monkeypatch):
+    monkeypatch.setattr(
+        app_discovery, "discover_applications",
+        lambda: ["Notepad", "Visual Studio Code"],
+    )
+    monkeypatch.setattr(
+        app_discovery, "discover_registered_apps",
+        lambda: [
+            {"Name": "Notepad", "AppID": "notepad"},
+            {"Name": "Calculator", "AppID": "calculator"},
+        ],
+    )
+
+    assert app_discovery.discover_all_applications() == [
+        "Calculator", "Notepad", "Visual Studio Code"
+    ]

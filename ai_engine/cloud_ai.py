@@ -14,7 +14,7 @@ from ai_engine.cloud_config import (
     GROQ_MODEL
 )
 
-from core.personality import ALFRED_PERSONALITY
+from core.personality import personality_with_current_time
 
 
 MAX_REQUESTS_PER_MINUTE = 8
@@ -94,7 +94,7 @@ def ask_cloud_ai(message):
         "messages": [
             {
                 "role": "system",
-                "content": ALFRED_PERSONALITY
+                "content": personality_with_current_time()
             },
             {
                 "role": "user",

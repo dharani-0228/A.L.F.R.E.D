@@ -69,7 +69,7 @@ def ask_ai(message, model="auto", on_chunk=None):
     else:
         return "Unknown AI model requested."
 
-    print(f"\nALFRED AI ROUTER: Selected {selected_model.upper()} AI")
+    print(f"\nALFRED AI ({selected_model})")
 
     if selected_model == "local":
         return ask_local_ai(message, on_chunk=on_chunk) if on_chunk else ask_local_ai(message)
@@ -95,6 +95,7 @@ def ask_ai(message, model="auto", on_chunk=None):
             "\nSwitching to local NVIDIA Nemotron..."
         )
 
+        print("\nALFRED AI (local)")
         return ask_local_ai(message, on_chunk=on_chunk) if on_chunk else ask_local_ai(message)
 
     return cloud_response

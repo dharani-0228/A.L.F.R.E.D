@@ -1123,9 +1123,13 @@ class AlfredDesktopApp:
             self._settle_core_state()
 
     def _send_message(self, _event=None):
+        message = self.input.get().strip()
+        # Handle exit on the Tk main thread, even while an AI reply is running.
+        if message.casefold() == "exit":
+            self._quit_app()
+            return "break"
         if self.busy:
             return "break"
-        message = self.input.get().strip()
         if not message:
             return "break"
         self.input.delete(0, "end")

@@ -71,6 +71,8 @@ def open_target(name):
             if Path(item_name).is_absolute():
                 return "That path does not exist."
             matches = find_items(item_name, kind=kind)
+            if not matches and item_name:
+                matches = find_items(item_name, kind=kind, partial=True)
             if len(matches) == 1:
                 return open_item(matches[0])
             if matches:

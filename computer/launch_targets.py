@@ -85,9 +85,9 @@ def open_target(name):
         if app_result is not None:
             return app_result
     # Plain names may refer to a user file or folder, not an application.
-    if not explicit_web and "." not in name:
+    if not explicit_web:
         try:
-            matches = find_items(name, include_drives=False)
+            matches = find_items(name, include_drives=True)
             if len(matches) == 1:
                 return open_item(matches[0])
             if matches:
@@ -107,4 +107,4 @@ def open_target(name):
         except webbrowser.Error as error:
             return f"Could not open website: {error}"
     return (f"Could not find an app or folder named '{name}'. "
-            "For a website, use its domain name.")
+            "For a file or folder, use its full path or "open file NAME" / "open folder NAME". For a website, use its domain name.")

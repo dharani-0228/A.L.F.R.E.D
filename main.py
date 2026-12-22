@@ -477,6 +477,7 @@ def main():
             continue
 
         print("\nALFRED: Thinking...")
+        response_route = ["local"]
 
         from computer.screen_context import (
             is_screen_related_request,
@@ -495,16 +496,16 @@ def main():
                     contextual_message = build_screen_context_prompt(
                         user_message, screen_report
                     )
-                    response = ask_ai(contextual_message, model="local")
+                    response = ask_ai(contextual_message, model="local", on_route=lambda route: response_route.__setitem__(0, route))
                 except Exception as error:
                     response = (
                         "I couldn't inspect the current screen locally: "
                         f"{type(error).__name__}: {error}"
                     )
         else:
-            response = ask_ai(user_message, model=current_mode)
+            response = ask_ai(user_message, model=current_mode, on_route=lambda route: response_route.__setitem__(0, route))
 
-        print("\nALFRED:", response)
+        print(f"\nALFRED({response_route[0]}):", response)
         if voice_enabled:
             try:
                 speak(response)

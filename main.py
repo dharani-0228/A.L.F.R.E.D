@@ -16,6 +16,10 @@ from memory.long_term_memory import (
 
 
 def main():
+    # Start/reuse Ollama in the background without delaying the terminal UI.
+    import threading
+    from ai_engine.ollama_startup import warm_model
+    threading.Thread(target=warm_model, daemon=True).start()
 
     current_mode = "auto"
     voice_enabled = False

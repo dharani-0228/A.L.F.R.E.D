@@ -1,5 +1,6 @@
 """Resolve named websites or explicit domains for browser opening."""
 import re
+from urllib.parse import quote_plus
 
 SITES = {
     "amazon": "https://www.amazon.in/",
@@ -36,3 +37,15 @@ def resolve_website(name):
     ):
         return "https://" + name + "/"
     return None
+
+
+def website_search_url(name):
+    """Search for an unfamiliar website without guessing its domain."""
+    name = name.strip()
+    for suffix in (" in the browser", " in browser", " in web"):
+        if name.casefold().endswith(suffix):
+            name = name[:-len(suffix)].strip()
+            break
+    if not name or len(name) > 200:
+        return None
+    return "https://www.google.com/search?q=" + quote_plus(name + " official website")

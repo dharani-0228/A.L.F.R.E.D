@@ -58,6 +58,10 @@ def respond_to_message(
                 "local",
             )
 
+        # Screen-aware prompts are guaranteed to use the local model.
+        # Publish this known route immediately; the router callback below still
+        # reports the final route if its local engine later changes behaviour.
+        report_route("local")
         route = ["local"]
         def selected_route(selected):
             route[0] = selected

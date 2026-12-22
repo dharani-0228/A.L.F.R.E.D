@@ -109,4 +109,4 @@ def open_target(name):
         except webbrowser.Error as error:
             return f"Could not open website: {error}"
     return (f"Could not find an app or folder named '{name}'. "
-            "For a file or folder, use its full path or "open file NAME" / "open folder NAME". For a website, use its domain name.")
+            "For a file or folder, use its full path or open file NAME / open folder NAME. For a website, use its domain name.")

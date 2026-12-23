@@ -10,7 +10,9 @@ import logging
 import os
 import queue
 import re
+import sys
 import threading
+from array import array
 from dataclasses import dataclass
 from typing import Any
 
@@ -24,19 +26,36 @@ _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(_PROJECT_ROOT / ".env")
 
 
-MICROPHONE_DEVICE_INDEX = None
+def _configured_microphone_index() -> int | None:
+    """Use the selected Windows input device when the user configured one."""
+    value = os.getenv("ALFRED_MICROPHONE_DEVICE_INDEX", "").strip()
+    if not value:
+        return None  # Let Windows choose its default recording device.
+    try:
+        return int(value)
+    except ValueError:
+        logging.getLogger(__name__).warning(
+            "Ignoring invalid ALFRED_MICROPHONE_DEVICE_INDEX=%r", value
+        )
+        return None
+
+
+MICROPHONE_DEVICE_INDEX = _configured_microphone_index()
 SPEECH_LANGUAGE = os.getenv("ALFRED_SPEECH_LANGUAGE", "en-IN")
-LISTEN_TIMEOUT = 4
-PHRASE_TIME_LIMIT = 14
-AMBIENT_CALIBRATION_SECONDS = 0.65
+LISTEN_TIMEOUT = 5
+PHRASE_TIME_LIMIT = 16
+AMBIENT_CALIBRATION_SECONDS = 1.0
+SPEECH_ENERGY_RATIO = 1.15
+QUIET_AUDIO_TARGET_PEAK = 12000
+QUIET_AUDIO_MAX_GAIN = 3.0
 SPEECH_OUTPUT_TIMEOUT = 120
 
 _recognizer = sr.Recognizer()
 _recognizer.dynamic_energy_threshold = True
-_recognizer.dynamic_energy_adjustment_damping = 0.15
-_recognizer.dynamic_energy_ratio = 1.5
-_recognizer.energy_threshold = 300
-_recognizer.pause_threshold = 0.85
+_recognizer.dynamic_energy_adjustment_damping = 0.10
+_recognizer.dynamic_energy_ratio = SPEECH_ENERGY_RATIO
+_recognizer.energy_threshold = 180
+_recognizer.pause_threshold = 0.90
 _recognizer.non_speaking_duration = 0.5
 _recognizer.operation_timeout = 12
 
@@ -49,6 +68,46 @@ _speech_output_lock = threading.Lock()
 
 class VoiceInputError(RuntimeError):
     """Raised when microphone capture or speech recognition cannot complete."""
+
+
+def list_microphones() -> list[tuple[int, str]]:
+    """Return the recording devices exposed by PortAudio, if available."""
+    try:
+        return list(enumerate(sr.Microphone.list_microphone_names()))
+    except (OSError, AttributeError, AssertionError):
+        return []
+
+
+def _boost_quiet_audio(audio):
+    """Gently raise low-amplitude captured speech without clipping loud audio.
+
+    This cannot remove background noise, but it helps when the selected mic
+    records a clear voice at a low digital level.
+    """
+    if not isinstance(audio, sr.AudioData):
+        return audio
+    try:
+        raw = audio.get_raw_data(convert_width=2)
+        samples = array("h")
+        samples.frombytes(raw)
+        if sys.byteorder == "big":
+            samples.byteswap()
+        peak = max((abs(sample) for sample in samples), default=0)
+        if peak < 400 or peak >= QUIET_AUDIO_TARGET_PEAK:
+            return audio
+        gain = min(QUIET_AUDIO_MAX_GAIN, QUIET_AUDIO_TARGET_PEAK / peak)
+        boosted = array("h", (
+            max(-32768, min(32767, round(sample * gain)))
+            for sample in samples
+        ))
+        if sys.byteorder == "big":
+            boosted.byteswap()
+        return sr.AudioData(boosted.tobytes(), audio.sample_rate, 2)
+    except (AttributeError, TypeError, ValueError, OverflowError):
+        logging.getLogger(__name__).debug(
+            "Could not apply quiet-audio gain; using original recording", exc_info=True
+        )
+        return audio
 
 
 @dataclass
@@ -91,6 +150,11 @@ def listen(
                         source,
                         duration=AMBIENT_CALIBRATION_SECONDS,
                     )
+                    # Keep the adaptive threshold, but never let calibration
+                    # leave it below a small floor that causes room-noise triggers.
+                    _recognizer.energy_threshold = max(
+                        100, _recognizer.energy_threshold
+                    )
                     _microphone_calibrated = True
 
                 audio = _recognizer.listen(
@@ -108,7 +172,7 @@ def listen(
 
     try:
         recognised_text = _recognizer.recognize_google(
-            audio,
+            _boost_quiet_audio(audio),
             language=SPEECH_LANGUAGE,
         )
     except sr.UnknownValueError as exc:

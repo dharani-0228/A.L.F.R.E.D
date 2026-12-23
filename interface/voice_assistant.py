@@ -773,6 +773,10 @@ class SpeechOutput:
             engine = self._create_engine()
             self._output_device_name = default_speaker_name()
             self._last_output_check = time.monotonic()
+            logging.getLogger(__name__).info(
+                "Local speech engine ready (default_speaker=%s)",
+                self._output_device_name or "Windows default",
+            )
         except Exception as error:
             self._startup_error = error
             logging.getLogger(__name__).exception("Local speech engine initialisation failed")
@@ -807,12 +811,23 @@ class SpeechOutput:
                             current_output,
                         )
 
+                playback_started = time.monotonic()
+                logging.getLogger(__name__).info(
+                    "Local speech playback started (characters=%d, speaker=%s)",
+                    len(job.text),
+                    self._output_device_name or "Windows default",
+                )
                 try:
                     engine.say(job.text)
                     engine.runAndWait()
-                except Exception:
+                except Exception as first_error:
                     # A headset can disappear while a phrase is queued. Rebuild
                     # SAPI once on this same thread to bind to the new endpoint.
+                    logging.getLogger(__name__).warning(
+                        "Initial speech playback failed; rebuilding local speech engine (%s)",
+                        type(first_error).__name__,
+                        exc_info=True,
+                    )
                     replacement = self._create_engine()
                     try:
                         engine.stop()
@@ -822,6 +837,10 @@ class SpeechOutput:
                     self._output_device_name = default_speaker_name()
                     engine.say(job.text)
                     engine.runAndWait()
+                logging.getLogger(__name__).info(
+                    "Local speech playback completed (elapsed=%.2fs)",
+                    time.monotonic() - playback_started,
+                )
             except Exception as error:
                 job.error = error
                 logging.getLogger(__name__).exception("Local speech playback failed")

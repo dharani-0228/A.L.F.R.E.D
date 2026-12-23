@@ -5,11 +5,25 @@ The captured audio is sent to Google's hosted speech-recognition service.
 """
 from interface.voice_assistant import (
     MICROPHONE_DEVICE_INDEX, VoiceInputError, list_microphones, listen, speak,
-    select_microphone_device,
+    select_microphone_device, prepare_offline_recognition,
 )
 
 
 def main():
+    import sys
+
+    if "--prepare-offline" in sys.argv:
+        print("Preparing ALFRED offline speech recognition...")
+        print("The Whisper model is downloaded once and cached on this computer.")
+        try:
+            model_name = prepare_offline_recognition()
+        except VoiceInputError as error:
+            print(f"OFFLINE MODEL PREPARATION FAILED: {error}")
+            return
+        print(f"OFFLINE SPEECH RECOGNITION READY: {model_name}")
+        print("You can now use ALFRED voice mode without an internet connection.")
+        return
+
     print("=" * 48)
     print("             ALFRED VOICE TEST")
     print("=" * 48)

@@ -1289,7 +1289,14 @@ class AlfredDesktopApp:
                 except Exception as error:
                     self.messages.put(("voice_output_error", str(error)))
                 finally:
-                    if enable_confirmation and getattr(self, "_voice_enabled", False):
+                    # Every voice-originated reply pauses the microphone to
+                    # prevent ALFRED from transcribing its own speech. Always
+                    # resume listening after playback, not only after the
+                    # initial voice-mode confirmation.
+                    if (
+                        (speak_response or enable_confirmation)
+                        and getattr(self, "_voice_enabled", False)
+                    ):
                         self._voice_pause.clear()
                         self.messages.put(("voice_state", "listening"))
 

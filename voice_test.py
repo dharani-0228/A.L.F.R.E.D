@@ -6,6 +6,7 @@ Online mode sends audio to Google; offline mode keeps it on this computer.
 from interface.voice_assistant import (
     MICROPHONE_DEVICE_INDEX, VoiceInputError, list_microphones, listen, speak,
     select_microphone_device, prepare_offline_recognition,
+    offline_recognition_info, SPEECH_RECOGNITION_MODE,
 )
 
 
@@ -20,7 +21,10 @@ def main():
         except VoiceInputError as error:
             print(f"OFFLINE MODEL PREPARATION FAILED: {error}")
             return
+        info = offline_recognition_info()
         print(f"OFFLINE SPEECH RECOGNITION READY: {model_name}")
+        print(f"Execution device: {info['device']} ({info['compute_type']})")
+        print("The model has been loaded and warmed up.")
         print("You can now use ALFRED voice mode without an internet connection.")
         return
 
@@ -28,8 +32,8 @@ def main():
     print("             ALFRED VOICE TEST")
     print("=" * 48)
     print("This test uses your configured microphone and speaker.")
-    print("Set ALFRED_SPEECH_RECOGNITION=offline to keep microphone audio local.")
-    print("Speech recognition uses Google online first, then local Whisper if offline.")
+    print(f"Speech recognition mode: {SPEECH_RECOGNITION_MODE.upper()}")
+    print("Offline mode keeps microphone audio on this computer.")
     devices = list_microphones()
     if devices:
         print("\nAvailable recording devices:")

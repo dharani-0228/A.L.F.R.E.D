@@ -58,8 +58,8 @@ def test_listen_does_not_recalibrate_each_turn(monkeypatch):
 def test_voice_capture_uses_low_latency_listening_defaults():
     assert voice_assistant.LISTEN_TIMEOUT == 3
     assert voice_assistant.PHRASE_TIME_LIMIT == 12
-    assert voice_assistant.AMBIENT_CALIBRATION_SECONDS == 0.5
-    assert voice_assistant._recognizer.pause_threshold == 0.65
+    assert voice_assistant.AMBIENT_CALIBRATION_SECONDS == 1.0
+    assert voice_assistant._recognizer.pause_threshold == 0.75
     assert voice_assistant._recognizer.non_speaking_duration == 0.35
     assert voice_assistant._recognizer.operation_timeout == 8
 
@@ -560,3 +560,26 @@ def test_speech_output_refreshes_engine_when_windows_default_speaker_changes(mon
     second_engine.say.assert_called_once_with("Audio output should follow Windows.")
     second_engine.runAndWait.assert_called_once()
 
+
+
+def test_offline_transcription_uses_voice_activity_detection(monkeypatch):
+    calls = []
+
+    class FakeModel:
+        def transcribe(self, _audio, **kwargs):
+            calls.append(kwargs)
+            return iter(()), SimpleNamespace(language="en", language_probability=1.0)
+
+    monkeypatch.setattr(voice_assistant, "_offline_model", FakeModel())
+    monkeypatch.setattr(voice_assistant, "_offline_model_device", "cpu")
+    monkeypatch.setattr(voice_assistant, "_offline_model_compute_type", "int8")
+    class FakeNumpy:
+        float32 = "float32"
+        @staticmethod
+        def frombuffer(*_args, **_kwargs):
+            return [0] * 16000
+    monkeypatch.setitem(sys.modules, "numpy", FakeNumpy)
+    audio = sr.AudioData(bytes(32000), 16000, 2)
+    voice_assistant._recognize_offline(audio)
+    assert calls[0]["vad_filter"] is True
+    assert calls[0]["vad_parameters"]["threshold"] == 0.5

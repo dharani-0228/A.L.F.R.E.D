@@ -43,6 +43,10 @@ def open_known_folder(name):
 def open_target(name):
     """Explicit web requests go to browser; otherwise prefer installed apps."""
     name = name.strip()
+    # Speech commonly inserts articles ("open the calculator") or "app".
+    import re
+    name = re.sub(r"^(?:the|my)\\s+", "", name, flags=re.IGNORECASE)
+    name = re.sub(r"\\s+app$", "", name, flags=re.IGNORECASE)
     lower = name.casefold()
     if not name:
         return "Please specify an app, folder or website."

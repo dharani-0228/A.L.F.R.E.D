@@ -24,6 +24,12 @@ GROQ_MODEL = os.getenv(
     "openai/gpt-oss-120b"
 )
 
+# Groq's built-in browser search is supported by ALFRED's approved GPT-OSS model.
+# Keep it available by default; the model decides when browsing is useful.
+GROQ_WEB_SEARCH_ENABLED = os.getenv(
+    "GROQ_WEB_SEARCH_ENABLED", "true"
+).strip().casefold() in {"1", "true", "yes", "on"}
+
 
 def groq_config_status():
 

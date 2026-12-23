@@ -1361,6 +1361,7 @@ class AlfredDesktopApp:
                     if (
                         "didn't hear anything" in reason
                         or "couldn't make out the words" in reason
+                        or "couldn't detect any words" in reason
                     ):
                         continue
                     if "speech recognition is unavailable" in reason:

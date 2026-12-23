@@ -41,6 +41,7 @@ def test_cloud_request_returns_validated_response(monkeypatch):
     monkeypatch.setattr(cloud_ai, "GROQ_API_KEY", "test-key")
     monkeypatch.setattr(cloud_ai, "GROQ_BASE_URL", "https://example.test/v1")
     monkeypatch.setattr(cloud_ai, "GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setattr(cloud_ai, "GROQ_WEB_SEARCH_ENABLED", True)
     monkeypatch.setattr(cloud_ai, "check_and_record_usage", lambda: (True, "allowed"))
 
     response = MagicMock()
@@ -56,6 +57,8 @@ def test_cloud_request_returns_validated_response(monkeypatch):
     request = urlopen.call_args.args[0]
     assert request.full_url == "https://example.test/v1/chat/completions"
     assert request.get_header("Authorization") == "Bearer test-key"
+    payload = json.loads(request.data.decode("utf-8"))
+    assert payload["tools"] == [{"type": "browser_search"}]
 
 
 def test_cloud_request_rejects_empty_message(monkeypatch):
@@ -80,3 +83,23 @@ def test_cloud_request_rejects_empty_response(monkeypatch):
     assert cloud_ai.ask_cloud_ai("Hello") == (
         "Groq request failed: the response did not contain usable text."
     )
+
+
+
+def test_cloud_request_can_disable_browser_search(monkeypatch):
+    monkeypatch.setattr(cloud_ai, "GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(cloud_ai, "GROQ_BASE_URL", "https://example.test/v1")
+    monkeypatch.setattr(cloud_ai, "GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setattr(cloud_ai, "GROQ_WEB_SEARCH_ENABLED", False)
+    monkeypatch.setattr(cloud_ai, "check_and_record_usage", lambda: (True, "allowed"))
+
+    response = MagicMock()
+    response.__enter__.return_value.read.return_value = json.dumps({
+        "choices": [{"message": {"content": "Cloud answer."}}]
+    }).encode("utf-8")
+    urlopen = MagicMock(return_value=response)
+    monkeypatch.setattr(cloud_ai.urllib.request, "urlopen", urlopen)
+
+    assert cloud_ai.ask_cloud_ai("Hello") == "Cloud answer."
+    payload = json.loads(urlopen.call_args.args[0].data.decode("utf-8"))
+    assert "tools" not in payload

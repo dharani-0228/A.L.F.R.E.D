@@ -6,7 +6,7 @@ Online mode sends audio to Google; offline mode keeps it on this computer.
 from interface.voice_assistant import (
     MICROPHONE_DEVICE_INDEX, VoiceInputError, list_microphones, listen, speak,
     select_microphone_device, prepare_offline_recognition,
-    offline_recognition_info, SPEECH_RECOGNITION_MODE,
+    offline_recognition_info, SPEECH_RECOGNITION_MODE, get_last_voice_timings,
 )
 
 
@@ -54,6 +54,17 @@ def main():
         return
 
     print(f"MICROPHONE TEST PASSED: {recognised}")
+    timings = get_last_voice_timings()
+    if timings:
+        print(
+            "Recognition timing: "
+            f"{timings.get('recognition_seconds', 0.0):.2f}s "
+            f"({timings.get('method', 'unknown')})"
+        )
+        print(
+            f"Microphone capture: {timings.get('capture_seconds', 0.0):.2f}s; "
+            f"recorded phrase: {timings.get('recording_seconds', 0.0):.2f}s"
+        )
     try:
         speak(f"I heard you say: {recognised}")
     except RuntimeError as error:

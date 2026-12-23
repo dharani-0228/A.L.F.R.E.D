@@ -1,8 +1,8 @@
-"""Reliable microphone input and local speech output for ALFRED.
+"""Offline-first microphone recognition and local speech output for ALFRED.
 
-Speech recognition can use Google's hosted endpoint or local faster-whisper.
-In auto mode, Google is tried first and local Whisper is used if the request
-fails. Speech synthesis remains local through the operating system's voices.
+Offline mode (the default) uses faster-whisper on this computer. Optional auto
+and online modes use Google's hosted recogniser. Speech synthesis always stays
+local through the operating system's installed voices.
 """
 from __future__ import annotations
 

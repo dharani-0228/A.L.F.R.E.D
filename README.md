@@ -11,7 +11,7 @@ agent, and a privacy-conscious digital twin.
 - A central router chooses local or cloud processing in Auto mode.
 - One shared command processor and response pipeline serve both the terminal and desktop interfaces.
 - SQLite-based long-term memory with categories and reviewable replacements.
-- Optional voice interaction in both interfaces (online Google recognition with local Whisper fallback; local system speech output).
+- Optional voice interaction in both interfaces (offline-first faster-whisper; optional online recognition; local system speech output).
 - Optional local computer, OCR, Windows UI Automation, and visual-template tools.
 
 ## Windows setup
@@ -63,13 +63,13 @@ python voice_test.py
 python -m pip install -r requirements-desktop.txt
 ```
 
-Voice input supports automatic online/offline recognition. In the default
-`auto` mode, ALFRED tries Google's hosted recognition first and falls back to
-local faster-whisper when the network request fails. In `offline` mode, audio
-never leaves the computer. Speech output stays local through the Windows system
-speech engine. Install the optional voice dependencies and prepare the offline
-model once while connected to the internet. A microphone badge appears on the
-compact orb and a VOICE status indicator stays visible in the full workspace.
+Voice input is offline-first. The default `offline` mode uses faster-whisper
+locally and never sends microphone audio to Google. Install the optional voice
+dependencies and prepare the offline model once while connected to the internet.
+When voice mode is activated, ALFRED loads and warms the cached model before
+opening the microphone, so the first spoken command does not pay model startup
+cost. A microphone badge appears on the compact orb and a VOICE status indicator
+stays visible in the full workspace.
 The indicator changes between listening, processing, and speaking. Voice
 requests receive spoken replies; typed chat remains text-only. ALFRED pauses
 microphone capture while speaking so it does not transcribe its own reply.
@@ -82,14 +82,22 @@ or disconnecting a headset while ALFRED is open is detected on the next turn.
 `ALFRED_MICROPHONE_DEVICE_INDEX=<index>` in `.env` only if you want to override
 automatic selection. The recogniser defaults to Indian English
 (`ALFRED_SPEECH_LANGUAGE=en-IN`); change this setting to match your spoken
-language. Set `ALFRED_SPEECH_RECOGNITION=offline` in `.env` to always use local recognition
-and avoid sending microphone audio to Google. Set it to `auto` (default) to
-use Google when available and automatically fall back to the cached local model.
-Set it to `online` to require Google recognition. The default offline model is
-Whisper `base`; change it with `ALFRED_OFFLINE_STT_MODEL` (for example, `small`).
-The offline model must be downloaded once before disconnecting from the internet.
-The first local transcription can take longer while the model loads; later turns
-reuse the loaded model. Do not use hosted recognition for sensitive conversations.
+language. The default recognition mode is `offline`. The optional modes are
+`ALFRED_SPEECH_RECOGNITION=auto` (try Google first, then local Whisper) and
+`ALFRED_SPEECH_RECOGNITION=online` (require Google). The default offline model
+is Whisper `base`; change it with `ALFRED_OFFLINE_STT_MODEL` (for example,
+`small`). The default execution device is `auto`: ALFRED attempts a supported
+NVIDIA GPU compute type and falls back to CPU int8 if CUDA is not usable. Set
+`ALFRED_OFFLINE_STT_DEVICE=cpu` to force CPU, or `cuda` to require GPU
+acceleration. faster-whisper GPU execution requires CUDA 12 cuBLAS and cuDNN 9;
+see the [official faster-whisper installation notes](https://github.com/SYSTRAN/faster-whisper#gpu).
+The model must be downloaded once before disconnecting from the internet.
+The model is loaded and warmed when voice mode starts, then reused between
+commands. Local inference still takes some time depending on hardware and the
+length of the recording; offline mode removes network waiting, not all compute
+time. Use `ALFRED_SPEECH_LANGUAGE=en-IN` for Indian English or set another
+supported language code (for example, `ta-IN` for Tamil). Do not use hosted
+recognition for sensitive conversations.
 
 OCR also requires the separate Windows Tesseract application and English
 language data. Once desktop dependencies and Tesseract are installed, ALFRED

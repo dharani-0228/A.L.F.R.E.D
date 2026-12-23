@@ -172,13 +172,19 @@ def main():
                     try:
                         model_info = voice_module.warmup_offline_recognition()
                     except voice_module.VoiceInputError as error:
-                        print(f"ALFRED: {error}")
-                        voice_module = None
-                        continue
-                    print(
-                        "ALFRED: Local transcription ready "
-                        f"({model_info['device']} / {model_info['model']})."
-                    )
+                        if voice_module.SPEECH_RECOGNITION_MODE == "offline":
+                            print(f"ALFRED: {error}")
+                            voice_module = None
+                            continue
+                        print(
+                            "ALFRED: Offline fallback is not ready; online "
+                            f"recognition remains available. {error}"
+                        )
+                    else:
+                        print(
+                            "ALFRED: Local transcription ready "
+                            f"({model_info['device']} / {model_info['model']})."
+                        )
                 voice_enabled = True
                 if voice_module.SPEECH_RECOGNITION_MODE == "offline":
                     print("ALFRED: Voice mode activated. Microphone audio stays on this computer.")

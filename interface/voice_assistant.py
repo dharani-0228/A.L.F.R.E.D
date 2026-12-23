@@ -43,8 +43,16 @@ def _configured_microphone_index() -> int | None:
 
 MICROPHONE_DEVICE_INDEX = _configured_microphone_index()
 SPEECH_LANGUAGE = os.getenv("ALFRED_SPEECH_LANGUAGE", "en-IN")
-SPEECH_RECOGNITION_MODE = os.getenv("ALFRED_SPEECH_RECOGNITION", "auto").strip().casefold()
+# Offline-first keeps microphone audio local and avoids network latency.
+SPEECH_RECOGNITION_MODE = os.getenv("ALFRED_SPEECH_RECOGNITION", "offline").strip().casefold()
+if SPEECH_RECOGNITION_MODE not in {"offline", "auto", "online"}:
+    logging.getLogger(__name__).warning(
+        "Unknown ALFRED_SPEECH_RECOGNITION=%r; using offline mode.",
+        SPEECH_RECOGNITION_MODE,
+    )
+    SPEECH_RECOGNITION_MODE = "offline"
 OFFLINE_STT_MODEL_NAME = os.getenv("ALFRED_OFFLINE_STT_MODEL", "base").strip() or "base"
+OFFLINE_STT_DEVICE = os.getenv("ALFRED_OFFLINE_STT_DEVICE", "auto").strip().casefold()
 BLUETOOTH_MICROPHONE_KEYWORDS = (
     "bluetooth", "hands-free", "hands free", "airpods", "wireless",
     "headset", "earbuds", "galaxy buds", "jabra", "sony wf", "wh-",
@@ -70,6 +78,8 @@ _microphone_calibrated = False
 _last_microphone_device_index = object()
 _microphone_lock = threading.Lock()
 _offline_model = None
+_offline_model_device = None
+_offline_model_compute_type = None
 _offline_model_lock = threading.Lock()
 
 _speech_output = None
@@ -175,40 +185,178 @@ def reset_microphone_calibration() -> None:
 
 
 
-def _get_offline_speech_model():
-    """Load the cached Whisper model only when offline recognition is needed.
+def _get_offline_speech_model(*, allow_download: bool = False):
+    """Return one cached Whisper model, preferring a working NVIDIA GPU.
 
-    The model must be downloaded once while internet is available. After that,
-    faster-whisper can transcribe locally without sending microphone audio away.
+    Normal voice mode is strictly local: it never downloads model files.
+    Run the explicit preparation command once while online to populate the
+    Hugging Face model cache. Device='auto' falls back to CPU int8 if CUDA or
+    its required libraries are unavailable.
     """
-    global _offline_model
+    global _offline_model, _offline_model_device, _offline_model_compute_type
+
     with _offline_model_lock:
-        if _offline_model is None:
+        if _offline_model is not None:
+            return _offline_model
+
+        try:
+            from faster_whisper import WhisperModel
+        except ImportError as exc:
+            raise VoiceInputError(
+                "Offline voice support is not installed. Run "
+                "'python -m pip install -r requirements-voice.txt'."
+            ) from exc
+
+        requested_device = OFFLINE_STT_DEVICE
+        if requested_device not in {"auto", "cuda", "cpu"}:
+            logging.getLogger(__name__).warning(
+                "Unknown ALFRED_OFFLINE_STT_DEVICE=%r; using auto.",
+                requested_device,
+            )
+            requested_device = "auto"
+
+        local_only = not allow_download
+
+        def create_model(device: str, compute_type: str):
+            return WhisperModel(
+                OFFLINE_STT_MODEL_NAME,
+                device=device,
+                compute_type=compute_type,
+                cpu_threads=max(1, min(4, (os.cpu_count() or 4) // 2)),
+                num_workers=1,
+                local_files_only=local_only,
+            )
+
+        if requested_device in {"auto", "cuda"}:
             try:
-                from faster_whisper import WhisperModel
-            except ImportError as exc:
-                raise VoiceInputError(
-                    "Offline voice recognition is not installed. Run "
-                    "'python -m pip install -r requirements-voice.txt'."
-                ) from exc
-            try:
-                _offline_model = WhisperModel(
-                    OFFLINE_STT_MODEL_NAME,
-                    device=os.getenv("ALFRED_OFFLINE_STT_DEVICE", "cpu"),
-                    compute_type="int8",
+                import ctranslate2
+
+                supported = ctranslate2.get_supported_compute_types("cuda")
+                preferred = next(
+                    (
+                        kind for kind in ("float16", "int8_float16", "int8")
+                        if kind in supported
+                    ),
+                    None,
                 )
+                if preferred is None:
+                    raise RuntimeError(
+                        "CUDA is available but CTranslate2 reports no supported "
+                        "GPU compute type."
+                    )
+                _offline_model = create_model("cuda", preferred)
+                _offline_model_device = "cuda"
+                _offline_model_compute_type = preferred
+                logging.getLogger(__name__).info(
+                    "Offline speech model loaded on NVIDIA GPU (%s).", preferred
+                )
+                return _offline_model
             except Exception as exc:
+                if requested_device == "cuda":
+                    raise VoiceInputError(
+                        "NVIDIA acceleration was requested but could not start. "
+                        "Install CUDA 12 cuBLAS and cuDNN 9, or set "
+                        "ALFRED_OFFLINE_STT_DEVICE=auto to allow CPU fallback. "
+                        f"Details: {exc}"
+                    ) from exc
+                logging.getLogger(__name__).warning(
+                    "Offline speech GPU unavailable; falling back to CPU int8: %s",
+                    exc,
+                )
+
+        try:
+            _offline_model = create_model("cpu", "int8")
+            _offline_model_device = "cpu"
+            _offline_model_compute_type = "int8"
+            logging.getLogger(__name__).info(
+                "Offline speech model loaded on CPU (int8)."
+            )
+            return _offline_model
+        except Exception as exc:
+            logging.getLogger(__name__).exception(
+                "Could not load the local Whisper speech model."
+            )
+            if local_only:
                 raise VoiceInputError(
-                    "The offline speech model is not ready. Connect to the internet "
-                    "once and run 'python voice_test.py --prepare-offline' to download "
-                    "it before using voice mode without internet."
+                    "The offline speech model is not cached on this computer. "
+                    "Connect once and run 'python voice_test.py --prepare-offline', "
+                    "then ALFRED will work without internet. "
+                    f"Details: {exc}"
                 ) from exc
-        return _offline_model
+            raise VoiceInputError(
+                "Could not download or initialise the offline speech model. "
+                "Check the internet connection, free disk space, and Python "
+                f"installation. Details: {exc}"
+            ) from exc
+
+
+def offline_recognition_info() -> dict[str, str]:
+    """Return the selected offline model and its loaded execution device."""
+    return {
+        "model": OFFLINE_STT_MODEL_NAME,
+        "device": _offline_model_device or "not loaded",
+        "compute_type": _offline_model_compute_type or "not loaded",
+        "mode": SPEECH_RECOGNITION_MODE,
+    }
+
+
+def warmup_offline_recognition() -> dict[str, str]:
+    """Load and prime the cached model before the first microphone command."""
+    if SPEECH_RECOGNITION_MODE == "online":
+        return offline_recognition_info()
+
+    model = _get_offline_speech_model(allow_download=False)
+    try:
+        import numpy as np
+        silence = np.zeros(8000, dtype=np.float32)
+        segments, _info = model.transcribe(
+            silence,
+            language=None if SPEECH_LANGUAGE.casefold() == "auto"
+            else SPEECH_LANGUAGE.split("-", 1)[0].casefold(),
+            beam_size=1,
+            temperature=0.0,
+            condition_on_previous_text=False,
+            vad_filter=False,
+            without_timestamps=True,
+        )
+        list(segments)
+    except Exception as exc:
+        raise VoiceInputError(
+            f"The local Whisper model loaded but failed its warm-up check: {exc}"
+        ) from exc
+    logging.getLogger(__name__).info(
+        "Offline speech model ready: %s on %s (%s).",
+        OFFLINE_STT_MODEL_NAME,
+        _offline_model_device,
+        _offline_model_compute_type,
+    )
+    return offline_recognition_info()
 
 
 def prepare_offline_recognition() -> str:
-    """Download or load the configured offline model while internet is available."""
-    _get_offline_speech_model()
+    """Download and warm the configured offline model while internet is available."""
+    global _offline_model, _offline_model_device, _offline_model_compute_type
+    _offline_model = None
+    _offline_model_device = None
+    _offline_model_compute_type = None
+    model = _get_offline_speech_model(allow_download=True)
+    try:
+        import numpy as np
+        segments, _info = model.transcribe(
+            np.zeros(8000, dtype=np.float32),
+            language=None if SPEECH_LANGUAGE.casefold() == "auto"
+            else SPEECH_LANGUAGE.split("-", 1)[0].casefold(),
+            beam_size=1,
+            temperature=0.0,
+            condition_on_previous_text=False,
+            vad_filter=False,
+            without_timestamps=True,
+        )
+        list(segments)
+    except Exception as exc:
+        raise VoiceInputError(
+            f"The offline model downloaded but failed its warm-up check: {exc}"
+        ) from exc
     return OFFLINE_STT_MODEL_NAME
 
 

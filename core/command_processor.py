@@ -78,6 +78,7 @@ def _handle_command_impl(
     )
     if spoken_open:
         target = (spoken_open.group(2) or "").strip()
+        target = target.rstrip(".,!?;:").strip()
         # Strip conversational endings before deciding whether a target exists.
         target = re.sub(
             r"(?:\s+for me|\s+please|\s+thanks|\s+thank you)+$",
@@ -86,6 +87,8 @@ def _handle_command_impl(
             flags=re.IGNORECASE,
         ).strip()
         target = target.rstrip(".,!?;:").strip()
+        if target.casefold() in {"please", "thanks", "thank you", "for me"}:
+            target = ""
         target = re.sub(r"^(?:the|my)\s+", "", target, flags=re.IGNORECASE)
         target = re.sub(r"\s+app$", "", target, flags=re.IGNORECASE)
         original = f"{spoken_open.group(1)} {target}".strip()

@@ -70,9 +70,9 @@ def _handle_command_impl(
     # Speech recognition may retain wake words, politeness and punctuation.
     import re
     spoken_command = re.match(
-        r"^(?:hey\\s+alfred[,\\s]+)?"
-        r"(?:(?:please|can you|could you|would you|i want you to)\\s+)*"
-        r"(open|launch|start|close|quit|shut down)(?:\\s+up)?(?:\\s+(.*))?$",
+        r"^(?:hey\s+alfred[,\s]+)?"
+        r"(?:(?:please|can you|could you|would you|i want you to)\s+)*"
+        r"(open|launch|start|close|quit|shut down)(?:\s+up)?(?:\s+(.*))?$",
         original,
         flags=re.IGNORECASE,
     )
@@ -81,7 +81,7 @@ def _handle_command_impl(
         target = (spoken_command.group(2) or "").strip()
         target = target.rstrip(".,!?;:").strip()
         target = re.sub(
-            r"(?:\\s+for me|\\s+please|\\s+thanks|\\s+thank you)+$",
+            r"(?:\s+for me|\s+please|\s+thanks|\s+thank you)+$",
             "",
             target,
             flags=re.IGNORECASE,
@@ -89,9 +89,9 @@ def _handle_command_impl(
         target = target.rstrip(".,!?;:").strip()
         if target.casefold() in {"please", "thanks", "thank you", "for me"}:
             target = ""
-        target = re.sub(r"^(?:the|my)\\s+", "", target, flags=re.IGNORECASE)
+        target = re.sub(r"^(?:the|my)\s+", "", target, flags=re.IGNORECASE)
         target = re.sub(
-            r"\\s+(?:app|application)$", "", target, flags=re.IGNORECASE
+            r"\s+(?:app|application)$", "", target, flags=re.IGNORECASE
         )
         original = f"{verb} {target}".strip()
     lowered = original.casefold()

@@ -25,13 +25,16 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-Create a `.env` file in the project root with your Groq settings:
+Create your local settings file from the safe example:
 
-```text
-GROQ_API_KEY=your_key_here
-GROQ_BASE_URL=https://api.groq.com/openai/v1
-GROQ_MODEL=openai/gpt-oss-120b
+```powershell
+Copy-Item .env.example .env
 ```
+
+Open `.env` and add your own `GROQ_API_KEY` only when you want to enable
+cloud AI. The key is optional: local NVIDIA Nemotron through Ollama remains
+available without it. The example also documents offline voice, language,
+microphone, and local speech settings.
 
 Keep `.env` private. Never commit or share your API key. Ollama must be
 installed separately and the `nemotron-3-nano:4b` model must be available
@@ -39,11 +42,13 @@ locally before using local AI.
 
 Ollama is started and the NVIDIA Nemotron model is warmed in the background when either interface launches. An already-running Ollama server is reused; the interface remains responsive while startup runs.
 
-Start ALFRED with:
+Start the desktop orb (recommended):
 
 ```powershell
-python main.py
+python run_gui.py
 ```
+
+The terminal interface is also available with `python main.py`.
 
 ## Optional features
 
@@ -144,8 +149,21 @@ python run_gui.py
 ```
 
 The interface provides a chat workspace, Auto/Local/Cloud model selection,
-screen understanding, saved-memory viewing, Start Menu and Windows-registered application discovery, app/site/file/folder launching,
-safe file and folder search/read/open commands, and graceful closing of matching app windows, folders, and browser tabs. AI requests, built-in commands, computer inspection, and voice capture run in background workers so the window remains responsive. The same built-in commands are available from both interfaces; use `help` to list them. Type `voice on` or `voice off` in either interface to control hands-free input. Offline mode keeps microphone audio and speech output on the computer. Google receives audio only when `ALFRED_SPEECH_RECOGNITION=auto` or `online` is explicitly selected.
+screen understanding, saved-memory viewing, Start Menu and Windows-registered
+application discovery, and shared open/close commands for apps, websites,
+files, folders, and visible windows. Examples include `open calculator`,
+`open folder Downloads`, `close calculator`, and `close folder Downloads`.
+Both typed and spoken commands use the same command processor; use `help` to
+list them. Type `voice on` or `voice off` in either interface to control
+hands-free input. Offline mode keeps microphone audio and speech output on the
+computer. Google receives audio only when
+`ALFRED_SPEECH_RECOGNITION=auto` or `online` is explicitly selected.
+
+Close requests use normal Windows window-close behaviour. ALFRED matches
+visible window titles, asks you to choose when more than one window matches,
+and closes a matching browser tab rather than the entire browser when you name
+a page. Background/tray-only processes and windows whose titles do not identify
+the requested target are not force-terminated.
 Right-click the compact orb to open its quick menu or exit ALFRED; the expanded
 orb panel also includes an explicit Exit ALFRED action. Starting a new chat
 clears the local Nemotron conversation context as well as the visible transcript.

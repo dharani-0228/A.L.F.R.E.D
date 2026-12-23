@@ -31,6 +31,36 @@ def mode_notice(mode: str) -> str:
     return "Local mode uses NVIDIA Nemotron through Ollama on this computer."
 
 
+def draw_microphone_symbol(canvas, x, y, size, color, background, tag):
+    """Draw a high-contrast microphone symbol using Tk canvas primitives."""
+    canvas.delete(tag)
+    scale = float(size) / 24.0
+    p = lambda value: value * scale
+    width = max(1, 1.5 * scale)
+    tags = (tag,)
+    canvas.create_oval(
+        x, y, x + size, y + size, fill=background,
+        outline=color, width=width, tags=tags,
+    )
+    canvas.create_oval(
+        x + p(9), y + p(4), x + p(15), y + p(14),
+        fill=color, outline=color, tags=tags,
+    )
+    canvas.create_arc(
+        x + p(5), y + p(7), x + p(19), y + p(20),
+        start=205, extent=130, style="arc", outline=color,
+        width=width, tags=tags,
+    )
+    canvas.create_line(
+        x + p(12), y + p(18), x + p(12), y + p(20),
+        fill=color, width=width, tags=tags,
+    )
+    canvas.create_line(
+        x + p(8), y + p(20), x + p(16), y + p(20),
+        fill=color, width=width, tags=tags,
+    )
+
+
 def format_screen_report(report: dict) -> str:
     """Present local screen-understanding results in a concise, friendly format."""
     ocr = report.get("ocr", {})
@@ -469,36 +499,48 @@ class AlfredDesktopApp:
         self._refresh_voice_indicator()
 
     def _refresh_voice_indicator(self):
-        """Draw a microphone badge on the orb only while voice is enabled."""
-        canvas = getattr(self, "_orb_canvas", None)
-        if canvas is None:
-            return
-        canvas.delete("voice_indicator")
-        if not getattr(self, "_voice_enabled", False):
-            return
-
+        """Update both the compact-orb badge and full-workspace mic status."""
+        enabled = bool(getattr(self, "_voice_enabled", False))
         state = getattr(self, "_voice_state", "listening")
         color = self.AMBER if state == "processing" else (
             "#b9f3ff" if state == "speaking" else self.ACCENT
         )
-        tag = "voice_indicator"
-        canvas.create_oval(
-            60, 4, 85, 29, fill="#061521",
-            outline=color, width=1.5, tags=tag,
-        )
-        canvas.create_oval(
-            69, 8, 76, 18, outline=color,
-            width=1.8, tags=tag,
-        )
-        canvas.create_arc(
-            66, 10, 79, 23, start=200, extent=140,
-            style="arc", outline=color, width=1.8, tags=tag,
-        )
-        canvas.create_line(72.5, 22, 72.5, 25, fill=color, width=1.8, tags=tag)
-        canvas.create_line(69, 25, 76, 25, fill=color, width=1.8, tags=tag)
-        canvas.create_oval(
-            79, 6, 83, 10, fill=color, outline=color, tags=tag,
-        )
+
+        # The small orb remains recognisable while collapsed.
+        canvas = getattr(self, "_orb_canvas", None)
+        if canvas is not None:
+            canvas.delete("voice_indicator")
+            if enabled:
+                draw_microphone_symbol(
+                    canvas, 61, 3, 25, color, "#061521", "voice_indicator"
+                )
+
+        # The main workspace hides the orb canvas, so expose the same state
+        # beside the clock and ORB control instead.
+        header = getattr(self, "_voice_header", None)
+        if header is None:
+            return
+        if not enabled:
+            header.pack_forget()
+            return
+
+        if not header.winfo_manager():
+            header.pack(
+                side="right", before=self._orb_button, padx=(0, 12)
+            )
+        icon = getattr(self, "_voice_icon", None)
+        if icon is not None:
+            draw_microphone_symbol(
+                icon, 0, 0, 26, color, self.SIDEBAR, "workspace_voice_icon"
+            )
+        label = getattr(self, "_voice_label", None)
+        if label is not None:
+            state_label = {
+                "listening": "VOICE · LISTENING",
+                "processing": "VOICE · PROCESSING",
+                "speaking": "VOICE · SPEAKING",
+            }.get(state, "VOICE · ACTIVE")
+            label.configure(text=state_label, fg=color)
 
     def _hud_card(self, parent, x, y, width, height, title, detail, command):
         """A clickable HUD tile for the quick panel."""
@@ -893,6 +935,23 @@ class AlfredDesktopApp:
             highlightthickness=1, highlightbackground=self.BORDER,
             font=F.l(10), cursor="hand2")
         orb_button.pack(side="right", padx=16)
+        self._orb_button = orb_button
+
+        # This indicator remains visible in the full workspace, where the
+        # compact floating-orb canvas is intentionally hidden.
+        self._voice_header = tk.Frame(nav, bg=self.SIDEBAR)
+        self._voice_icon = tk.Canvas(
+            self._voice_header, width=26, height=26, bg=self.SIDEBAR,
+            highlightthickness=0, bd=0,
+        )
+        self._voice_icon.pack(side="left", padx=(0, 5))
+        self._voice_label = tk.Label(
+            self._voice_header, text="VOICE · LISTENING", bg=self.SIDEBAR,
+            fg=self.ACCENT, font=F.l(9),
+        )
+        self._voice_label.pack(side="left")
+        self._voice_header.pack_forget()
+
         clock = tk.Frame(nav, bg=self.SIDEBAR)
         clock.pack(side="right", padx=(0, 6))
         tk.Label(clock, textvariable=self.clock_text, bg=self.SIDEBAR,

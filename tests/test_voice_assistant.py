@@ -24,6 +24,7 @@ def test_listen_returns_recognised_text_and_calibrates_once(monkeypatch):
     recognizer.recognize_google.return_value = "Hello ALFRED"
     recognizer.listen.return_value = object()
 
+    monkeypatch.setattr(voice_assistant, "SPEECH_RECOGNITION_MODE", "online")
     monkeypatch.setattr(voice_assistant, "_recognizer", recognizer)
     monkeypatch.setattr(voice_assistant, "_microphone_calibrated", False)
     monkeypatch.setattr(
@@ -42,6 +43,7 @@ def test_listen_does_not_recalibrate_each_turn(monkeypatch):
     recognizer.recognize_google.return_value = "Second turn"
     recognizer.listen.return_value = object()
 
+    monkeypatch.setattr(voice_assistant, "SPEECH_RECOGNITION_MODE", "online")
     monkeypatch.setattr(voice_assistant, "_recognizer", recognizer)
     monkeypatch.setattr(voice_assistant, "_microphone_calibrated", True)
     monkeypatch.setattr(
@@ -86,6 +88,7 @@ def test_listen_uses_windows_default_microphone(monkeypatch):
         microphone_calls.append(kwargs)
         return FakeMicrophone()
 
+    monkeypatch.setattr(voice_assistant, "SPEECH_RECOGNITION_MODE", "online")
     monkeypatch.setattr(voice_assistant, "_recognizer", recognizer)
     monkeypatch.setattr(voice_assistant, "_microphone_calibrated", True)
     monkeypatch.setattr(voice_assistant.sr, "Microphone", fake_microphone)
@@ -230,6 +233,7 @@ def test_connected_bluetooth_microphone_is_preferred_automatically(monkeypatch):
             (5, "Headset (Bluetooth Hands-Free AG Audio)"),
         ],
     )
+    monkeypatch.setattr(voice_assistant, "SPEECH_RECOGNITION_MODE", "online")
     monkeypatch.setattr(voice_assistant, "_recognizer", recognizer)
     monkeypatch.setattr(voice_assistant, "_microphone_calibrated", True)
     monkeypatch.setattr(voice_assistant, "_last_microphone_device_index", 5)
@@ -352,7 +356,7 @@ def test_offline_warmup_uses_cached_model_without_network(monkeypatch):
     monkeypatch.setattr(voice_assistant, "_offline_model_device", "cpu")
     monkeypatch.setattr(voice_assistant, "_offline_model_compute_type", "int8")
     monkeypatch.setattr(voice_assistant, "SPEECH_RECOGNITION_MODE", "offline")
-    monkeypatch.setitem(sys.modules, "numpy", SimpleNamespace(zeros=lambda *_a, **_k: [0.0] * 8000))
+    monkeypatch.setitem(sys.modules, "numpy", SimpleNamespace(float32="float32", zeros=lambda *_a, **_k: [0.0] * 8000))
 
     info = voice_assistant.warmup_offline_recognition()
 

@@ -52,9 +52,9 @@ def close_target(name: str) -> str:
     if not isinstance(name, str) or not name.strip():
         return "Please specify the application, file, folder, or window to close."
 
-    target = re.sub(r"^(?:the|my)\\s+", "", name.strip(), flags=re.IGNORECASE)
+    target = re.sub(r"^(?:the|my)\s+", "", name.strip(), flags=re.IGNORECASE)
     target = re.sub(
-        r"\\s+(?:app|application|window|folder|file|website|site|tab)$",
+        r"\s+(?:app|application|window|folder|file|website|site|tab)$",
         "",
         target,
         flags=re.IGNORECASE,

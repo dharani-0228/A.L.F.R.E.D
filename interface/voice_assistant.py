@@ -43,6 +43,8 @@ def _configured_microphone_index() -> int | None:
 
 MICROPHONE_DEVICE_INDEX = _configured_microphone_index()
 SPEECH_LANGUAGE = os.getenv("ALFRED_SPEECH_LANGUAGE", "en-IN")
+SPEECH_RECOGNITION_MODE = os.getenv("ALFRED_SPEECH_RECOGNITION", "auto").strip().casefold()
+OFFLINE_STT_MODEL_NAME = os.getenv("ALFRED_OFFLINE_STT_MODEL", "base").strip() or "base"
 BLUETOOTH_MICROPHONE_KEYWORDS = (
     "bluetooth", "hands-free", "hands free", "airpods", "wireless",
     "headset", "earbuds", "galaxy buds", "jabra", "sony wf", "wh-",
@@ -67,6 +69,8 @@ _recognizer.operation_timeout = 8
 _microphone_calibrated = False
 _last_microphone_device_index = object()
 _microphone_lock = threading.Lock()
+_offline_model = None
+_offline_model_lock = threading.Lock()
 
 _speech_output = None
 _speech_output_lock = threading.Lock()
@@ -170,6 +174,68 @@ def reset_microphone_calibration() -> None:
         _microphone_calibrated = False
 
 
+
+def _get_offline_speech_model():
+    """Load the cached Whisper model only when offline recognition is needed.
+
+    The model must be downloaded once while internet is available. After that,
+    faster-whisper can transcribe locally without sending microphone audio away.
+    """
+    global _offline_model
+    with _offline_model_lock:
+        if _offline_model is None:
+            try:
+                from faster_whisper import WhisperModel
+            except ImportError as exc:
+                raise VoiceInputError(
+                    "Offline voice recognition is not installed. Run "
+                    "'python -m pip install -r requirements-voice.txt'."
+                ) from exc
+            try:
+                _offline_model = WhisperModel(
+                    OFFLINE_STT_MODEL_NAME,
+                    device=os.getenv("ALFRED_OFFLINE_STT_DEVICE", "cpu"),
+                    compute_type="int8",
+                )
+            except Exception as exc:
+                raise VoiceInputError(
+                    "The offline speech model is not ready. Connect to the internet "
+                    "once and run 'python voice_test.py --prepare-offline' to download "
+                    "it before using voice mode without internet."
+                ) from exc
+        return _offline_model
+
+
+def prepare_offline_recognition() -> str:
+    """Download or load the configured offline model while internet is available."""
+    _get_offline_speech_model()
+    return OFFLINE_STT_MODEL_NAME
+
+
+def _recognize_offline(audio) -> str:
+    """Transcribe microphone audio locally with the cached faster-whisper model."""
+    try:
+        import numpy as np
+        model = _get_offline_speech_model()
+        raw_audio = audio.get_raw_data(convert_rate=16000, convert_width=2)
+        samples = np.frombuffer(raw_audio, dtype=np.int16).astype(np.float32) / 32768.0
+        language = SPEECH_LANGUAGE.split("-", 1)[0]
+        segments, _info = model.transcribe(
+            samples,
+            language=language,
+            beam_size=1,
+            vad_filter=True,
+            condition_on_previous_text=False,
+        )
+        return " ".join(segment.text.strip() for segment in segments).strip()
+    except VoiceInputError:
+        raise
+    except Exception as exc:
+        raise VoiceInputError(
+            f"Offline speech recognition failed: {exc}"
+        ) from exc
+
+
 def listen(
     timeout: float = LISTEN_TIMEOUT,
     phrase_time_limit: float = PHRASE_TIME_LIMIT,
@@ -227,11 +293,27 @@ def listen(
 
     capture_seconds = time.perf_counter() - capture_started
     recognition_started = time.perf_counter()
+    boosted_audio = _boost_quiet_audio(audio)
+    recognition_method = "online_google"
     try:
-        recognised_text = _recognizer.recognize_google(
-            _boost_quiet_audio(audio),
-            language=SPEECH_LANGUAGE,
-        )
+        if SPEECH_RECOGNITION_MODE == "offline":
+            recognition_method = "offline_whisper"
+            recognised_text = _recognize_offline(boosted_audio)
+        elif SPEECH_RECOGNITION_MODE == "online":
+            recognised_text = _recognizer.recognize_google(
+                boosted_audio, language=SPEECH_LANGUAGE
+            )
+        else:
+            try:
+                recognised_text = _recognizer.recognize_google(
+                    boosted_audio, language=SPEECH_LANGUAGE
+                )
+            except sr.RequestError:
+                recognition_method = "offline_whisper_fallback"
+                logging.getLogger(__name__).warning(
+                    "Online speech recognition unavailable; switching to offline Whisper."
+                )
+                recognised_text = _recognize_offline(boosted_audio)
     except sr.UnknownValueError as exc:
         raise VoiceInputError(
             "I heard audio but couldn't make out the words. Please speak a little "
@@ -239,14 +321,15 @@ def listen(
         ) from exc
     except sr.RequestError as exc:
         raise VoiceInputError(
-            "Speech recognition is unavailable. Check your internet connection "
-            "and try again."
+            "Online speech recognition is unavailable. Check your internet connection "
+            "or set ALFRED_SPEECH_RECOGNITION=offline after preparing the offline model."
         ) from exc
 
     recognition_seconds = time.perf_counter() - recognition_started
     logging.getLogger(__name__).info(
-        "Voice input timings: capture=%.2fs, online_recognition=%.2fs",
+        "Voice input timings: capture=%.2fs, recognition=%s:%.2fs",
         capture_seconds,
+        recognition_method,
         recognition_seconds,
     )
 

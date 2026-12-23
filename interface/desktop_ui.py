@@ -1305,7 +1305,10 @@ class AlfredDesktopApp:
             return "Voice mode is already active."
 
         try:
-            from interface.voice_assistant import listen, VoiceInputError
+            from interface.voice_assistant import (
+                listen, VoiceInputError, SPEECH_RECOGNITION_MODE,
+                warmup_offline_recognition,
+            )
         except ImportError:
             return (
                 "Voice support is not installed. Run: "
@@ -1327,6 +1330,26 @@ class AlfredDesktopApp:
 
         def listen_loop():
             service_warning_sent = False
+            # Load and prime the local model before opening the microphone. This
+            # keeps the first spoken command from paying model-load latency.
+            if SPEECH_RECOGNITION_MODE != "online":
+                self.messages.put((
+                    "voice_status",
+                    "VOICE MODE · PREPARING LOCAL SPEECH RECOGNITION",
+                ))
+                try:
+                    model_info = warmup_offline_recognition()
+                    self.messages.put((
+                        "voice_status",
+                        "VOICE MODE ACTIVE · OFFLINE TRANSCRIPTION "
+                        f"({model_info['device'].upper()} · {model_info['model']})",
+                    ))
+                except VoiceInputError as error:
+                    if not stop_event.is_set():
+                        self.messages.put(("voice_error", str(error)))
+                    self.messages.put(("voice_stopped", None))
+                    return
+
             while not stop_event.is_set():
                 if pause_event.is_set():
                     stop_event.wait(0.1)
@@ -1372,9 +1395,19 @@ class AlfredDesktopApp:
             daemon=True,
         )
         self._voice_thread.start()
+        if SPEECH_RECOGNITION_MODE == "offline":
+            return (
+                "Voice mode activated. Speech is recognised locally on this computer; "
+                "spoken replies also use the local system voice."
+            )
+        if SPEECH_RECOGNITION_MODE == "auto":
+            return (
+                "Voice mode activated. ALFRED uses online recognition when available "
+                "and falls back to local speech recognition."
+            )
         return (
-            "Voice mode activated. Speech recognition sends audio to Google's service; "
-            "spoken replies use the local system speech engine."
+            "Voice mode activated. Online speech recognition is enabled; "
+            "spoken replies use the local system voice."
         )
 
     def _stop_voice_mode(self):

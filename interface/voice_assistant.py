@@ -12,6 +12,7 @@ import queue
 import re
 import sys
 import threading
+import time
 from array import array
 from dataclasses import dataclass
 from typing import Any
@@ -46,9 +47,9 @@ BLUETOOTH_MICROPHONE_KEYWORDS = (
     "bluetooth", "hands-free", "hands free", "airpods", "wireless",
     "headset", "earbuds", "galaxy buds", "jabra", "sony wf", "wh-",
 )
-LISTEN_TIMEOUT = 5
-PHRASE_TIME_LIMIT = 16
-AMBIENT_CALIBRATION_SECONDS = 1.0
+LISTEN_TIMEOUT = 3
+PHRASE_TIME_LIMIT = 12
+AMBIENT_CALIBRATION_SECONDS = 0.5
 SPEECH_ENERGY_RATIO = 1.15
 QUIET_AUDIO_TARGET_PEAK = 12000
 QUIET_AUDIO_MAX_GAIN = 3.0
@@ -59,9 +60,9 @@ _recognizer.dynamic_energy_threshold = True
 _recognizer.dynamic_energy_adjustment_damping = 0.10
 _recognizer.dynamic_energy_ratio = SPEECH_ENERGY_RATIO
 _recognizer.energy_threshold = 180
-_recognizer.pause_threshold = 0.90
-_recognizer.non_speaking_duration = 0.5
-_recognizer.operation_timeout = 12
+_recognizer.pause_threshold = 0.65
+_recognizer.non_speaking_duration = 0.35
+_recognizer.operation_timeout = 8
 
 _microphone_calibrated = False
 _last_microphone_device_index = object()
@@ -182,6 +183,7 @@ def listen(
     """
     global _microphone_calibrated, _last_microphone_device_index
 
+    capture_started = time.perf_counter()
     try:
         # Only one ALFRED interface should capture from the shared default mic
         # at a time. Release the lock as soon as audio is captured; recognition
@@ -223,6 +225,8 @@ def listen(
             "and confirm the correct input device is selected in Windows Sound settings."
         ) from exc
 
+    capture_seconds = time.perf_counter() - capture_started
+    recognition_started = time.perf_counter()
     try:
         recognised_text = _recognizer.recognize_google(
             _boost_quiet_audio(audio),
@@ -238,6 +242,13 @@ def listen(
             "Speech recognition is unavailable. Check your internet connection "
             "and try again."
         ) from exc
+
+    recognition_seconds = time.perf_counter() - recognition_started
+    logging.getLogger(__name__).info(
+        "Voice input timings: capture=%.2fs, online_recognition=%.2fs",
+        capture_seconds,
+        recognition_seconds,
+    )
 
     recognised_text = recognised_text.strip()
     if not recognised_text:

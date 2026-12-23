@@ -63,3 +63,29 @@ def test_unexpected_command_service_error_is_reported_not_raised():
     assert result is not None
     assert "RuntimeError" in result.text
     assert "failed" in result.text.lower()
+
+
+def test_polite_voice_open_commands_are_normalised_and_executed():
+    opened = []
+    for phrase in (
+        "please open the calculator",
+        "Could you open my downloads folder please?",
+        "Hey ALFRED, launch the visual studio code app",
+        "start up notepad for me",
+    ):
+        result = handle_command(
+            phrase,
+            services={"open_target": lambda target: opened.append(target) or f"Opening {target}."},
+        )
+        assert result is not None
+        assert result.text.startswith("Opening ")
+    assert opened == [
+        "calculator",
+        "downloads folder",
+        "visual studio code",
+        "notepad",
+    ]
+
+
+def test_open_command_requires_a_target():
+    assert "specify" in handle_command("please open").text.lower()

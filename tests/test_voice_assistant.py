@@ -257,3 +257,40 @@ def test_explicit_microphone_setting_overrides_bluetooth_auto_selection(monkeypa
     )
 
     assert voice_assistant.select_microphone_device() == 2
+
+def test_auto_mode_falls_back_to_offline_recognition_when_google_is_unavailable(monkeypatch):
+    recognizer = MagicMock()
+    recognizer.recognize_google.side_effect = sr.RequestError("offline")
+    recognizer.listen.return_value = object()
+    monkeypatch.setattr(voice_assistant, "SPEECH_RECOGNITION_MODE", "auto")
+    monkeypatch.setattr(voice_assistant, "_recognizer", recognizer)
+    monkeypatch.setattr(voice_assistant, "_microphone_calibrated", True)
+    monkeypatch.setattr(voice_assistant.sr, "Microphone", lambda **kwargs: FakeMicrophone())
+    monkeypatch.setattr(voice_assistant, "_recognize_offline", lambda audio: "Offline words")
+    monkeypatch.setattr(voice_assistant, "_boost_quiet_audio", lambda audio: audio)
+
+    assert voice_assistant.listen() == "Offline words"
+    recognizer.recognize_google.assert_called_once()
+
+
+def test_offline_mode_never_sends_audio_to_google(monkeypatch):
+    recognizer = MagicMock()
+    recognizer.listen.return_value = object()
+    monkeypatch.setattr(voice_assistant, "SPEECH_RECOGNITION_MODE", "offline")
+    monkeypatch.setattr(voice_assistant, "_recognizer", recognizer)
+    monkeypatch.setattr(voice_assistant, "_microphone_calibrated", True)
+    monkeypatch.setattr(voice_assistant.sr, "Microphone", lambda **kwargs: FakeMicrophone())
+    monkeypatch.setattr(voice_assistant, "_recognize_offline", lambda audio: "Private offline words")
+    monkeypatch.setattr(voice_assistant, "_boost_quiet_audio", lambda audio: audio)
+
+    assert voice_assistant.listen() == "Private offline words"
+    recognizer.recognize_google.assert_not_called()
+
+
+def test_offline_recognition_requires_cached_model(monkeypatch):
+    monkeypatch.setattr(voice_assistant, "_offline_model", None)
+    monkeypatch.setattr(voice_assistant, "_get_offline_speech_model",
+                        lambda: (_ for _ in ()).throw(voice_assistant.VoiceInputError("prepare model")))
+    with pytest.raises(voice_assistant.VoiceInputError, match="prepare model"):
+        voice_assistant.prepare_offline_recognition()
+

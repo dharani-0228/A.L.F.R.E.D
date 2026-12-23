@@ -144,8 +144,8 @@ python run_gui.py
 ```
 
 The interface provides a chat workspace, Auto/Local/Cloud model selection,
-screen understanding, saved-memory viewing, Start Menu and Windows-registered application discovery, app/site/folder launching,
-and safe file and folder search/read/open commands. AI requests, built-in commands, computer inspection, and voice capture run in background workers so the window remains responsive. The same built-in commands are available from both interfaces; use `help` to list them. Type `voice on` or `voice off` in either interface to control hands-free input. Offline mode keeps microphone audio and speech output on the computer. Google receives audio only when `ALFRED_SPEECH_RECOGNITION=auto` or `online` is explicitly selected.
+screen understanding, saved-memory viewing, Start Menu and Windows-registered application discovery, app/site/file/folder launching,
+safe file and folder search/read/open commands, and graceful closing of matching app windows, folders, and browser tabs. AI requests, built-in commands, computer inspection, and voice capture run in background workers so the window remains responsive. The same built-in commands are available from both interfaces; use `help` to list them. Type `voice on` or `voice off` in either interface to control hands-free input. Offline mode keeps microphone audio and speech output on the computer. Google receives audio only when `ALFRED_SPEECH_RECOGNITION=auto` or `online` is explicitly selected.
 Right-click the compact orb to open its quick menu or exit ALFRED; the expanded
 orb panel also includes an explicit Exit ALFRED action. Starting a new chat
 clears the local Nemotron conversation context as well as the visible transcript.

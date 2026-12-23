@@ -11,7 +11,8 @@ from pathlib import Path
 from ai_engine.cloud_config import (
     GROQ_API_KEY,
     GROQ_BASE_URL,
-    GROQ_MODEL
+    GROQ_MODEL,
+    GROQ_WEB_SEARCH_ENABLED,
 )
 
 from core.personality import personality_with_current_time
@@ -74,7 +75,7 @@ def check_and_record_usage():
 
 
 def ask_cloud_ai(message):
-    """Send one approved request to Groq and validate its response."""
+    """Send one approved request to Groq, optionally allowing browser search."""
     if not isinstance(message, str) or not message.strip():
         return "Groq request failed: message is empty."
 
@@ -104,6 +105,11 @@ def ask_cloud_ai(message):
         "temperature": 0.6,
         "max_tokens": 1024
     }
+
+    if GROQ_WEB_SEARCH_ENABLED:
+        # Groq executes this built-in tool on its servers. It is available to
+        # GPT-OSS 120B, and the model decides whether the request needs a search.
+        data["tools"] = [{"type": "browser_search"}]
 
     request_data = json.dumps(data).encode("utf-8")
 

@@ -436,7 +436,8 @@ def test_offline_warmup_uses_cached_model_without_network(monkeypatch):
 
     assert info["device"] == "cpu"
     assert calls[0]["beam_size"] == 1
-    assert calls[0]["vad_filter"] is False
+    assert calls[0]["vad_filter"] is True
+    assert calls[0]["vad_parameters"]["threshold"] == 0.5
     assert calls[0]["without_timestamps"] is True
 
 
@@ -561,25 +562,3 @@ def test_speech_output_refreshes_engine_when_windows_default_speaker_changes(mon
     second_engine.runAndWait.assert_called_once()
 
 
-
-def test_offline_transcription_uses_voice_activity_detection(monkeypatch):
-    calls = []
-
-    class FakeModel:
-        def transcribe(self, _audio, **kwargs):
-            calls.append(kwargs)
-            return iter(()), SimpleNamespace(language="en", language_probability=1.0)
-
-    monkeypatch.setattr(voice_assistant, "_offline_model", FakeModel())
-    monkeypatch.setattr(voice_assistant, "_offline_model_device", "cpu")
-    monkeypatch.setattr(voice_assistant, "_offline_model_compute_type", "int8")
-    class FakeNumpy:
-        float32 = "float32"
-        @staticmethod
-        def frombuffer(*_args, **_kwargs):
-            return [0] * 16000
-    monkeypatch.setitem(sys.modules, "numpy", FakeNumpy)
-    audio = sr.AudioData(bytes(32000), 16000, 2)
-    voice_assistant._recognize_offline(audio)
-    assert calls[0]["vad_filter"] is True
-    assert calls[0]["vad_parameters"]["threshold"] == 0.5

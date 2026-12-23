@@ -66,19 +66,21 @@ def _handle_command_impl(
         return None
 
     original = message.strip()
-    # Speech transcripts often include polite lead-ins and filler words.
-    # Canonicalise only explicit open/launch requests; leave ordinary chat alone.
+    # One canonical command path for keyboard input and speech transcripts.
+    # Speech recognition may retain wake words, politeness and punctuation.
     import re
     spoken_open = re.match(
-        r"^(?:(?:hey\s+alfred)[,\s]+)?"
-        r"(?:(?:please|can you|could you|would you)\s+)*"
-        r"(open|launch|start)(?:\s+up)?(?:\s+(.+?))?"
-        r"(?:\s+for me)?(?:\s+please)?[.!?]*$",
+        r"^(?:hey\\s+alfred[,\\s]+)?"
+        r"(?:(?:please|can you|could you|would you|i want you to)\\s+)*"
+        r"(open|launch|start)(?:\\s+up)?(?:\\s+(.*))?$",
         original,
         flags=re.IGNORECASE,
     )
     if spoken_open:
         target = (spoken_open.group(2) or "").strip()
+        target = re.sub(r"[.!?,;]+$", "", target).strip()
+        # Remove common conversational endings without altering real path names.
+        target = re.sub(r"(?:\\s+for me|\\s+please|\\s+thanks|\\s+thank you)+$", "", target, flags=re.IGNORECASE).strip()
         target = re.sub(r"^(?:the|my)\\s+", "", target, flags=re.IGNORECASE)
         target = re.sub(r"\\s+app$", "", target, flags=re.IGNORECASE)
         original = f"{spoken_open.group(1)} {target}".strip()

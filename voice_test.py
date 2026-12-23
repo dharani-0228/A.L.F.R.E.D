@@ -3,7 +3,9 @@
 Run from the project root with: python voice_test.py
 The captured audio is sent to Google's hosted speech-recognition service.
 """
-from interface.voice_assistant import VoiceInputError, listen, speak
+from interface.voice_assistant import (
+    MICROPHONE_DEVICE_INDEX, VoiceInputError, list_microphones, listen, speak,
+)
 
 
 def main():
@@ -12,6 +14,16 @@ def main():
     print("=" * 48)
     print("This test uses your configured microphone and speaker.")
     print("Speech recognition sends the recorded audio to Google's online service.")
+    devices = list_microphones()
+    if devices:
+        print("\nAvailable recording devices:")
+        for index, name in devices:
+            selected = "  < selected >" if index == MICROPHONE_DEVICE_INDEX else ""
+            print(f"  [{index}] {name}{selected}")
+        if MICROPHONE_DEVICE_INDEX is None:
+            print("  ALFRED is using the Windows default recording device.")
+    else:
+        print("Could not enumerate microphone names; ALFRED will use the Windows default.")
     input("Press Enter when you are ready...")
 
     try:

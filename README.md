@@ -81,9 +81,9 @@ output-only Bluetooth endpoints, validates any configured device index against
 the fresh list, and resets microphone calibration when the input changes.
 Connecting or disconnecting a headset while ALFRED is open is detected on the
 next turn. Windows device indexes can change after Bluetooth reconnects; prefer
-the stable-name setting \`ALFRED_MICROPHONE_DEVICE=JBL Tune Beam 2\` in \`.env\`
+the stable-name setting `ALFRED_MICROPHONE_DEVICE=JBL Tune Beam 2` in `.env`
 when you need to pin a particular microphone. The older
-\`ALFRED_MICROPHONE_DEVICE_INDEX=<index>\` setting remains supported but is
+`ALFRED_MICROPHONE_DEVICE_INDEX=<index>` setting remains supported but is
 validated each time and will safely fall back if the index is stale.
 
 Speech output remains local through Windows SAPI/pyttsx3 and follows the current

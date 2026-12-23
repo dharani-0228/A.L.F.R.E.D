@@ -75,3 +75,14 @@ def test_close_target_does_not_close_unmatched_window(monkeypatch):
 
     assert "couldn't find" in result.lower()
     assert window.closed is False
+
+
+
+def test_close_target_accepts_natural_folder_phrases(monkeypatch):
+    window = FakeWindow("Downloads")
+    monkeypatch.setattr(close_targets, "_desktop", lambda: FakeDesktop([window]))
+
+    result = close_targets.close_target("the Downloads folder")
+
+    assert "close" in result.lower()
+    assert window.closed is True

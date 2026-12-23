@@ -57,10 +57,15 @@ python -m pip install -r requirements-voice.txt
 python -m pip install -r requirements-desktop.txt
 ```
 
-The voice input currently uses Google's hosted speech-recognition service;
-recorded audio is sent to Google when voice input is used. Speech output uses
-the local system speech engine. Do not use voice recognition for sensitive
-conversations.
+Voice input uses Google's hosted speech-recognition service; recorded
+audio is sent to Google when voice input is used. Speech output stays local
+through the Windows system speech engine. The desktop orb shows a microphone
+badge while voice mode is active. Spoken requests receive spoken replies, and
+ALFRED pauses microphone capture while speaking so it does not hear its own
+reply. Typed chat remains text-only. The voice recogniser defaults to Indian
+English (ALFRED_SPEECH_LANGUAGE=en-IN); set ALFRED_SPEECH_LANGUAGE in the
+project .env file to change the recognition language. Do not use hosted
+recognition for sensitive conversations.
 
 OCR also requires the separate Windows Tesseract application and English
 language data. Once desktop dependencies and Tesseract are installed, ALFRED

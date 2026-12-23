@@ -1,3 +1,5 @@
+from threading import get_ident
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -16,7 +18,7 @@ class FakeMicrophone:
         return False
 
 
-def test_listen_returns_recognised_text(monkeypatch):
+def test_listen_returns_recognised_text_and_calibrates_once(monkeypatch):
     recognizer = MagicMock()
     recognizer.recognize_google.return_value = "Hello ALFRED"
     recognizer.listen.return_value = object()
@@ -28,7 +30,10 @@ def test_listen_returns_recognised_text(monkeypatch):
     )
 
     assert voice_assistant.listen() == "Hello ALFRED"
-    recognizer.adjust_for_ambient_noise.assert_called_once()
+    recognizer.adjust_for_ambient_noise.assert_called_once_with(
+        recognizer.adjust_for_ambient_noise.call_args.args[0],
+        duration=voice_assistant.AMBIENT_CALIBRATION_SECONDS,
+    )
 
 
 def test_listen_does_not_recalibrate_each_turn(monkeypatch):
@@ -60,25 +65,6 @@ def test_listen_reports_no_speech(monkeypatch):
         voice_assistant.listen()
 
 
-def test_speak_uses_text_to_speech(monkeypatch):
-    engine = MagicMock()
-    monkeypatch.setattr(voice_assistant, "_tts_engine", engine)
-
-    voice_assistant.speak("Hello")
-
-    engine.say.assert_called_once_with("Hello")
-    engine.runAndWait.assert_called_once()
-
-
-def test_speak_ignores_empty_text(monkeypatch):
-    init = MagicMock()
-    monkeypatch.setattr(voice_assistant, "_tts_engine", None)
-    monkeypatch.setattr(voice_assistant.pyttsx3, "init", init)
-
-    voice_assistant.speak("  ")
-
-    init.assert_not_called()
-
 def test_listen_uses_windows_default_microphone(monkeypatch):
     recognizer = MagicMock()
     recognizer.recognize_google.return_value = "Using default microphone"
@@ -95,3 +81,94 @@ def test_listen_uses_windows_default_microphone(monkeypatch):
 
     assert voice_assistant.listen() == "Using default microphone"
     assert microphone_calls == [{"device_index": None}]
+
+
+def test_speech_engine_is_created_and_used_on_one_worker_thread(monkeypatch):
+    engine = MagicMock()
+    engine.getProperty.side_effect = lambda name: [] if name == "voices" else None
+    calls = []
+    engine.say.side_effect = lambda text: calls.append(("say", text, get_ident()))
+    engine.runAndWait.side_effect = lambda: calls.append(("play", None, get_ident()))
+
+    monkeypatch.setattr(
+        voice_assistant.pyttsx3, "init",
+        lambda driverName=None: engine,
+    )
+    monkeypatch.setattr(voice_assistant.os, "name", "posix")
+
+    worker = voice_assistant.SpeechOutput(startup_timeout=3)
+    try:
+        worker.speak("Hello ALFRED")
+        worker.speak("I am listening.")
+    finally:
+        worker.close()
+
+    assert [item[1] for item in calls if item[0] == "say"] == [
+        "Hello ALFRED", "I am listening."
+    ]
+    thread_ids = {item[2] for item in calls}
+    assert len(thread_ids) == 1
+    assert get_ident() not in thread_ids
+
+
+def test_speak_uses_the_persistent_local_worker(monkeypatch):
+    worker = MagicMock()
+    monkeypatch.setattr(
+        voice_assistant, "_get_speech_output", lambda: worker
+    )
+
+    voice_assistant.speak("Hello")
+
+    worker.speak.assert_called_once_with("Hello")
+
+
+def test_speak_ignores_empty_text_without_starting_engine(monkeypatch):
+    worker = MagicMock()
+    monkeypatch.setattr(
+        voice_assistant, "_get_speech_output",
+        lambda: (_ for _ in ()).throw(AssertionError("must not initialise")),
+    )
+
+    voice_assistant.speak("  ")
+    worker.speak.assert_not_called()
+
+
+def test_preferred_voice_selects_female_indian_voice():
+    indian = SimpleNamespace(
+        id="heera", name="Microsoft Heera", gender="Female",
+        languages=[b"en-IN"],
+    )
+    male = SimpleNamespace(
+        id="david", name="Microsoft David", gender="Male",
+        languages=[b"en-US"],
+    )
+    engine = MagicMock()
+    engine.getProperty.return_value = [male, indian]
+
+    selected = voice_assistant._select_preferred_voice(engine)
+
+    assert selected == "heera"
+    engine.setProperty.assert_called_once_with("voice", "heera")
+
+
+def test_speech_text_is_cleaned_for_spoken_replies():
+    tick = chr(96)
+    message = (
+        "## Summary\n"
+        "- **Ready**\n"
+        "Use " + tick + "mode local" + tick + ".\n"
+        + tick * 3 + "python\nprint('hello')\n" + tick * 3 + "\n"
+        "[Documentation](https://example.com)"
+    )
+
+    spoken = voice_assistant.prepare_speech_text(message)
+
+    assert "Summary" in spoken
+    assert "Ready" in spoken
+    assert "mode local" in spoken
+    assert "Code is displayed in the chat." in spoken
+    assert "print('hello')" not in spoken
+    assert "Documentation" in spoken
+    assert "https://" not in spoken
+    assert "##" not in spoken
+    assert "**" not in spoken

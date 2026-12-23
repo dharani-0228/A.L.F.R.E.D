@@ -146,6 +146,7 @@ class AlfredDesktopApp:
         self._voice_stop = threading.Event()
         self._voice_pause = threading.Event()
         self._voice_thread = None
+        self._voice_state = "off"
         self._closing = False
         self.zoom_level = 1.0
         self._zoom_fonts = {}
@@ -460,6 +461,44 @@ class AlfredDesktopApp:
         self._orb_menu.add_separator()
         self._orb_menu.add_command(label="Exit ALFRED", command=self._quit_app)
         self._orb_canvas.bind("<Button-3>", self._show_orb_menu)
+        self._refresh_voice_indicator()
+
+    def _set_voice_state(self, state):
+        """Update the voice state and its compact microphone indicator."""
+        self._voice_state = state
+        self._refresh_voice_indicator()
+
+    def _refresh_voice_indicator(self):
+        """Draw a microphone badge on the orb only while voice is enabled."""
+        canvas = getattr(self, "_orb_canvas", None)
+        if canvas is None:
+            return
+        canvas.delete("voice_indicator")
+        if not getattr(self, "_voice_enabled", False):
+            return
+
+        state = getattr(self, "_voice_state", "listening")
+        color = self.AMBER if state == "processing" else (
+            "#b9f3ff" if state == "speaking" else self.ACCENT
+        )
+        tag = "voice_indicator"
+        canvas.create_oval(
+            60, 4, 85, 29, fill="#061521",
+            outline=color, width=1.5, tags=tag,
+        )
+        canvas.create_oval(
+            69, 8, 76, 18, outline=color,
+            width=1.8, tags=tag,
+        )
+        canvas.create_arc(
+            66, 10, 79, 23, start=200, extent=140,
+            style="arc", outline=color, width=1.8, tags=tag,
+        )
+        canvas.create_line(72.5, 22, 72.5, 25, fill=color, width=1.8, tags=tag)
+        canvas.create_line(69, 25, 76, 25, fill=color, width=1.8, tags=tag)
+        canvas.create_oval(
+            79, 6, 83, 10, fill=color, outline=color, tags=tag,
+        )
 
     def _hud_card(self, parent, x, y, width, height, title, detail, command):
         """A clickable HUD tile for the quick panel."""
@@ -1148,6 +1187,9 @@ class AlfredDesktopApp:
             return "break"
         self.input.delete(0, "end")
         self._append_message("YOU", message, "user")
+        if getattr(self, "_voice_enabled", False):
+            self._voice_pause.set()
+            self.messages.put(("voice_state", "processing"))
         self._sent_at = time.perf_counter()
         self._set_busy(True)
         threading.Thread(
@@ -1172,12 +1214,25 @@ class AlfredDesktopApp:
                 )
                 response = reply.text
 
-            if speak_response:
+            # Spoken questions receive local speech replies. Typed chat remains
+            # text-only, except for the audible confirmation when voice is enabled.
+            enable_confirmation = (
+                message.casefold().strip() in (
+                    "voice on", "start voice", "enable voice"
+                )
+                and getattr(self, "_voice_enabled", False)
+            )
+            if speak_response or enable_confirmation:
                 try:
                     from interface.voice_assistant import speak
+                    self.messages.put(("voice_state", "speaking"))
                     speak(response)
                 except Exception as error:
                     self.messages.put(("voice_output_error", str(error)))
+                finally:
+                    if enable_confirmation and getattr(self, "_voice_enabled", False):
+                        self._voice_pause.clear()
+                        self.messages.put(("voice_state", "listening"))
 
             self.messages.put(("response", str(response)))
             self._refresh_memory_count()
@@ -1200,24 +1255,40 @@ class AlfredDesktopApp:
 
         self._voice_stop = threading.Event()
         self._voice_pause = threading.Event()
+        # Delay capture until ALFRED's activation announcement has finished.
+        self._voice_pause.set()
         self._voice_enabled = True
         stop_event = self._voice_stop
         pause_event = self._voice_pause
         self.messages.put((
             "voice_status",
-            "Voice mode active. Speech recognition uses Google's online service; spoken replies use local system speech.",
+            "VOICE MODE ACTIVE · Speak naturally. ALFRED pauses the microphone while replying.",
         ))
+        self.messages.put(("voice_state", "listening"))
 
         def listen_loop():
+            service_warning_sent = False
             while not stop_event.is_set():
                 if pause_event.is_set():
                     stop_event.wait(0.1)
                     continue
                 try:
-                    phrase = listen(timeout=2, phrase_time_limit=8, feedback=False)
+                    phrase = listen(timeout=4, phrase_time_limit=14, feedback=False)
                 except VoiceInputError as error:
                     reason = str(error).casefold()
-                    if "didn't hear anything" in reason or "couldn't understand that" in reason:
+                    if (
+                        "didn't hear anything" in reason
+                        or "couldn't make out the words" in reason
+                    ):
+                        continue
+                    if "speech recognition is unavailable" in reason:
+                        if not service_warning_sent:
+                            self.messages.put((
+                                "voice_status",
+                                "VOICE MODE · Speech service unavailable; retrying shortly.",
+                            ))
+                            service_warning_sent = True
+                        stop_event.wait(3)
                         continue
                     if not stop_event.is_set():
                         self.messages.put(("voice_error", str(error)))
@@ -1229,7 +1300,9 @@ class AlfredDesktopApp:
 
                 if stop_event.is_set() or not phrase:
                     continue
+                service_warning_sent = False
                 pause_event.set()
+                self.messages.put(("voice_state", "processing"))
                 self.messages.put(("voice_input", phrase))
 
             self.messages.put(("voice_stopped", None))
@@ -1255,7 +1328,7 @@ class AlfredDesktopApp:
             pause_event.clear()
         self._voice_enabled = False
         if hasattr(self, "messages"):
-            self.messages.put(("voice_status", "Voice mode deactivated."))
+            self.messages.put(("voice_state", "off"))
         return "Voice mode deactivated."
 
     def _collapse_to_orb(self):
@@ -1471,20 +1544,35 @@ class AlfredDesktopApp:
                 if kind == "voice_status":
                     self.status.set(str(message))
                     self._append_message("VOICE", str(message), "system")
+                    if getattr(self, "_voice_enabled", False):
+                        self._set_voice_state("listening")
+                    continue
+
+                if kind == "voice_state":
+                    self._set_voice_state(str(message))
+                    if message == "listening":
+                        self.status.set("VOICE MODE · LISTENING")
+                    elif message == "processing":
+                        self.status.set("VOICE MODE · PROCESSING")
+                    elif message == "speaking":
+                        self.status.set("VOICE MODE · SPEAKING")
+                    elif message == "off" and not self.busy:
+                        self.status.set("READY · LOCAL + CLOUD ROUTING")
                     continue
 
                 if kind == "voice_stopped":
                     if not getattr(self, "_voice_enabled", False):
-                        continue
-                    self._voice_enabled = False
+                        self._set_voice_state("off")
                     continue
 
                 if kind == "voice_error":
                     self._voice_enabled = False
+                    self._set_voice_state("off")
                     stop_event = getattr(self, "_voice_stop", None)
                     if stop_event is not None:
                         stop_event.set()
                     self._append_message("VOICE INPUT", str(message), "alert")
+                    self.status.set("VOICE INPUT · CHECK MICROPHONE")
                     self._flash_alert()
                     continue
 
@@ -1502,6 +1590,7 @@ class AlfredDesktopApp:
                             "system",
                         )
                         self._voice_pause.clear()
+                        self._set_voice_state("listening")
                         continue
                     self._append_message("YOU", str(message), "user")
                     self._sent_at = time.perf_counter()
@@ -1549,7 +1638,11 @@ class AlfredDesktopApp:
                     self._append_message("SYSTEM  /  FAULT", message, "alert")
                 self._set_busy(False)
                 if getattr(self, "_voice_enabled", False):
+                    # Resume only after spoken playback completes, so ALFRED
+                    # never transcribes its own reply.
                     self._voice_pause.clear()
+                    self._set_voice_state("listening")
+                    self.status.set("VOICE MODE · LISTENING")
                 if kind != "response":
                     self._flash_alert()
         except queue.Empty:

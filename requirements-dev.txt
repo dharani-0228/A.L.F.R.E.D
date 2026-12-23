@@ -1,2 +1,4 @@
-# Test runner
+# Test runner and optional voice libraries used by voice unit tests
 pytest>=8.0,<9
+SpeechRecognition>=3.10,<4
+pyttsx3>=2.90

@@ -15,7 +15,7 @@ def main():
     input("Press Enter when you are ready...")
 
     try:
-        recognised = listen(timeout=10, phrase_time_limit=8)
+        recognised = listen(timeout=10, phrase_time_limit=14)
     except VoiceInputError as error:
         print(f"MICROPHONE TEST FAILED: {error}")
         return

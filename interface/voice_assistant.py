@@ -1,57 +1,109 @@
-"""Voice input and local speech output for ALFRED.
+"""Reliable microphone input and local speech output for ALFRED.
 
-Speech recognition currently uses Google's hosted recognition endpoint through
-SpeechRecognition. Audio is sent to that service when listen() is called.
-Speech output uses the local system engine.
+Speech recognition uses Google's hosted endpoint through SpeechRecognition;
+audio is sent to Google whenever listen() is called. Speech synthesis remains
+local and uses the operating system's installed voices.
 """
+from __future__ import annotations
+
+import logging
 import os
+import queue
+import re
+import threading
+from dataclasses import dataclass
+from typing import Any
 
 import pyttsx3
 import speech_recognition as sr
+from dotenv import load_dotenv
+from pathlib import Path
+
+
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(_PROJECT_ROOT / ".env")
 
 
 MICROPHONE_DEVICE_INDEX = None
 SPEECH_LANGUAGE = os.getenv("ALFRED_SPEECH_LANGUAGE", "en-IN")
+LISTEN_TIMEOUT = 4
+PHRASE_TIME_LIMIT = 14
+AMBIENT_CALIBRATION_SECONDS = 0.65
+SPEECH_OUTPUT_TIMEOUT = 120
 
 _recognizer = sr.Recognizer()
 _recognizer.dynamic_energy_threshold = True
-_recognizer.pause_threshold = 0.7
-_recognizer.non_speaking_duration = 0.4
-_microphone_calibrated = False
+_recognizer.dynamic_energy_adjustment_damping = 0.15
+_recognizer.dynamic_energy_ratio = 1.5
+_recognizer.energy_threshold = 300
+_recognizer.pause_threshold = 0.85
+_recognizer.non_speaking_duration = 0.5
+_recognizer.operation_timeout = 12
 
-_tts_engine = None
+_microphone_calibrated = False
+_microphone_lock = threading.Lock()
+
+_speech_output = None
+_speech_output_lock = threading.Lock()
 
 
 class VoiceInputError(RuntimeError):
     """Raised when microphone capture or speech recognition cannot complete."""
 
 
-def listen(timeout=5, phrase_time_limit=10, *, feedback=True):
-    """Record one phrase and return recognised text.
+@dataclass
+class _SpeechJob:
+    text: str
+    completed: threading.Event
+    error: Exception | None = None
 
-    Set feedback=False when called from the GUI, where status is shown in the
-    window rather than written to the terminal.
+
+def reset_microphone_calibration() -> None:
+    """Calibrate again after changing the default microphone or room."""
+    global _microphone_calibrated
+    with _microphone_lock:
+        _microphone_calibrated = False
+
+
+def listen(
+    timeout: float = LISTEN_TIMEOUT,
+    phrase_time_limit: float = PHRASE_TIME_LIMIT,
+    *,
+    feedback: bool = True,
+) -> str:
+    """Capture one spoken phrase and convert it to text.
+
+    Dynamic energy adjustment remains enabled between phrases. The first
+    capture samples the room for a little longer to improve noise calibration.
     """
     global _microphone_calibrated
 
     try:
-        with sr.Microphone(device_index=MICROPHONE_DEVICE_INDEX) as source:
-            if feedback:
-                print("ALFRED: Listening... Speak now.")
-            if not _microphone_calibrated:
-                _recognizer.adjust_for_ambient_noise(source, duration=0.3)
-                _microphone_calibrated = True
-            audio = _recognizer.listen(
-                source,
-                timeout=timeout,
-                phrase_time_limit=phrase_time_limit,
-            )
+        # Only one ALFRED interface should capture from the shared default mic
+        # at a time. Release the lock as soon as audio is captured; recognition
+        # can then run without blocking another microphone calibration.
+        with _microphone_lock:
+            with sr.Microphone(device_index=MICROPHONE_DEVICE_INDEX) as source:
+                if feedback:
+                    print("ALFRED: Listening... Speak now.")
+                if not _microphone_calibrated:
+                    _recognizer.adjust_for_ambient_noise(
+                        source,
+                        duration=AMBIENT_CALIBRATION_SECONDS,
+                    )
+                    _microphone_calibrated = True
+
+                audio = _recognizer.listen(
+                    source,
+                    timeout=timeout,
+                    phrase_time_limit=phrase_time_limit,
+                )
     except sr.WaitTimeoutError as exc:
         raise VoiceInputError("I didn't hear anything. Please try again.") from exc
-    except (OSError, AttributeError) as exc:
+    except (OSError, AttributeError, AssertionError) as exc:
         raise VoiceInputError(
             "I couldn't access the microphone. Check Windows microphone permissions "
-            "and select the intended input device as the Windows default microphone."
+            "and confirm the correct input device is selected in Windows Sound settings."
         ) from exc
 
     try:
@@ -60,10 +112,14 @@ def listen(timeout=5, phrase_time_limit=10, *, feedback=True):
             language=SPEECH_LANGUAGE,
         )
     except sr.UnknownValueError as exc:
-        raise VoiceInputError("I couldn't understand that. Please speak again.") from exc
+        raise VoiceInputError(
+            "I heard audio but couldn't make out the words. Please speak a little "
+            "closer to the microphone and try again."
+        ) from exc
     except sr.RequestError as exc:
         raise VoiceInputError(
-            "Speech recognition service is unavailable. Check your internet connection."
+            "Speech recognition is unavailable. Check your internet connection "
+            "and try again."
         ) from exc
 
     recognised_text = recognised_text.strip()
@@ -75,18 +131,221 @@ def listen(timeout=5, phrase_time_limit=10, *, feedback=True):
     return recognised_text
 
 
-def speak(message):
-    """Speak text using one persistent local system speech engine."""
-    global _tts_engine
+def _voice_text(voice: Any) -> str:
+    """Combine the useful Windows voice metadata into searchable text."""
+    languages = getattr(voice, "languages", ()) or ()
+    decoded_languages = []
+    for language in languages:
+        if isinstance(language, bytes):
+            decoded_languages.append(language.decode("utf-8", errors="ignore"))
+        else:
+            decoded_languages.append(str(language))
+    return " ".join((
+        str(getattr(voice, "name", "")),
+        str(getattr(voice, "id", "")),
+        str(getattr(voice, "gender", "")),
+        " ".join(decoded_languages),
+    )).casefold()
 
+
+def _select_preferred_voice(engine) -> str | None:
+    """Prefer an installed female English voice, favouring Indian English."""
+    voices = engine.getProperty("voices") or []
+    override = os.getenv("ALFRED_TTS_VOICE", "").strip().casefold()
+
+    if override:
+        for voice in voices:
+            if override in _voice_text(voice):
+                engine.setProperty("voice", voice.id)
+                return voice.id
+
+    female_markers = (
+        "female", "zira", "aria", "hazel", "heera", "jenny",
+        "susan", "samantha", "sarah", "eva", "sonia",
+    )
+    female_voices = [
+        voice for voice in voices
+        if any(marker in _voice_text(voice) for marker in female_markers)
+    ]
+    if not female_voices:
+        return None
+
+    indian_markers = ("en-in", "india", "heera")
+    selected = next(
+        (
+            voice for voice in female_voices
+            if any(marker in _voice_text(voice) for marker in indian_markers)
+        ),
+        female_voices[0],
+    )
+    engine.setProperty("voice", selected.id)
+    return selected.id
+
+
+class SpeechOutput:
+    """Own one speech engine on one dedicated thread.
+
+    Windows SAPI uses COM. Creating the engine and running its event loop on
+    the same thread avoids cross-thread COM and pyttsx3 event-loop failures.
+    """
+
+    def __init__(self, startup_timeout: float = 15):
+        self._jobs: queue.Queue[_SpeechJob | None] = queue.Queue()
+        self._ready = threading.Event()
+        self._startup_error: Exception | None = None
+        self._closed = False
+        self._thread = threading.Thread(
+            target=self._run,
+            name="ALFRED-Local-Speech",
+            daemon=True,
+        )
+        self._thread.start()
+
+        if not self._ready.wait(startup_timeout):
+            raise RuntimeError("ALFRED's local speech engine did not initialise in time.")
+        if self._startup_error is not None:
+            raise RuntimeError(
+                f"ALFRED could not initialise local speech output: {self._startup_error}"
+            ) from self._startup_error
+
+    def _run(self) -> None:
+        comtypes_module = None
+        engine = None
+        try:
+            if os.name == "nt":
+                try:
+                    import comtypes
+                    comtypes.CoInitialize()
+                    comtypes_module = comtypes
+                except ImportError:
+                    # pyttsx3's SAPI driver may initialise COM itself.
+                    comtypes_module = None
+
+            driver = "sapi5" if os.name == "nt" else None
+            engine = pyttsx3.init(driverName=driver)
+            engine.setProperty("rate", 175)
+            engine.setProperty("volume", 1.0)
+            _select_preferred_voice(engine)
+        except Exception as error:
+            self._startup_error = error
+            logging.getLogger(__name__).exception("Local speech engine initialisation failed")
+            self._ready.set()
+            if comtypes_module is not None:
+                try:
+                    comtypes_module.CoUninitialize()
+                except Exception:
+                    pass
+            return
+
+        self._ready.set()
+        while True:
+            job = self._jobs.get()
+            if job is None:
+                break
+            try:
+                engine.say(job.text)
+                engine.runAndWait()
+            except Exception as error:
+                job.error = error
+                logging.getLogger(__name__).exception("Local speech playback failed")
+            finally:
+                job.completed.set()
+
+        try:
+            engine.stop()
+        except Exception:
+            pass
+        if comtypes_module is not None:
+            try:
+                comtypes_module.CoUninitialize()
+            except Exception:
+                logging.getLogger(__name__).debug("COM cleanup failed", exc_info=True)
+
+    def speak(self, message: str, timeout: float = SPEECH_OUTPUT_TIMEOUT) -> None:
+        """Queue one utterance and wait for playback to finish."""
+        if self._closed or not self._thread.is_alive():
+            raise RuntimeError("ALFRED's local speech worker is not running.")
+
+        job = _SpeechJob(message, threading.Event())
+        self._jobs.put(job)
+        if not job.completed.wait(timeout):
+            raise RuntimeError(
+                "ALFRED's speech output timed out. Check the Windows output device "
+                "and the selected default playback device."
+            )
+        if job.error is not None:
+            raise RuntimeError(
+                f"ALFRED could not play the spoken reply: {job.error}"
+            ) from job.error
+
+    def close(self, timeout: float = 2) -> None:
+        """Ask the daemon worker to release its local speech engine."""
+        if self._closed:
+            return
+        self._closed = True
+        self._jobs.put(None)
+        self._thread.join(timeout=timeout)
+
+
+def _get_speech_output() -> SpeechOutput:
+    """Create the single local speech worker lazily and safely."""
+    global _speech_output
+    with _speech_output_lock:
+        if _speech_output is None or not _speech_output._thread.is_alive():
+            _speech_output = SpeechOutput()
+        return _speech_output
+
+
+
+def prepare_speech_text(message: str) -> str:
+    """Convert a Markdown reply into clean, speakable prose.
+
+    Code remains in the visible transcript rather than being read line by
+    line. Links are announced by their label; formatting markers are omitted.
+    """
+    text = str(message)
+    fence = chr(96) * 3
+    tick = chr(96)
+    text = re.sub(
+        re.escape(fence) + r"[^\n]*\n.*?" + re.escape(fence),
+        "Code is displayed in the chat.",
+        text,
+        flags=re.DOTALL,
+    )
+    text = re.sub(r"\[([^]]+)\]\((?:[^)]+)\)", r"\1", text)
+    text = re.sub(r"(?m)^\s*#{1,6}\s*", "", text)
+    text = re.sub(r"(?m)^\s*(?:[-*]|\d+[.)])\s+", "", text)
+    text = re.sub(
+        re.escape(tick) + r"([^" + re.escape(tick) + r"]+)" + re.escape(tick),
+        r"\1",
+        text,
+    )
+    text = re.sub(r"\*\*(.*?)\*\*", r"\1", text)
+    text = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"\1", text)
+    text = re.sub(r"__([^_]+)__|_([^_]+)_", lambda match: match.group(1) or match.group(2), text)
+    text = re.sub(r"https?://\S+", "a web link", text)
+    text = re.sub(r"\|", " ", text)
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\n{2,}", ". ", text)
+    text = re.sub(r"\s*\n\s*", ". ", text)
+    text = re.sub(r"\s+([,.!?;:])", r"\1", text)
+    text = re.sub(r"\.{2,}", ".", text)
+    return text.strip()
+
+
+def speak(message: str) -> None:
+    """Speak one reply with the persistent local operating-system voice."""
     if not isinstance(message, str) or not message.strip():
         return
+    speakable = prepare_speech_text(message).strip()
+    if speakable:
+        _get_speech_output().speak(speakable)
 
-    try:
-        if _tts_engine is None:
-            _tts_engine = pyttsx3.init()
-        _tts_engine.say(message)
-        _tts_engine.runAndWait()
-    except Exception as exc:
-        _tts_engine = None
-        raise RuntimeError(f"ALFRED speech output failed: {exc}") from exc
+
+def shutdown_speech_output() -> None:
+    """Release the TTS worker when ALFRED is explicitly closed."""
+    global _speech_output
+    with _speech_output_lock:
+        worker, _speech_output = _speech_output, None
+    if worker is not None:
+        worker.close()

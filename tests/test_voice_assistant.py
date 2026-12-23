@@ -98,6 +98,7 @@ def test_listen_uses_windows_default_microphone(monkeypatch):
 
 
 def test_speech_engine_is_created_and_used_on_one_worker_thread(monkeypatch):
+    monkeypatch.setattr(voice_assistant, "default_speaker_name", lambda: None)
     engine = MagicMock()
     engine.getProperty.side_effect = lambda name: [] if name == "voices" else None
     calls = []
@@ -215,53 +216,126 @@ def test_loud_audio_is_not_amplified_again():
 
 
 
-def test_connected_bluetooth_microphone_is_preferred_automatically(monkeypatch):
+def _audio_inventory(inputs, default_input=None, outputs=None, default_output=None):
+    return {
+        "inputs": [
+            {"index": index, "name": name, "channels": channels, "sample_rate": 48000.0}
+            for index, name, channels in inputs
+        ],
+        "outputs": [
+            {"index": index, "name": name, "channels": channels, "sample_rate": 48000.0}
+            for index, name, channels in (outputs or [])
+        ],
+        "default_input": default_input,
+        "default_output": default_output,
+    }
+
+
+def test_windows_default_microphone_is_preferred_over_other_connected_headsets(monkeypatch):
+    inventory = _audio_inventory(
+        [
+            (0, "Microphone Array (Built-in)", 2),
+            (5, "Headset (Bluetooth Hands-Free AG Audio)", 1),
+            (8, "Headset (JBL Tune Beam 2)", 1),
+        ],
+        default_input={"index": 8, "name": "Headset (JBL Tune Beam 2)"},
+    )
+    monkeypatch.setattr(voice_assistant, "MICROPHONE_DEVICE_INDEX", None)
+    monkeypatch.setattr(voice_assistant, "MICROPHONE_DEVICE_NAME", "")
+    monkeypatch.setattr(voice_assistant, "_audio_device_inventory", lambda: inventory)
+    assert voice_assistant.select_microphone_device() == 8
+
+
+def test_stale_microphone_index_is_ignored_and_windows_default_is_used(monkeypatch):
+    inventory = _audio_inventory(
+        [
+            (1, "Microphone Array (Built-in)", 2),
+            (7, "Headset (JBL Tune Beam 2)", 1),
+        ],
+        default_input={"index": 1, "name": "Microphone Array (Built-in)"},
+    )
+    monkeypatch.setattr(voice_assistant, "MICROPHONE_DEVICE_INDEX", 32)
+    monkeypatch.setattr(voice_assistant, "MICROPHONE_DEVICE_NAME", "")
+    monkeypatch.setattr(voice_assistant, "_audio_device_inventory", lambda: inventory)
+    assert voice_assistant.select_microphone_device() == 1
+
+
+def test_named_microphone_preference_survives_device_reindexing(monkeypatch):
+    inventory = _audio_inventory(
+        [
+            (2, "Microphone Array (Built-in)", 2),
+            (11, "Headset (JBL Tune Beam 2)", 1),
+        ],
+        default_input={"index": 2, "name": "Microphone Array (Built-in)"},
+    )
+    monkeypatch.setattr(voice_assistant, "MICROPHONE_DEVICE_INDEX", None)
+    monkeypatch.setattr(voice_assistant, "MICROPHONE_DEVICE_NAME", "JBL Tune Beam 2")
+    monkeypatch.setattr(voice_assistant, "_audio_device_inventory", lambda: inventory)
+    assert voice_assistant.select_microphone_device() == 11
+
+
+def test_devices_without_input_channels_are_never_selected(monkeypatch):
+    inventory = _audio_inventory(
+        [(4, "Microphone Array (Built-in)", 2)],
+        default_input={"index": 32, "name": "Headset (JBL Tune Beam 2)"},
+    )
+    monkeypatch.setattr(voice_assistant, "MICROPHONE_DEVICE_INDEX", None)
+    monkeypatch.setattr(voice_assistant, "MICROPHONE_DEVICE_NAME", "")
+    monkeypatch.setattr(voice_assistant, "_audio_device_inventory", lambda: inventory)
+    assert voice_assistant.select_microphone_device() == 4
+
+
+def test_capture_falls_back_when_preferred_microphone_cannot_open(monkeypatch):
     recognizer = MagicMock()
-    recognizer.recognize_google.return_value = "Hello from Bluetooth"
+    recognizer.recognize_google.return_value = "Fallback microphone worked"
     recognizer.listen.return_value = sr.AudioData(bytes(320), 16000, 2)
     microphone_calls = []
 
-    def fake_microphone(**kwargs):
-        microphone_calls.append(kwargs)
-        return FakeMicrophone()
+    class SelectiveMicrophone(FakeMicrophone):
+        def __init__(self, device_index):
+            self.device_index = device_index
 
-    monkeypatch.setattr(voice_assistant, "MICROPHONE_DEVICE_INDEX", None)
-    monkeypatch.setattr(
-        voice_assistant, "_available_input_devices",
-        lambda: [
-            (0, "Microphone Array (Built-in)"),
-            (5, "Headset (Bluetooth Hands-Free AG Audio)"),
+        def __enter__(self):
+            microphone_calls.append(self.device_index)
+            if self.device_index == 0:
+                raise OSError("device disappeared")
+            return object()
+
+    inventory = _audio_inventory(
+        [
+            (0, "Headset (JBL Tune Beam 2)", 1),
+            (1, "Microphone Array (Built-in)", 2),
         ],
+        default_input={"index": 0, "name": "Headset (JBL Tune Beam 2)"},
     )
+    monkeypatch.setattr(voice_assistant, "_audio_device_inventory", lambda: inventory)
+    monkeypatch.setattr(voice_assistant, "MICROPHONE_DEVICE_INDEX", None)
+    monkeypatch.setattr(voice_assistant, "MICROPHONE_DEVICE_NAME", "")
     monkeypatch.setattr(voice_assistant, "SPEECH_RECOGNITION_MODE", "online")
     monkeypatch.setattr(voice_assistant, "_recognizer", recognizer)
     monkeypatch.setattr(voice_assistant, "_microphone_calibrated", True)
-    monkeypatch.setattr(voice_assistant, "_last_microphone_device_index", 5)
-    monkeypatch.setattr(voice_assistant.sr, "Microphone", fake_microphone)
-
-    assert voice_assistant.select_microphone_device() == 5
-    assert voice_assistant.listen() == "Hello from Bluetooth"
-    assert microphone_calls == [{"device_index": 5}]
-
-
-def test_windows_default_is_used_when_no_bluetooth_microphone_is_connected(monkeypatch):
-    monkeypatch.setattr(voice_assistant, "MICROPHONE_DEVICE_INDEX", None)
     monkeypatch.setattr(
-        voice_assistant, "_available_input_devices",
-        lambda: [(0, "Microphone Array (Built-in)")],
+        voice_assistant.sr, "Microphone",
+        lambda device_index=None: SelectiveMicrophone(device_index),
     )
 
-    assert voice_assistant.select_microphone_device() is None
+    assert voice_assistant.listen() == "Fallback microphone worked"
+    assert microphone_calls == [0, 1]
 
 
-def test_explicit_microphone_setting_overrides_bluetooth_auto_selection(monkeypatch):
-    monkeypatch.setattr(voice_assistant, "MICROPHONE_DEVICE_INDEX", 2)
-    monkeypatch.setattr(
-        voice_assistant, "_available_input_devices",
-        lambda: [(5, "Bluetooth Hands-Free Headset")],
+def test_audio_status_lists_microphones_and_speakers(monkeypatch):
+    inventory = _audio_inventory(
+        [(2, "JBL microphone", 1)],
+        default_input={"index": 2, "name": "JBL microphone"},
+        outputs=[(6, "JBL speakers", 2)],
+        default_output={"index": 6, "name": "JBL speakers"},
     )
+    monkeypatch.setattr(voice_assistant, "_audio_device_inventory", lambda: inventory)
+    status = voice_assistant.audio_device_status()
+    assert status["selected_microphone"]["name"] == "JBL microphone"
+    assert status["default_speaker"]["name"] == "JBL speakers"
+    assert voice_assistant.list_speakers() == [(6, "JBL speakers")]
 
-    assert voice_assistant.select_microphone_device() == 2
 
 def test_auto_mode_falls_back_to_offline_recognition_when_google_is_unavailable(monkeypatch):
     recognizer = MagicMock()

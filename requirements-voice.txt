@@ -4,3 +4,4 @@ PyAudio>=0.2.14
 pyttsx3>=2.90
 # Offline speech recognition (Whisper, cached locally after first download)
 faster-whisper>=1.2,<2
+numpy>=1.26,<3

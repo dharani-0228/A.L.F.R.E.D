@@ -70,7 +70,17 @@ def close_target(name: str) -> str:
     if not target:
         return "Please specify the application, file, folder, or window to close."
 
-    aliases = _ALIASES.get(target, (target,))
+    aliases = list(_ALIASES.get(target, (target,)))
+    # Window captions usually show a document/folder name, not its full path.
+    if "\\\\" in target or "/" in target:
+        import ntpath
+        leaf = ntpath.basename(target.rstrip("\\\\/"))
+        if leaf:
+            aliases.append(leaf)
+            stem = ntpath.splitext(leaf)[0]
+            if stem and stem.casefold() != leaf.casefold():
+                aliases.append(stem)
+    aliases = tuple(dict.fromkeys(alias.casefold() for alias in aliases))
     try:
         windows = _desktop().windows()
     except WindowCloseError:

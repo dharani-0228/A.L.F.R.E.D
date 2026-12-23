@@ -42,6 +42,10 @@ def _configured_microphone_index() -> int | None:
 
 MICROPHONE_DEVICE_INDEX = _configured_microphone_index()
 SPEECH_LANGUAGE = os.getenv("ALFRED_SPEECH_LANGUAGE", "en-IN")
+BLUETOOTH_MICROPHONE_KEYWORDS = (
+    "bluetooth", "hands-free", "hands free", "airpods", "wireless",
+    "headset", "earbuds", "galaxy buds", "jabra", "sony wf", "wh-",
+)
 LISTEN_TIMEOUT = 5
 PHRASE_TIME_LIMIT = 16
 AMBIENT_CALIBRATION_SECONDS = 1.0
@@ -60,6 +64,7 @@ _recognizer.non_speaking_duration = 0.5
 _recognizer.operation_timeout = 12
 
 _microphone_calibrated = False
+_last_microphone_device_index = object()
 _microphone_lock = threading.Lock()
 
 _speech_output = None
@@ -70,12 +75,52 @@ class VoiceInputError(RuntimeError):
     """Raised when microphone capture or speech recognition cannot complete."""
 
 
-def list_microphones() -> list[tuple[int, str]]:
-    """Return the recording devices exposed by PortAudio, if available."""
+def _available_input_devices() -> list[tuple[int, str]]:
+    """Return currently exposed input devices, excluding output-only devices."""
     try:
-        return list(enumerate(sr.Microphone.list_microphone_names()))
-    except (OSError, AttributeError, AssertionError):
-        return []
+        pyaudio = sr.Microphone.get_pyaudio()
+        audio = pyaudio.PyAudio()
+        try:
+            devices = []
+            for index in range(audio.get_device_count()):
+                info = audio.get_device_info_by_index(index)
+                if int(info.get("maxInputChannels", 0)) > 0:
+                    devices.append((index, str(info.get("name", ""))))
+            return devices
+        finally:
+            audio.terminate()
+    except (OSError, AttributeError, AssertionError, TypeError, ValueError):
+        logging.getLogger(__name__).debug(
+            "Could not enumerate audio input devices", exc_info=True
+        )
+        try:
+            return list(enumerate(sr.Microphone.list_microphone_names()))
+        except (OSError, AttributeError, AssertionError):
+            return []
+
+
+def list_microphones() -> list[tuple[int, str]]:
+    """Return available recording devices, including connected Bluetooth mics."""
+    return _available_input_devices()
+
+
+def _select_microphone_device_index() -> int | None:
+    """Prefer a connected Bluetooth headset mic unless the user chose an index.
+
+    Device discovery runs before every listening session, so connecting or
+    disconnecting a headset while ALFRED is open takes effect automatically.
+    When no Bluetooth input is available, Windows' default input is used.
+    """
+    if MICROPHONE_DEVICE_INDEX is not None:
+        return MICROPHONE_DEVICE_INDEX
+    for index, name in _available_input_devices():
+        normalized = name.casefold()
+        if any(keyword in normalized for keyword in BLUETOOTH_MICROPHONE_KEYWORDS):
+            logging.getLogger(__name__).info(
+                "Using Bluetooth/headset microphone: %s (device %s)", name, index
+            )
+            return index
+    return None
 
 
 def _boost_quiet_audio(audio):
@@ -135,14 +180,18 @@ def listen(
     Dynamic energy adjustment remains enabled between phrases. The first
     capture samples the room for a little longer to improve noise calibration.
     """
-    global _microphone_calibrated
+    global _microphone_calibrated, _last_microphone_device_index
 
     try:
         # Only one ALFRED interface should capture from the shared default mic
         # at a time. Release the lock as soon as audio is captured; recognition
         # can then run without blocking another microphone calibration.
         with _microphone_lock:
-            with sr.Microphone(device_index=MICROPHONE_DEVICE_INDEX) as source:
+            device_index = _select_microphone_device_index()
+            if device_index != _last_microphone_device_index:
+                _microphone_calibrated = False
+                _last_microphone_device_index = device_index
+            with sr.Microphone(device_index=device_index) as source:
                 if feedback:
                     print("ALFRED: Listening... Speak now.")
                 if not _microphone_calibrated:

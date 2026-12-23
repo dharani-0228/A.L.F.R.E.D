@@ -79,6 +79,8 @@ def _handle_command_impl(
     )
     if spoken_open:
         target = (spoken_open.group(2) or "").strip()
+        target = re.sub(r"^(?:the|my)\\s+", "", target, flags=re.IGNORECASE)
+        target = re.sub(r"\\s+app$", "", target, flags=re.IGNORECASE)
         original = f"{spoken_open.group(1)} {target}".strip()
     lowered = original.casefold()
 

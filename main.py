@@ -167,11 +167,25 @@ def main():
                     )
                     continue
                 voice_module = voice_module_candidate
+                if voice_module.SPEECH_RECOGNITION_MODE != "online":
+                    print("ALFRED: Preparing local offline speech recognition...")
+                    try:
+                        model_info = voice_module.warmup_offline_recognition()
+                    except voice_module.VoiceInputError as error:
+                        print(f"ALFRED: {error}")
+                        voice_module = None
+                        continue
+                    print(
+                        "ALFRED: Local transcription ready "
+                        f"({model_info['device']} / {model_info['model']})."
+                    )
                 voice_enabled = True
-                print(
-                    "ALFRED: Voice mode activated. Speech recognition sends audio "
-                    "to Google's service; speech output uses the local system engine."
-                )
+                if voice_module.SPEECH_RECOGNITION_MODE == "offline":
+                    print("ALFRED: Voice mode activated. Microphone audio stays on this computer.")
+                elif voice_module.SPEECH_RECOGNITION_MODE == "auto":
+                    print("ALFRED: Voice mode activated. Online recognition has local fallback.")
+                else:
+                    print("ALFRED: Voice mode activated. Online speech recognition is enabled.")
                 try:
                     voice_module.speak("Voice mode activated. I am listening.")
                 except RuntimeError as error:

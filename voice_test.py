@@ -4,7 +4,7 @@ Run from the project root with: python voice_test.py
 Online mode sends audio to Google; offline mode keeps it on this computer.
 """
 from interface.voice_assistant import (
-    MICROPHONE_DEVICE_INDEX, VoiceInputError, listen, speak,
+    VoiceInputError, listen, speak,
     prepare_offline_recognition,
     audio_device_status,
     offline_recognition_info, SPEECH_RECOGNITION_MODE, get_last_voice_timings,

@@ -109,6 +109,21 @@ def close_target(name: str) -> str:
 
     window, title = matches[0]
     try:
+        title_lower = title.casefold()
+        browser_markers = (
+            "google chrome", "microsoft edge", "mozilla firefox",
+            "brave", "opera",
+        )
+        is_browser_page = (
+            any(marker in title_lower for marker in browser_markers)
+            and target not in {"chrome", "google chrome", "edge", "microsoft edge",
+                               "firefox", "brave", "opera", "browser"}
+        )
+        if is_browser_page:
+            # Send Ctrl+W to the matched browser window to close its active tab,
+            # rather than closing the entire browser window and its other tabs.
+            window.type_keys("^w", set_foreground=True)
+            return f"Asked the browser to close the tab matching '{name}'."
         window.close()
         return f"Asked Windows to close '{title}'."
     except Exception as error:

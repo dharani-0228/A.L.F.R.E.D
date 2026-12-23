@@ -81,6 +81,8 @@ _offline_model = None
 _offline_model_device = None
 _offline_model_compute_type = None
 _offline_model_lock = threading.Lock()
+_offline_model_warmed = False
+_offline_model_warmup_lock = threading.Lock()
 
 _speech_output = None
 _speech_output_lock = threading.Lock()
@@ -301,59 +303,57 @@ def offline_recognition_info() -> dict[str, str]:
     }
 
 
+def _warmup_cached_offline_model() -> dict[str, str]:
+    """Run one tiny local inference so the first real phrase avoids cold-start cost."""
+    global _offline_model_warmed
+    with _offline_model_warmup_lock:
+        if _offline_model_warmed:
+            return offline_recognition_info()
+
+        model = _get_offline_speech_model(allow_download=False)
+        try:
+            import numpy as np
+            silence = np.zeros(8000, dtype=np.float32)
+            segments, _info = model.transcribe(
+                silence,
+                language=None if SPEECH_LANGUAGE.casefold() == "auto"
+                else SPEECH_LANGUAGE.split("-", 1)[0].casefold(),
+                beam_size=1,
+                best_of=1,
+                temperature=0.0,
+                condition_on_previous_text=False,
+                vad_filter=False,
+                without_timestamps=True,
+            )
+            # Transcription is lazy; consume the iterator to prime the model.
+            list(segments)
+        except Exception as exc:
+            _offline_model_warmed = False
+            raise VoiceInputError(
+                f"The local Whisper model loaded but failed its warm-up check: {exc}"
+            ) from exc
+
+        _offline_model_warmed = True
+        logging.getLogger(__name__).info(
+            "Offline speech model ready: %s on %s (%s).",
+            OFFLINE_STT_MODEL_NAME,
+            _offline_model_device,
+            _offline_model_compute_type,
+        )
+        return offline_recognition_info()
+
+
 def warmup_offline_recognition() -> dict[str, str]:
     """Load and prime the cached model before the first microphone command."""
     if SPEECH_RECOGNITION_MODE == "online":
         return offline_recognition_info()
-
-    model = _get_offline_speech_model(allow_download=False)
-    try:
-        import numpy as np
-        silence = np.zeros(8000, dtype=np.float32)
-        segments, _info = model.transcribe(
-            silence,
-            language=None if SPEECH_LANGUAGE.casefold() == "auto"
-            else SPEECH_LANGUAGE.split("-", 1)[0].casefold(),
-            beam_size=1,
-            temperature=0.0,
-            condition_on_previous_text=False,
-            vad_filter=False,
-            without_timestamps=True,
-        )
-        list(segments)
-    except Exception as exc:
-        raise VoiceInputError(
-            f"The local Whisper model loaded but failed its warm-up check: {exc}"
-        ) from exc
-    logging.getLogger(__name__).info(
-        "Offline speech model ready: %s on %s (%s).",
-        OFFLINE_STT_MODEL_NAME,
-        _offline_model_device,
-        _offline_model_compute_type,
-    )
-    return offline_recognition_info()
+    return _warmup_cached_offline_model()
 
 
 def prepare_offline_recognition() -> str:
     """Download and warm the configured offline model while internet is available."""
-    model = _get_offline_speech_model(allow_download=True)
-    try:
-        import numpy as np
-        segments, _info = model.transcribe(
-            np.zeros(8000, dtype=np.float32),
-            language=None if SPEECH_LANGUAGE.casefold() == "auto"
-            else SPEECH_LANGUAGE.split("-", 1)[0].casefold(),
-            beam_size=1,
-            temperature=0.0,
-            condition_on_previous_text=False,
-            vad_filter=False,
-            without_timestamps=True,
-        )
-        list(segments)
-    except Exception as exc:
-        raise VoiceInputError(
-            f"The offline model downloaded but failed its warm-up check: {exc}"
-        ) from exc
+    _get_offline_speech_model(allow_download=True)
+    _warmup_cached_offline_model()
     return OFFLINE_STT_MODEL_NAME
 
 

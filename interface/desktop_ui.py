@@ -37,7 +37,7 @@ def draw_microphone_symbol(canvas, x, y, size, color, background, tag):
     scale = float(size) / 24.0
     p = lambda value: value * scale
     width = max(1, 1.5 * scale)
-    tags = (tag,)
+    tags = tag
     canvas.create_oval(
         x, y, x + size, y + size, fill=background,
         outline=color, width=width, tags=tags,

@@ -361,24 +361,45 @@ def prepare_offline_recognition() -> str:
 
 
 def _recognize_offline(audio) -> str:
-    """Transcribe microphone audio locally with the cached faster-whisper model."""
+    """Transcribe a captured phrase locally with low-latency Whisper settings."""
+    started = time.perf_counter()
     try:
         import numpy as np
-        model = _get_offline_speech_model()
+        model = _get_offline_speech_model(allow_download=False)
         raw_audio = audio.get_raw_data(convert_rate=16000, convert_width=2)
-        samples = np.frombuffer(raw_audio, dtype=np.int16).astype(np.float32) / 32768.0
-        language = SPEECH_LANGUAGE.split("-", 1)[0]
-        segments, _info = model.transcribe(
+        if not raw_audio:
+            raise VoiceInputError("The microphone returned an empty recording.")
+        samples = np.frombuffer(raw_audio, dtype=np.int16).astype(np.float32)
+        samples *= (1.0 / 32768.0)
+        configured_language = SPEECH_LANGUAGE.casefold()
+        language = (
+            None if configured_language == "auto"
+            else configured_language.split("-", 1)[0]
+        )
+        segments, info = model.transcribe(
             samples,
             language=language,
             beam_size=1,
-            vad_filter=True,
+            best_of=1,
+            temperature=0.0,
             condition_on_previous_text=False,
+            vad_filter=False,
+            without_timestamps=True,
+            word_timestamps=False,
         )
-        return " ".join(segment.text.strip() for segment in segments).strip()
+        # faster-whisper executes lazily; consume all segments before timing ends.
+        recognised = " ".join(segment.text.strip() for segment in segments).strip()
+        logging.getLogger(__name__).info(
+            "Offline transcription completed in %.2fs; language=%s (%.2f).",
+            time.perf_counter() - started,
+            getattr(info, "language", "unknown"),
+            getattr(info, "language_probability", 0.0),
+        )
+        return recognised
     except VoiceInputError:
         raise
     except Exception as exc:
+        logging.getLogger(__name__).exception("Offline transcription failed.")
         raise VoiceInputError(
             f"Offline speech recognition failed: {exc}"
         ) from exc

@@ -152,9 +152,13 @@ def listen(
                     )
                     # Keep the adaptive threshold, but never let calibration
                     # leave it below a small floor that causes room-noise triggers.
-                    _recognizer.energy_threshold = max(
-                        100, _recognizer.energy_threshold
+                    calibrated_threshold = getattr(
+                        _recognizer, "energy_threshold", 100
                     )
+                    if isinstance(calibrated_threshold, (int, float)):
+                        _recognizer.energy_threshold = max(
+                            100, calibrated_threshold
+                        )
                     _microphone_calibrated = True
 
                 audio = _recognizer.listen(

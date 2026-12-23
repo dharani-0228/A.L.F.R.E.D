@@ -71,10 +71,10 @@ def _handle_command_impl(
     if lowered == "exit":
         return CommandResult("Goodbye!", action="exit")
 
-    if lowered in ("voice on", "start voice", "enable voice"):
+    if lowered in ("voice on", "start voice", "enable voice", "voice mode", "start voice mode", "enable voice mode"):
         return CommandResult("Voice mode activated.", action="voice_on")
 
-    if lowered in ("voice off", "stop voice", "disable voice"):
+    if lowered in ("voice off", "stop voice", "disable voice", "stop voice mode", "disable voice mode", "keyboard mode"):
         return CommandResult("Voice mode deactivated.", action="voice_off")
 
     if lowered in ("mode", "show mode"):

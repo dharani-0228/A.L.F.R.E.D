@@ -18,6 +18,15 @@ PRIVATE_PATTERNS = (
     r"\bmy\s+(?:medical|health|banking|financial)\s+(?:information|records|details|data|account)\b",
 )
 
+# Requests needing internet access or fresh information belong on cloud AI,
+# where Groq's built-in browser_search tool is available.
+WEB_SEARCH_PATTERNS = (
+    r"\b(?:search|browse) (?:the )?(?:web|internet)\b",
+    r"\b(?:look up|find)\b.{0,50}\b(?:online|on the web|internet|website|sources?)\b",
+    r"\b(?:latest|current|today|tonight|this week|this month|recent|breaking|up[- ]to[- ]date|live)\b",
+    r"\b(?:weather|news|stock price|exchange rate|flight status|traffic|sports score|election results)\b",
+)
+
 # These patterns identify requests that commonly need deeper reasoning.
 # They are checked only after the privacy patterns.
 COMPLEX_PATTERNS = (
@@ -47,6 +56,9 @@ def classify_task(message):
     # Privacy always takes priority over task complexity.
     if _matches_any(PRIVATE_PATTERNS, message):
         return "local"
+
+    if _matches_any(WEB_SEARCH_PATTERNS, message):
+        return "cloud"
 
     if _matches_any(COMPLEX_PATTERNS, message):
         return "cloud"

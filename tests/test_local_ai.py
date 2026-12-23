@@ -83,3 +83,66 @@ class TestALFREDLocalAI(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+
+def test_concurrent_local_turns_keep_conversation_history_ordered(monkeypatch):
+    import threading
+
+    local_ai.reset_conversation_history()
+    monkeypatch.setattr(local_ai, "search_memories", lambda *_args, **_kwargs: [])
+
+    first_request_started = threading.Event()
+    release_first_request = threading.Event()
+    request_payloads = []
+    results = {}
+
+    class FakeResponse:
+        def __init__(self, answer):
+            self.answer = answer
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self):
+            return json.dumps({
+                "message": {"role": "assistant", "content": self.answer}
+            }).encode("utf-8")
+
+    def fake_urlopen(request, timeout):
+        payload = json.loads(request.data.decode("utf-8"))
+        request_payloads.append(payload)
+        request_number = len(request_payloads)
+        if request_number == 1:
+            first_request_started.set()
+            assert release_first_request.wait(5)
+        return FakeResponse(f"answer-{request_number}")
+
+    monkeypatch.setattr(local_ai.urllib.request, "urlopen", fake_urlopen)
+
+    first = threading.Thread(
+        target=lambda: results.setdefault("first", local_ai.ask_local_ai("first question"))
+    )
+    second = threading.Thread(
+        target=lambda: results.setdefault("second", local_ai.ask_local_ai("second question"))
+    )
+
+    first.start()
+    assert first_request_started.wait(2)
+    second.start()
+    release_first_request.set()
+    first.join(5)
+    second.join(5)
+
+    assert not first.is_alive()
+    assert not second.is_alive()
+    assert results == {"first": "answer-1", "second": "answer-2"}
+    second_messages = request_payloads[1]["messages"]
+    assert [item["content"] for item in second_messages[1:]] == [
+        "first question",
+        "answer-1",
+        "second question",
+    ]

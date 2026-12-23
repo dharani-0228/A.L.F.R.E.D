@@ -68,10 +68,13 @@ The indicator changes between listening, processing, and speaking. Voice
 requests receive spoken replies; typed chat remains text-only. ALFRED pauses
 microphone capture while speaking so it does not transcribe its own reply.
 Speech pickup uses a more sensitive adaptive threshold and a limited gain boost
-for quiet recordings. `python voice_test.py` lists the available recording
-devices so you can identify the correct microphone. By default ALFRED uses the
-Windows default input; set `ALFRED_MICROPHONE_DEVICE_INDEX=<index>` in `.env` to
-select a listed device. The recogniser defaults to Indian English
+for quiet recordings. Before each listening session ALFRED checks the currently
+available inputs and automatically prefers a connected Bluetooth/headset
+microphone; if none is available, it uses the Windows default input. Connecting
+or disconnecting a headset while ALFRED is open is detected on the next turn.
+`python voice_test.py` lists devices and marks the input ALFRED will use. Set
+`ALFRED_MICROPHONE_DEVICE_INDEX=<index>` in `.env` only if you want to override
+automatic selection. The recogniser defaults to Indian English
 (`ALFRED_SPEECH_LANGUAGE=en-IN`); change this setting to match your spoken
 language. Do not use hosted recognition for sensitive conversations.
 

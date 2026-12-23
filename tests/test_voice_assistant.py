@@ -198,3 +198,52 @@ def test_loud_audio_is_not_amplified_again():
     assert voice_assistant._boost_quiet_audio(audio).get_raw_data(convert_width=2) == (
         audio.get_raw_data(convert_width=2)
     )
+
+
+
+def test_connected_bluetooth_microphone_is_preferred_automatically(monkeypatch):
+    recognizer = MagicMock()
+    recognizer.recognize_google.return_value = "Hello from Bluetooth"
+    recognizer.listen.return_value = object()
+    microphone_calls = []
+
+    def fake_microphone(**kwargs):
+        microphone_calls.append(kwargs)
+        return FakeMicrophone()
+
+    monkeypatch.setattr(voice_assistant, "MICROPHONE_DEVICE_INDEX", None)
+    monkeypatch.setattr(
+        voice_assistant, "_available_input_devices",
+        lambda: [
+            (0, "Microphone Array (Built-in)"),
+            (5, "Headset (Bluetooth Hands-Free AG Audio)"),
+        ],
+    )
+    monkeypatch.setattr(voice_assistant, "_recognizer", recognizer)
+    monkeypatch.setattr(voice_assistant, "_microphone_calibrated", True)
+    monkeypatch.setattr(voice_assistant, "_last_microphone_device_index", 5)
+    monkeypatch.setattr(voice_assistant.sr, "Microphone", fake_microphone)
+
+    assert voice_assistant.select_microphone_device() == 5
+    assert voice_assistant.listen() == "Hello from Bluetooth"
+    assert microphone_calls == [{"device_index": 5}]
+
+
+def test_windows_default_is_used_when_no_bluetooth_microphone_is_connected(monkeypatch):
+    monkeypatch.setattr(voice_assistant, "MICROPHONE_DEVICE_INDEX", None)
+    monkeypatch.setattr(
+        voice_assistant, "_available_input_devices",
+        lambda: [(0, "Microphone Array (Built-in)")],
+    )
+
+    assert voice_assistant.select_microphone_device() is None
+
+
+def test_explicit_microphone_setting_overrides_bluetooth_auto_selection(monkeypatch):
+    monkeypatch.setattr(voice_assistant, "MICROPHONE_DEVICE_INDEX", 2)
+    monkeypatch.setattr(
+        voice_assistant, "_available_input_devices",
+        lambda: [(5, "Bluetooth Hands-Free Headset")],
+    )
+
+    assert voice_assistant.select_microphone_device() == 2

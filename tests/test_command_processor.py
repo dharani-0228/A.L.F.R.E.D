@@ -7,8 +7,10 @@ def test_mode_change_is_a_presentation_neutral_action():
 
 
 def test_voice_commands_return_actions_for_each_frontend():
-    assert handle_command("voice on").action == "voice_on"
-    assert handle_command("voice off").action == "voice_off"
+    for phrase in ("voice on", "start voice", "enable voice", "voice mode", "start voice mode", "enable voice mode"):
+        assert handle_command(phrase).action == "voice_on"
+    for phrase in ("voice off", "stop voice", "disable voice", "stop voice mode", "disable voice mode", "keyboard mode"):
+        assert handle_command(phrase).action == "voice_off"
 
 
 def test_exit_is_shared_by_terminal_and_gui():

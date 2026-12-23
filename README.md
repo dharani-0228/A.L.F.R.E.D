@@ -53,6 +53,9 @@ Install only the features you want to use:
 # Voice input and local system speech output
 python -m pip install -r requirements-voice.txt
 
+# Check microphone recognition and local speaker playback
+python voice_test.py
+
 # Desktop control, OCR, UI Automation, and local icon template matching
 python -m pip install -r requirements-desktop.txt
 ```

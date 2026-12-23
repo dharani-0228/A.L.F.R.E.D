@@ -66,6 +66,19 @@ def _handle_command_impl(
         return None
 
     original = message.strip()
+    # Speech transcripts often include polite lead-ins and filler words.
+    # Canonicalise only explicit open/launch requests; leave ordinary chat alone.
+    import re
+    spoken_open = re.match(
+        r"^(?:(?:hey\\s+alfred)[,\\s]+)?"
+        r"(?:(?:please|can you|could you|would you)\\s+)*"
+        r"(open|launch|start)(?:\\s+up)?\\s+(.+?)"
+        r"(?:\\s+for me)?(?:\\s+please)?[.!?]*$",
+        original,
+        flags=re.IGNORECASE,
+    )
+    if spoken_open:
+        original = f"{spoken_open.group(1)} {spoken_open.group(2).strip()}"
     lowered = original.casefold()
 
     if lowered == "exit":

@@ -112,3 +112,26 @@ def test_typed_voice_on_command_gets_audible_confirmation(monkeypatch):
     app._process_message("voice on", "auto", speak_response=False)
 
     assert spoken == ["Voice mode activated."]
+
+
+
+def test_explicit_voice_test_command_speaks_from_the_gui_process(monkeypatch):
+    app = object.__new__(AlfredDesktopApp)
+    app.messages = queue.Queue()
+    app._handle_command = lambda *_args: None
+    app._refresh_memory_count = lambda: None
+    spoken = []
+
+    monkeypatch.setattr(
+        "interface.voice_assistant.speak",
+        lambda message: spoken.append(message),
+    )
+
+    app._process_message("voice test", "local", speak_response=False)
+
+    assert spoken == ["Sir, ALFRED's local speech output test is working."]
+    assert app.messages.get_nowait() == ("route", "voice test")
+    assert app.messages.get_nowait() == ("voice_state", "speaking")
+    assert app.messages.get_nowait() == (
+        "response", "Sir, ALFRED's local speech output test is working."
+    )

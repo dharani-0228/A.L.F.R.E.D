@@ -4,8 +4,9 @@ Run from the project root with: python voice_test.py
 Online mode sends audio to Google; offline mode keeps it on this computer.
 """
 from interface.voice_assistant import (
-    MICROPHONE_DEVICE_INDEX, VoiceInputError, list_microphones, listen, speak,
-    select_microphone_device, prepare_offline_recognition,
+    MICROPHONE_DEVICE_INDEX, VoiceInputError, list_microphones, list_speakers,
+    listen, speak, select_microphone_device, prepare_offline_recognition,
+    audio_device_status,
     offline_recognition_info, SPEECH_RECOGNITION_MODE, get_last_voice_timings,
 )
 
@@ -34,17 +35,28 @@ def main():
     print("This test uses your configured microphone and speaker.")
     print(f"Speech recognition mode: {SPEECH_RECOGNITION_MODE.upper()}")
     print("Offline mode keeps microphone audio on this computer.")
+    status = audio_device_status()
     devices = list_microphones()
+    selected_index = select_microphone_device()
     if devices:
         print("\nAvailable recording devices:")
-        selected_index = select_microphone_device()
         for index, name in devices:
             selected = "  < ALFRED WILL USE THIS >" if index == selected_index else ""
             print(f"  [{index}] {name}{selected}")
         if selected_index is None:
-            print("  ALFRED will use the Windows default recording device.")
+            print("  ALFRED will try the Windows default recording device.")
     else:
-        print("Could not enumerate microphone names; ALFRED will use the Windows default.")
+        print("No input devices could be enumerated; ALFRED will try the Windows default.")
+
+    speakers = list_speakers()
+    default_speaker = status.get("default_speaker") or {}
+    print("\nAvailable playback devices:")
+    if speakers:
+        for index, name in speakers:
+            selected = "  < WINDOWS DEFAULT OUTPUT >" if index == default_speaker.get("index") else ""
+            print(f"  [{index}] {name}{selected}")
+    else:
+        print("No output devices could be enumerated; local speech uses the Windows default.")
     input("Press Enter when you are ready...")
 
     try:

@@ -172,3 +172,29 @@ def test_speech_text_is_cleaned_for_spoken_replies():
     assert "https://" not in spoken
     assert "##" not in spoken
     assert "**" not in spoken
+
+
+
+def test_quiet_audio_is_amplified_without_clipping():
+    from array import array
+
+    samples = array("h", [0, 900, -1400, 2200, -2600, 700])
+    audio = sr.AudioData(samples.tobytes(), 16000, 2)
+
+    boosted = voice_assistant._boost_quiet_audio(audio)
+    output = array("h")
+    output.frombytes(boosted.get_raw_data(convert_width=2))
+
+    assert max(abs(value) for value in output) > 2600
+    assert max(abs(value) for value in output) <= 32767
+
+
+def test_loud_audio_is_not_amplified_again():
+    from array import array
+
+    samples = array("h", [0, 15000, -18000, 9000])
+    audio = sr.AudioData(samples.tobytes(), 16000, 2)
+
+    assert voice_assistant._boost_quiet_audio(audio).get_raw_data(convert_width=2) == (
+        audio.get_raw_data(convert_width=2)
+    )

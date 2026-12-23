@@ -51,6 +51,16 @@ def test_listen_does_not_recalibrate_each_turn(monkeypatch):
     recognizer.adjust_for_ambient_noise.assert_not_called()
 
 
+
+def test_voice_capture_uses_low_latency_listening_defaults():
+    assert voice_assistant.LISTEN_TIMEOUT == 3
+    assert voice_assistant.PHRASE_TIME_LIMIT == 12
+    assert voice_assistant.AMBIENT_CALIBRATION_SECONDS == 0.5
+    assert voice_assistant._recognizer.pause_threshold == 0.65
+    assert voice_assistant._recognizer.non_speaking_duration == 0.35
+    assert voice_assistant._recognizer.operation_timeout == 8
+
+
 def test_listen_reports_no_speech(monkeypatch):
     recognizer = MagicMock()
     recognizer.listen.side_effect = sr.WaitTimeoutError()

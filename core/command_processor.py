@@ -69,19 +69,19 @@ def _handle_command_impl(
     # One canonical command path for keyboard input and speech transcripts.
     # Speech recognition may retain wake words, politeness and punctuation.
     import re
-    spoken_open = re.match(
-        r"^(?:hey\s+alfred[,\s]+)?"
-        r"(?:(?:please|can you|could you|would you|i want you to)\s+)*"
-        r"(open|launch|start)(?:\s+up)?(?:\s+(.*))?$",
+    spoken_command = re.match(
+        r"^(?:hey\\s+alfred[,\\s]+)?"
+        r"(?:(?:please|can you|could you|would you|i want you to)\\s+)*"
+        r"(open|launch|start|close|quit|shut down)(?:\\s+up)?(?:\\s+(.*))?$",
         original,
         flags=re.IGNORECASE,
     )
-    if spoken_open:
-        target = (spoken_open.group(2) or "").strip()
+    if spoken_command:
+        verb = spoken_command.group(1)
+        target = (spoken_command.group(2) or "").strip()
         target = target.rstrip(".,!?;:").strip()
-        # Strip conversational endings before deciding whether a target exists.
         target = re.sub(
-            r"(?:\s+for me|\s+please|\s+thanks|\s+thank you)+$",
+            r"(?:\\s+for me|\\s+please|\\s+thanks|\\s+thank you)+$",
             "",
             target,
             flags=re.IGNORECASE,
@@ -89,9 +89,11 @@ def _handle_command_impl(
         target = target.rstrip(".,!?;:").strip()
         if target.casefold() in {"please", "thanks", "thank you", "for me"}:
             target = ""
-        target = re.sub(r"^(?:the|my)\s+", "", target, flags=re.IGNORECASE)
-        target = re.sub(r"\s+app$", "", target, flags=re.IGNORECASE)
-        original = f"{spoken_open.group(1)} {target}".strip()
+        target = re.sub(r"^(?:the|my)\\s+", "", target, flags=re.IGNORECASE)
+        target = re.sub(
+            r"\\s+(?:app|application)$", "", target, flags=re.IGNORECASE
+        )
+        original = f"{verb} {target}".strip()
     lowered = original.casefold()
 
     if lowered == "exit":
@@ -116,7 +118,7 @@ def _handle_command_impl(
         return CommandResult(
             "AI modes: mode auto | mode local | mode cloud\n"
             "Voice: voice on | voice off\n"
-            "Apps and websites: list apps | open <name or website>\n"
+            "Apps and websites: list apps | open <name or website> | close <app, file, folder, or window>\n"
             "Files: find file <name> | find folder <name> | read file <path> | open file <path>\n"
             "Screen: understand screen | read screen | find text <phrase> | find target <name> | find icon <image>\n"
             "Windows: list windows | inspect active window | inspect window <title>\n"
@@ -325,6 +327,22 @@ def _handle_command_impl(
             if type(error).__name__ == "FileAccessError":
                 return CommandResult(str(error))
             return _failure("File opening", error)
+
+    if lowered in ("close", "quit", "shut down"):
+        return CommandResult(
+            "Please specify the application, file, folder, or window to close."
+        )
+
+    if lowered.startswith(("close ", "quit ", "shut down ")):
+        target = original.split(maxsplit=1)[1].strip()
+        if target:
+            try:
+                close_target = _service(
+                    services, "close_target", "computer.close_targets", "close_target"
+                )
+                return CommandResult(close_target(target))
+            except Exception as error:
+                return _failure("Window closing", error)
 
     if lowered in ("open", "launch", "start"):
         return CommandResult("Please specify an application, website, or folder name to open.")

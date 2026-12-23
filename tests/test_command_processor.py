@@ -121,3 +121,50 @@ def test_spoken_open_command_with_no_target_stays_a_command():
     result = handle_command("Hey ALFRED, could you open please?")
     assert result is not None
     assert "specify" in result.text.lower()
+
+
+
+def test_close_commands_use_the_shared_close_target_service():
+    requests = [
+        "close calculator",
+        "Hey ALFRED, could you close the calculator please?",
+        "please quit my downloads folder for me",
+        "shut down Notepad, thanks",
+    ]
+    closed = []
+    results = [
+        handle_command(
+            phrase,
+            services={
+                "close_target": lambda target: closed.append(target) or f"Closing {target}."
+            },
+        )
+        for phrase in requests
+    ]
+    assert all(result is not None for result in results)
+    assert closed == [
+        "calculator",
+        "calculator",
+        "downloads folder",
+        "Notepad",
+    ]
+
+
+def test_close_command_without_target_stays_a_command():
+    result = handle_command("Hey ALFRED, could you close please?")
+    assert result is not None
+    assert "specify" in result.text.lower()
+
+
+def test_close_command_service_failure_is_reported_not_raised():
+    result = handle_command(
+        "close calculator",
+        services={
+            "close_target": lambda _target: (_ for _ in ()).throw(
+                RuntimeError("window unavailable")
+            )
+        },
+    )
+    assert result is not None
+    assert "RuntimeError" in result.text
+    assert "failed" in result.text.lower()

@@ -70,11 +70,13 @@ def test_voice_originated_reply_is_spoken_but_typed_reply_is_not(monkeypatch):
     app._refresh_memory_count = lambda: None
     spoken = []
 
+    def fake_response(*_args, **kwargs):
+        kwargs["on_route"]("local")
+        return SimpleNamespace(text="Hello, I heard you.", route="local")
+
     monkeypatch.setattr(
         "interface.desktop_ui.respond_to_message",
-        lambda *_args, **_kwargs: SimpleNamespace(
-            text="Hello, I heard you.", route="local"
-        ),
+        fake_response,
     )
     monkeypatch.setattr(
         "interface.voice_assistant.speak",

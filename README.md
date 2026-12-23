@@ -63,6 +63,11 @@ Install only the features you want to use:
 ```powershell
 # Voice input and local system speech output
 python -m pip install -r requirements-voice.txt
+Speech output uses the stable pyttsx3 2.98 release. ALFRED pins this
+version because pyttsx3 2.99 has a reported Windows SAPI5 issue where the first
+utterance plays but later replies may be silently skipped. After updating the
+repository, install the updated voice requirements so the compatible version
+replaces any previously installed 2.99 copy.
 
 # Download/cache the default Whisper base model for future offline use
 python voice_test.py --prepare-offline

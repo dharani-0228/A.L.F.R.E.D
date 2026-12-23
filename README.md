@@ -73,31 +73,25 @@ stays visible in the full workspace.
 The indicator changes between listening, processing, and speaking. Voice
 requests receive spoken replies; typed chat remains text-only. ALFRED pauses
 microphone capture while speaking so it does not transcribe its own reply.
-Speech pickup uses a more sensitive adaptive threshold and a limited gain boost
-for quiet recordings. Before each listening session ALFRED checks the currently
-available inputs and automatically prefers a connected Bluetooth/headset
-microphone; if none is available, it uses the Windows default input. Connecting
-or disconnecting a headset while ALFRED is open is detected on the next turn.
-`python voice_test.py` lists devices and marks the input ALFRED will use. Set
-`ALFRED_MICROPHONE_DEVICE_INDEX=<index>` in `.env` only if you want to override
-automatic selection. The recogniser defaults to Indian English
-(`ALFRED_SPEECH_LANGUAGE=en-IN`); change this setting to match your spoken
-language. The default recognition mode is `offline`. The optional modes are
-`ALFRED_SPEECH_RECOGNITION=auto` (try Google first, then local Whisper) and
-`ALFRED_SPEECH_RECOGNITION=online` (require Google). The default offline model
-is Whisper `base`; change it with `ALFRED_OFFLINE_STT_MODEL` (for example,
-`small`). The default execution device is `auto`: ALFRED attempts a supported
-NVIDIA GPU compute type and falls back to CPU int8 if CUDA is not usable. Set
-`ALFRED_OFFLINE_STT_DEVICE=cpu` to force CPU, or `cuda` to require GPU
-acceleration. faster-whisper GPU execution requires CUDA 12 cuBLAS and cuDNN 9;
-see the [official faster-whisper installation notes](https://github.com/SYSTRAN/faster-whisper#gpu).
-The model must be downloaded once before disconnecting from the internet.
-The model is loaded and warmed when voice mode starts, then reused between
-commands. Local inference still takes some time depending on hardware and the
-length of the recording; offline mode removes network waiting, not all compute
-time. Use `ALFRED_SPEECH_LANGUAGE=en-IN` for Indian English or set another
-supported language code (for example, `ta-IN` for Tamil). Do not use hosted
-recognition for sensitive conversations.
+Speech pickup uses adaptive noise calibration and a limited gain boost for quiet
+recordings. ALFRED refreshes the Windows audio-device list before every listening
+turn, uses the current Windows default recording device first, and falls back to
+other devices only when the selected microphone cannot be opened. It ignores
+output-only Bluetooth endpoints, validates any configured device index against
+the fresh list, and resets microphone calibration when the input changes.
+Connecting or disconnecting a headset while ALFRED is open is detected on the
+next turn. Windows device indexes can change after Bluetooth reconnects; prefer
+the stable-name setting \`ALFRED_MICROPHONE_DEVICE=JBL Tune Beam 2\` in \`.env\`
+when you need to pin a particular microphone. The older
+\`ALFRED_MICROPHONE_DEVICE_INDEX=<index>\` setting remains supported but is
+validated each time and will safely fall back if the index is stale.
+
+Speech output remains local through Windows SAPI/pyttsx3 and follows the current
+Windows default playback device. ALFRED checks for a changed default speaker
+between utterances and refreshes the speech engine when the endpoint changes.
+Choose the microphone and speaker independently in Windows Settings >
+System > Sound. The voice diagnostic lists both input and output devices and
+marks the recording device ALFRED will use.
 
 OCR also requires the separate Windows Tesseract application and English
 language data. Once desktop dependencies and Tesseract are installed, ALFRED

@@ -1,7 +1,8 @@
 # Additional dependencies for ALFRED voice input and output
 SpeechRecognition>=3.10,<4
 PyAudio>=0.2.14
-pyttsx3>=2.90
+# 2.99 can silently skip later SAPI5 utterances on Windows; keep the tested 2.98 release.
+pyttsx3>=2.98,<2.99
 # Offline speech recognition (Whisper, cached locally after first download)
 faster-whisper>=1.2,<2
 numpy>=1.26,<3

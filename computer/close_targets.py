@@ -72,9 +72,9 @@ def close_target(name: str) -> str:
 
     aliases = list(_ALIASES.get(target, (target,)))
     # Window captions usually show a document/folder name, not its full path.
-    if "\\\\" in target or "/" in target:
+    if "\\" in target or "/" in target:
         import ntpath
-        leaf = ntpath.basename(target.rstrip("\\\\/"))
+        leaf = ntpath.basename(target.rstrip("\\/"))
         if leaf:
             aliases.append(leaf)
             stem = ntpath.splitext(leaf)[0]

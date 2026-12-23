@@ -70,15 +70,16 @@ def _handle_command_impl(
     # Canonicalise only explicit open/launch requests; leave ordinary chat alone.
     import re
     spoken_open = re.match(
-        r"^(?:(?:hey\\s+alfred)[,\\s]+)?"
-        r"(?:(?:please|can you|could you|would you)\\s+)*"
-        r"(open|launch|start)(?:\\s+up)?\\s+(.+?)"
-        r"(?:\\s+for me)?(?:\\s+please)?[.!?]*$",
+        r"^(?:(?:hey\s+alfred)[,\s]+)?"
+        r"(?:(?:please|can you|could you|would you)\s+)*"
+        r"(open|launch|start)(?:\s+up)?(?:\s+(.+?))?"
+        r"(?:\s+for me)?(?:\s+please)?[.!?]*$",
         original,
         flags=re.IGNORECASE,
     )
     if spoken_open:
-        original = f"{spoken_open.group(1)} {spoken_open.group(2).strip()}"
+        target = (spoken_open.group(2) or "").strip()
+        original = f"{spoken_open.group(1)} {target}".strip()
     lowered = original.casefold()
 
     if lowered == "exit":

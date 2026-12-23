@@ -89,3 +89,35 @@ def test_polite_voice_open_commands_are_normalised_and_executed():
 
 def test_open_command_requires_a_target():
     assert "specify" in handle_command("please open").text.lower()
+
+
+def test_keyboard_and_spoken_open_phrases_reach_the_same_launch_service():
+    requests = [
+        "open calculator",
+        "Hey ALFRED, could you open the calculator please?",
+        "please launch my visual studio code app for me",
+        "start up Notepad, thanks",
+    ]
+    opened = []
+    results = [
+        handle_command(
+            phrase,
+            services={
+                "open_target": lambda target: opened.append(target) or f"Opening {target}."
+            },
+        )
+        for phrase in requests
+    ]
+    assert all(result is not None for result in results)
+    assert opened == [
+        "calculator",
+        "calculator",
+        "visual studio code",
+        "Notepad",
+    ]
+
+
+def test_spoken_open_command_with_no_target_stays_a_command():
+    result = handle_command("Hey ALFRED, could you open please?")
+    assert result is not None
+    assert "specify" in result.text.lower()

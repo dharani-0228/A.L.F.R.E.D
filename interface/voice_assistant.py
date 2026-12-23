@@ -42,6 +42,8 @@ def _configured_microphone_index() -> int | None:
 
 
 MICROPHONE_DEVICE_INDEX = _configured_microphone_index()
+# Prefer a device by stable name when explicitly configured; indexes can change.
+MICROPHONE_DEVICE_NAME = os.getenv("ALFRED_MICROPHONE_DEVICE", "").strip()
 SPEECH_LANGUAGE = os.getenv("ALFRED_SPEECH_LANGUAGE", "en-IN")
 # Offline-first keeps microphone audio local and avoids network latency.
 SPEECH_RECOGNITION_MODE = os.getenv("ALFRED_SPEECH_RECOGNITION", "offline").strip().casefold()
@@ -93,52 +95,222 @@ class VoiceInputError(RuntimeError):
     """Raised when microphone capture or speech recognition cannot complete."""
 
 
-def _available_input_devices() -> list[tuple[int, str]]:
-    """Return currently exposed input devices, excluding output-only devices."""
+def _audio_device_inventory() -> dict[str, Any]:
+    """Read a fresh snapshot of Windows audio endpoints.
+
+    Device indexes are temporary PortAudio enumeration results. Never persist
+    them between listening turns or assume an index still names the same device.
+    """
+    inventory: dict[str, Any] = {
+        "inputs": [], "outputs": [], "default_input": None, "default_output": None,
+    }
+    audio = None
     try:
         pyaudio = sr.Microphone.get_pyaudio()
         audio = pyaudio.PyAudio()
-        try:
-            devices = []
-            for index in range(audio.get_device_count()):
-                info = audio.get_device_info_by_index(index)
-                if int(info.get("maxInputChannels", 0)) > 0:
-                    devices.append((index, str(info.get("name", ""))))
-            return devices
-        finally:
-            audio.terminate()
-    except (OSError, AttributeError, AssertionError, TypeError, ValueError):
+        for index in range(audio.get_device_count()):
+            info = audio.get_device_info_by_index(index)
+            name = str(info.get("name", "")).strip()
+            input_channels = int(info.get("maxInputChannels", 0) or 0)
+            output_channels = int(info.get("maxOutputChannels", 0) or 0)
+            if input_channels > 0:
+                inventory["inputs"].append({
+                    "index": index, "name": name, "channels": input_channels,
+                    "sample_rate": float(info.get("defaultSampleRate", 0) or 0),
+                })
+            if output_channels > 0:
+                inventory["outputs"].append({
+                    "index": index, "name": name, "channels": output_channels,
+                    "sample_rate": float(info.get("defaultSampleRate", 0) or 0),
+                })
+
+        for key, getter_name in (
+            ("default_input", "get_default_input_device_info"),
+            ("default_output", "get_default_output_device_info"),
+        ):
+            try:
+                info = getattr(audio, getter_name)()
+                inventory[key] = {
+                    "index": int(info["index"]),
+                    "name": str(info.get("name", "")).strip(),
+                }
+            except (AttributeError, OSError, KeyError, TypeError, ValueError):
+                inventory[key] = None
+    except Exception:
         logging.getLogger(__name__).debug(
-            "Could not enumerate audio input devices", exc_info=True
+            "Could not enumerate Windows audio endpoints; Windows defaults will be tried.",
+            exc_info=True,
         )
-        try:
-            return list(enumerate(sr.Microphone.list_microphone_names()))
-        except (OSError, AttributeError, AssertionError):
-            return []
+    finally:
+        if audio is not None:
+            try:
+                audio.terminate()
+            except Exception:
+                logging.getLogger(__name__).debug("Audio inventory cleanup failed.", exc_info=True)
+    return inventory
+
+
+def _available_input_devices() -> list[tuple[int, str]]:
+    """Return only devices that PortAudio reports as real recording inputs."""
+    return [
+        (device["index"], device["name"])
+        for device in _audio_device_inventory()["inputs"]
+    ]
 
 
 def list_microphones() -> list[tuple[int, str]]:
-    """Return available recording devices, including connected Bluetooth mics."""
+    """List currently available recording endpoints."""
     return _available_input_devices()
 
 
-def select_microphone_device() -> int | None:
-    """Prefer a connected Bluetooth headset mic unless the user chose an index.
+def list_speakers() -> list[tuple[int, str]]:
+    """List currently available playback endpoints."""
+    return [
+        (device["index"], device["name"])
+        for device in _audio_device_inventory()["outputs"]
+    ]
 
-    Device discovery runs before every listening session, so connecting or
-    disconnecting a headset while ALFRED is open takes effect automatically.
-    When no Bluetooth input is available, Windows' default input is used.
-    """
-    if MICROPHONE_DEVICE_INDEX is not None:
-        return MICROPHONE_DEVICE_INDEX
-    for index, name in _available_input_devices():
-        normalized = name.casefold()
-        if any(keyword in normalized for keyword in BLUETOOTH_MICROPHONE_KEYWORDS):
-            logging.getLogger(__name__).info(
-                "Using Bluetooth/headset microphone: %s (device %s)", name, index
+
+def _microphone_device_candidates(
+    inventory: dict[str, Any] | None = None,
+) -> list[int | None]:
+    """Order valid recording endpoints, refreshing their temporary indexes."""
+    inventory = inventory or _audio_device_inventory()
+    inputs = inventory.get("inputs", [])
+    valid_by_index = {
+        int(device["index"]): device
+        for device in inputs
+        if int(device.get("channels", 0)) > 0
+    }
+    ordered: list[int | None] = []
+
+    def add(index: int | None) -> None:
+        if index is not None and index in valid_by_index and index not in ordered:
+            ordered.append(index)
+
+    if MICROPHONE_DEVICE_NAME:
+        matching = [
+            device for device in inputs
+            if MICROPHONE_DEVICE_NAME.casefold() in device["name"].casefold()
+        ]
+        for device in matching:
+            add(int(device["index"]))
+        if not matching:
+            logging.getLogger(__name__).warning(
+                "Configured microphone name %r is not currently available.",
+                MICROPHONE_DEVICE_NAME,
             )
-            return index
-    return None
+
+    # Keep the old index override, but validate it against the fresh inventory.
+    if MICROPHONE_DEVICE_INDEX is not None:
+        if MICROPHONE_DEVICE_INDEX in valid_by_index:
+            add(MICROPHONE_DEVICE_INDEX)
+        else:
+            logging.getLogger(__name__).warning(
+                "Configured microphone index %s is unavailable or has no input channels; "
+                "using the current Windows default instead.",
+                MICROPHONE_DEVICE_INDEX,
+            )
+
+    default_input = inventory.get("default_input")
+    if default_input:
+        add(default_input.get("index"))
+
+    remaining = [device for device in inputs if int(device["index"]) not in ordered]
+    headset_devices = [
+        device for device in remaining
+        if any(keyword in device["name"].casefold()
+               for keyword in BLUETOOTH_MICROPHONE_KEYWORDS)
+    ]
+    for device in headset_devices + [
+        device for device in remaining if device not in headset_devices
+    ]:
+        add(int(device["index"]))
+
+    # None asks SpeechRecognition/Windows to use its system default.
+    return ordered or [None]
+
+
+def select_microphone_device() -> int | None:
+    """Select the Windows default input, with validated name/index overrides."""
+    return _microphone_device_candidates()[0]
+
+
+def default_speaker_name() -> str | None:
+    """Return the current Windows default playback endpoint, if available."""
+    default_output = _audio_device_inventory().get("default_output")
+    return default_output.get("name") if default_output else None
+
+
+def audio_device_status() -> dict[str, Any]:
+    """Return a fresh, human-readable snapshot for diagnostics and voice tests."""
+    inventory = _audio_device_inventory()
+    candidates = _microphone_device_candidates(inventory)
+    selected_index = candidates[0]
+    selected_input = next(
+        (device for device in inventory["inputs"] if device["index"] == selected_index),
+        None,
+    )
+    return {
+        "microphones": inventory["inputs"],
+        "speakers": inventory["outputs"],
+        "default_microphone": inventory["default_input"],
+        "default_speaker": inventory["default_output"],
+        "selected_microphone": selected_input,
+    }
+
+
+def _capture_audio(
+    timeout: float,
+    phrase_time_limit: float,
+    *,
+    feedback: bool,
+):
+    """Capture from the preferred endpoint, falling back only on device faults."""
+    global _microphone_calibrated, _last_microphone_device_index
+
+    inventory = _audio_device_inventory()
+    candidates = _microphone_device_candidates(inventory)
+    last_error: Exception | None = None
+
+    with _microphone_lock:
+        for device_index in candidates:
+            if device_index != _last_microphone_device_index:
+                _microphone_calibrated = False
+            try:
+                with sr.Microphone(device_index=device_index) as source:
+                    if feedback:
+                        print("ALFRED: Listening... Speak now.")
+                    if not _microphone_calibrated:
+                        _recognizer.adjust_for_ambient_noise(
+                            source, duration=AMBIENT_CALIBRATION_SECONDS
+                        )
+                        calibrated_threshold = getattr(_recognizer, "energy_threshold", 100)
+                        if isinstance(calibrated_threshold, (int, float)):
+                            _recognizer.energy_threshold = max(100, calibrated_threshold)
+                        _microphone_calibrated = True
+                    audio = _recognizer.listen(
+                        source, timeout=timeout, phrase_time_limit=phrase_time_limit
+                    )
+                _last_microphone_device_index = device_index
+                return audio
+            except sr.WaitTimeoutError:
+                # The endpoint opened successfully; silence is not a device fault.
+                raise
+            except (OSError, AttributeError, AssertionError, TypeError, ValueError) as exc:
+                last_error = exc
+                _microphone_calibrated = False
+                logging.getLogger(__name__).warning(
+                    "Could not capture from microphone %s; trying the next valid input.",
+                    device_index if device_index is not None else "Windows default",
+                    exc_info=True,
+                )
+
+    raise VoiceInputError(
+        "ALFRED could not open any available microphone. Check Windows Sound > Input, "
+        "make sure the device is connected, and confirm that desktop microphone access "
+        "is enabled. ALFRED checked the Windows default and other valid input devices."
+    ) from last_error
 
 
 def _boost_quiet_audio(audio):
@@ -417,45 +589,9 @@ def listen(
 
     capture_started = time.perf_counter()
     try:
-        # Only one ALFRED interface should capture from the shared default mic
-        # at a time. Release the lock as soon as audio is captured; recognition
-        # can then run without blocking another microphone calibration.
-        with _microphone_lock:
-            device_index = select_microphone_device()
-            if device_index != _last_microphone_device_index:
-                _microphone_calibrated = False
-                _last_microphone_device_index = device_index
-            with sr.Microphone(device_index=device_index) as source:
-                if feedback:
-                    print("ALFRED: Listening... Speak now.")
-                if not _microphone_calibrated:
-                    _recognizer.adjust_for_ambient_noise(
-                        source,
-                        duration=AMBIENT_CALIBRATION_SECONDS,
-                    )
-                    # Keep the adaptive threshold, but never let calibration
-                    # leave it below a small floor that causes room-noise triggers.
-                    calibrated_threshold = getattr(
-                        _recognizer, "energy_threshold", 100
-                    )
-                    if isinstance(calibrated_threshold, (int, float)):
-                        _recognizer.energy_threshold = max(
-                            100, calibrated_threshold
-                        )
-                    _microphone_calibrated = True
-
-                audio = _recognizer.listen(
-                    source,
-                    timeout=timeout,
-                    phrase_time_limit=phrase_time_limit,
-                )
+        audio = _capture_audio(timeout, phrase_time_limit, feedback=feedback)
     except sr.WaitTimeoutError as exc:
         raise VoiceInputError("I didn't hear anything. Please try again.") from exc
-    except (OSError, AttributeError, AssertionError) as exc:
-        raise VoiceInputError(
-            "I couldn't access the microphone. Check Windows microphone permissions "
-            "and confirm the correct input device is selected in Windows Sound settings."
-        ) from exc
 
     capture_seconds = time.perf_counter() - capture_started
     recognition_started = time.perf_counter()
@@ -587,6 +723,8 @@ class SpeechOutput:
         self._ready = threading.Event()
         self._startup_error: Exception | None = None
         self._closed = False
+        self._output_device_name: str | None = None
+        self._last_output_check = 0.0
         self._thread = threading.Thread(
             target=self._run,
             name="ALFRED-Local-Speech",
@@ -601,6 +739,15 @@ class SpeechOutput:
                 f"ALFRED could not initialise local speech output: {self._startup_error}"
             ) from self._startup_error
 
+    def _create_engine(self):
+        """Create a local speech engine on this worker's COM thread."""
+        driver = "sapi5" if os.name == "nt" else None
+        engine = pyttsx3.init(driverName=driver)
+        engine.setProperty("rate", 175)
+        engine.setProperty("volume", 1.0)
+        _select_preferred_voice(engine)
+        return engine
+
     def _run(self) -> None:
         comtypes_module = None
         engine = None
@@ -611,14 +758,11 @@ class SpeechOutput:
                     comtypes.CoInitialize()
                     comtypes_module = comtypes
                 except ImportError:
-                    # pyttsx3's SAPI driver may initialise COM itself.
                     comtypes_module = None
 
-            driver = "sapi5" if os.name == "nt" else None
-            engine = pyttsx3.init(driverName=driver)
-            engine.setProperty("rate", 175)
-            engine.setProperty("volume", 1.0)
-            _select_preferred_voice(engine)
+            engine = self._create_engine()
+            self._output_device_name = default_speaker_name()
+            self._last_output_check = time.monotonic()
         except Exception as error:
             self._startup_error = error
             logging.getLogger(__name__).exception("Local speech engine initialisation failed")
@@ -636,8 +780,38 @@ class SpeechOutput:
             if job is None:
                 break
             try:
-                engine.say(job.text)
-                engine.runAndWait()
+                now = time.monotonic()
+                if now - self._last_output_check >= 2.0:
+                    self._last_output_check = now
+                    current_output = default_speaker_name()
+                    if current_output and current_output != self._output_device_name:
+                        replacement = self._create_engine()
+                        try:
+                            engine.stop()
+                        except Exception:
+                            pass
+                        engine = replacement
+                        self._output_device_name = current_output
+                        logging.getLogger(__name__).info(
+                            "Speech output switched to Windows default speaker: %s",
+                            current_output,
+                        )
+
+                try:
+                    engine.say(job.text)
+                    engine.runAndWait()
+                except Exception:
+                    # A headset can disappear while a phrase is queued. Rebuild
+                    # SAPI once on this same thread to bind to the new endpoint.
+                    replacement = self._create_engine()
+                    try:
+                        engine.stop()
+                    except Exception:
+                        pass
+                    engine = replacement
+                    self._output_device_name = default_speaker_name()
+                    engine.say(job.text)
+                    engine.runAndWait()
             except Exception as error:
                 job.error = error
                 logging.getLogger(__name__).exception("Local speech playback failed")

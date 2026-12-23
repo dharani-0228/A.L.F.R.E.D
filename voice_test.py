@@ -5,6 +5,7 @@ The captured audio is sent to Google's hosted speech-recognition service.
 """
 from interface.voice_assistant import (
     MICROPHONE_DEVICE_INDEX, VoiceInputError, list_microphones, listen, speak,
+    select_microphone_device,
 )
 
 
@@ -17,11 +18,12 @@ def main():
     devices = list_microphones()
     if devices:
         print("\nAvailable recording devices:")
+        selected_index = select_microphone_device()
         for index, name in devices:
-            selected = "  < selected >" if index == MICROPHONE_DEVICE_INDEX else ""
+            selected = "  < ALFRED WILL USE THIS >" if index == selected_index else ""
             print(f"  [{index}] {name}{selected}")
-        if MICROPHONE_DEVICE_INDEX is None:
-            print("  ALFRED is using the Windows default recording device.")
+        if selected_index is None:
+            print("  ALFRED will use the Windows default recording device.")
     else:
         print("Could not enumerate microphone names; ALFRED will use the Windows default.")
     input("Press Enter when you are ready...")

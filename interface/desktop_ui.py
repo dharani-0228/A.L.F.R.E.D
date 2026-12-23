@@ -35,7 +35,8 @@ def draw_microphone_symbol(canvas, x, y, size, color, background, tag):
     """Draw a high-contrast microphone symbol using Tk canvas primitives."""
     canvas.delete(tag)
     scale = float(size) / 24.0
-    p = lambda value: value * scale
+    def p(value):
+        return value * scale
     width = max(1, 1.5 * scale)
     tags = tag
     canvas.create_oval(
@@ -323,7 +324,8 @@ class AlfredDesktopApp:
         if self.stage is not None:
             self.stage.set_metrics(cpu, ram, disk)
             self.stage.set_info(uptime=format_uptime(self.telemetry.uptime()))
-        fmt = lambda value: "--" if value is None else f"{value:.0f}%"
+        def fmt(value):
+            return "--" if value is None else f"{value:.0f}%"
         self.panel_stats.set(f"CPU {fmt(cpu)}   ·   RAM {fmt(ram)}")
         self.root.after(1000, self._slow_tick)
 

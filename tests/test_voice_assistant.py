@@ -388,3 +388,29 @@ def test_prepare_offline_model_downloads_once_and_warms(monkeypatch):
     assert calls[0][1]["local_files_only"] is False
     assert calls[0][1]["device"] == "cpu"
 
+
+def test_offline_model_warmup_is_cached_for_repeated_voice_sessions(monkeypatch):
+    calls = []
+
+    class FakeModel:
+        def transcribe(self, audio, **kwargs):
+            calls.append(kwargs)
+            return iter(()), SimpleNamespace(language="en", language_probability=1.0)
+
+    monkeypatch.setattr(voice_assistant, "_offline_model", FakeModel())
+    monkeypatch.setattr(voice_assistant, "_offline_model_device", "cpu")
+    monkeypatch.setattr(voice_assistant, "_offline_model_compute_type", "int8")
+    monkeypatch.setattr(voice_assistant, "_offline_model_warmed", False)
+    monkeypatch.setattr(voice_assistant, "SPEECH_RECOGNITION_MODE", "offline")
+    monkeypatch.setitem(
+        sys.modules,
+        "numpy",
+        SimpleNamespace(float32="float32", zeros=lambda *_a, **_k: [0.0] * 8000),
+    )
+
+    first = voice_assistant.warmup_offline_recognition()
+    second = voice_assistant.warmup_offline_recognition()
+
+    assert first == second
+    assert len(calls) == 1
+

@@ -1,6 +1,7 @@
 import json
 import urllib.request
 import urllib.error
+import threading
 
 from ai_engine.ollama_service import start_ollama_after_connection_error
 from core.personality import personality_with_current_time
@@ -11,14 +12,16 @@ MODEL = "nemotron-3-nano:4b"
 OLLAMA_URL = "http://localhost:11434/api/chat"
 
 conversation_history = []
+_conversation_lock = threading.RLock()
 
 
 def reset_conversation_history():
     """Clear the current local chat context when the user starts a new chat."""
-    conversation_history.clear()
+    with _conversation_lock:
+        conversation_history.clear()
 
 
-def ask_local_ai(message, on_chunk=None):
+def _ask_local_ai_serialized(message, on_chunk=None):
 
     # Build the next conversation without saving it until a valid answer
     # has been received. This prevents failed/empty turns from polluting
@@ -141,3 +144,15 @@ def ask_local_ai(message, on_chunk=None):
     except Exception as error:
         print("NEMOTRON ERROR:", type(error).__name__)
         return f"Error: {error}"
+
+
+
+def ask_local_ai(message, on_chunk=None):
+    """Run one local turn at a time so shared conversation history stays ordered.
+
+    Ollama serves one local conversation for this ALFRED instance. Serialising
+    requests prevents two callers from building prompts from the same stale
+    history and then appending their replies in the wrong order.
+    """
+    with _conversation_lock:
+        return _ask_local_ai_serialized(message, on_chunk=on_chunk)

@@ -1345,10 +1345,17 @@ class AlfredDesktopApp:
                         f"({model_info['device'].upper()} · {model_info['model']})",
                     ))
                 except VoiceInputError as error:
-                    if not stop_event.is_set():
-                        self.messages.put(("voice_error", str(error)))
-                    self.messages.put(("voice_stopped", None))
-                    return
+                    if SPEECH_RECOGNITION_MODE == "offline":
+                        if not stop_event.is_set():
+                            self.messages.put(("voice_error", str(error)))
+                        self.messages.put(("voice_stopped", None))
+                        return
+                    # Auto mode can still use online recognition when its
+                    # optional offline fallback model has not been prepared.
+                    self.messages.put((
+                        "voice_status",
+                        "VOICE MODE ACTIVE · ONLINE FIRST (LOCAL FALLBACK NOT PREPARED)",
+                    ))
 
             while not stop_event.is_set():
                 if pause_event.is_set():

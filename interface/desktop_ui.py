@@ -1332,7 +1332,7 @@ class AlfredDesktopApp:
                     stop_event.wait(0.1)
                     continue
                 try:
-                    phrase = listen(timeout=4, phrase_time_limit=14, feedback=False)
+                    phrase = listen(feedback=False)
                 except VoiceInputError as error:
                     reason = str(error).casefold()
                     if (

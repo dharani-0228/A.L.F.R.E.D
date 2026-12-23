@@ -104,7 +104,7 @@ def list_microphones() -> list[tuple[int, str]]:
     return _available_input_devices()
 
 
-def _select_microphone_device_index() -> int | None:
+def select_microphone_device() -> int | None:
     """Prefer a connected Bluetooth headset mic unless the user chose an index.
 
     Device discovery runs before every listening session, so connecting or
@@ -187,7 +187,7 @@ def listen(
         # at a time. Release the lock as soon as audio is captured; recognition
         # can then run without blocking another microphone calibration.
         with _microphone_lock:
-            device_index = _select_microphone_device_index()
+            device_index = select_microphone_device()
             if device_index != _last_microphone_device_index:
                 _microphone_calibrated = False
                 _last_microphone_device_index = device_index

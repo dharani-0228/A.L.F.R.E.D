@@ -33,8 +33,14 @@ Copy-Item .env.example .env
 
 Open `.env` and add your own `GROQ_API_KEY` only when you want to enable
 cloud AI. The key is optional: local NVIDIA Nemotron through Ollama remains
-available without it. The example also documents offline voice, language,
-microphone, and local speech settings.
+available without it. Groq browser search is enabled by default for the
+approved `openai/gpt-oss-120b` cloud model; the model decides when a request
+needs current web information. No separate search API key is required.
+Set `GROQ_WEB_SEARCH_ENABLED=false` in `.env` to disable it. In Auto mode,
+explicit web-search requests and freshness-dependent questions are routed to
+cloud; privacy-sensitive requests and screen content remain local.
+The example also documents offline voice, language, microphone, and local
+speech settings.
 
 Keep `.env` private. Never commit or share your API key. Ollama must be
 installed separately and the `nemotron-3-nano:4b` model must be available
@@ -172,5 +178,7 @@ show Start Menu shortcuts and Windows-registered applications. The same discover
 is available from the desktop app-list action.
 
 The screen-inspection action is local and read-only. It does not send screenshots
-or extracted screen text to cloud AI. The Cloud AI mode may send ordinary chat
-messages to Groq; avoid entering credentials or sensitive information there.
+or extracted screen text to cloud AI. In Cloud mode, ordinary chat messages and
+any search queries needed to answer them are processed through Groq's cloud
+service and its built-in browser-search service. Avoid entering credentials,
+private records, or other sensitive information in Cloud mode.

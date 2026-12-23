@@ -11,7 +11,7 @@ agent, and a privacy-conscious digital twin.
 - A central router chooses local or cloud processing in Auto mode.
 - One shared command processor and response pipeline serve both the terminal and desktop interfaces.
 - SQLite-based long-term memory with categories and reviewable replacements.
-- Optional voice interaction in both interfaces (Google-hosted speech recognition; local system speech output).
+- Optional voice interaction in both interfaces (online Google recognition with local Whisper fallback; local system speech output).
 - Optional local computer, OCR, Windows UI Automation, and visual-template tools.
 
 ## Windows setup
@@ -53,6 +53,9 @@ Install only the features you want to use:
 # Voice input and local system speech output
 python -m pip install -r requirements-voice.txt
 
+# Download/cache the default Whisper base model for future offline use
+python voice_test.py --prepare-offline
+
 # Check microphone recognition and local speaker playback
 python voice_test.py
 
@@ -60,9 +63,12 @@ python voice_test.py
 python -m pip install -r requirements-desktop.txt
 ```
 
-Voice input uses Google's hosted speech-recognition service; recorded
-audio is sent to Google when voice input is used. Speech output stays local
-through the Windows system speech engine. A microphone badge appears on the
+Voice input supports automatic online/offline recognition. In the default
+`auto` mode, ALFRED tries Google's hosted recognition first and falls back to
+local faster-whisper when the network request fails. In `offline` mode, audio
+never leaves the computer. Speech output stays local through the Windows system
+speech engine. Install the optional voice dependencies and prepare the offline
+model once while connected to the internet: A microphone badge appears on the
 compact orb and a VOICE status indicator stays visible in the full workspace.
 The indicator changes between listening, processing, and speaking. Voice
 requests receive spoken replies; typed chat remains text-only. ALFRED pauses
@@ -76,7 +82,14 @@ or disconnecting a headset while ALFRED is open is detected on the next turn.
 `ALFRED_MICROPHONE_DEVICE_INDEX=<index>` in `.env` only if you want to override
 automatic selection. The recogniser defaults to Indian English
 (`ALFRED_SPEECH_LANGUAGE=en-IN`); change this setting to match your spoken
-language. Do not use hosted recognition for sensitive conversations.
+language. Set `ALFRED_SPEECH_RECOGNITION=offline` in `.env` to always use local recognition
+and avoid sending microphone audio to Google. Set it to `auto` (default) to
+use Google when available and automatically fall back to the cached local model.
+Set it to `online` to require Google recognition. The default offline model is
+Whisper `base`; change it with `ALFRED_OFFLINE_STT_MODEL` (for example, `small`).
+The offline model must be downloaded once before disconnecting from the internet.
+The first local transcription can take longer while the model loads; later turns
+reuse the loaded model. Do not use hosted recognition for sensitive conversations.
 
 OCR also requires the separate Windows Tesseract application and English
 language data. Once desktop dependencies and Tesseract are installed, ALFRED

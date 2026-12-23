@@ -68,7 +68,7 @@ Voice input supports automatic online/offline recognition. In the default
 local faster-whisper when the network request fails. In `offline` mode, audio
 never leaves the computer. Speech output stays local through the Windows system
 speech engine. Install the optional voice dependencies and prepare the offline
-model once while connected to the internet: A microphone badge appears on the
+model once while connected to the internet. A microphone badge appears on the
 compact orb and a VOICE status indicator stays visible in the full workspace.
 The indicator changes between listening, processing, and speaking. Voice
 requests receive spoken replies; typed chat remains text-only. ALFRED pauses

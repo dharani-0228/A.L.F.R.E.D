@@ -4,8 +4,8 @@ Run from the project root with: python voice_test.py
 Online mode sends audio to Google; offline mode keeps it on this computer.
 """
 from interface.voice_assistant import (
-    MICROPHONE_DEVICE_INDEX, VoiceInputError, list_microphones, list_speakers,
-    listen, speak, select_microphone_device, prepare_offline_recognition,
+    MICROPHONE_DEVICE_INDEX, VoiceInputError, listen, speak,
+    prepare_offline_recognition,
     audio_device_status,
     offline_recognition_info, SPEECH_RECOGNITION_MODE, get_last_voice_timings,
 )
@@ -36,23 +36,24 @@ def main():
     print(f"Speech recognition mode: {SPEECH_RECOGNITION_MODE.upper()}")
     print("Offline mode keeps microphone audio on this computer.")
     status = audio_device_status()
-    devices = list_microphones()
-    selected_index = select_microphone_device()
+    devices = status.get("microphones", [])
+    selected_input = status.get("selected_microphone") or {}
+    selected_index = selected_input.get("index")
     if devices:
         print("\nAvailable recording devices:")
-        for index, name in devices:
+        for device in devices:
+            index, name = device["index"], device["name"]
             selected = "  < ALFRED WILL USE THIS >" if index == selected_index else ""
             print(f"  [{index}] {name}{selected}")
-        if selected_index is None:
-            print("  ALFRED will try the Windows default recording device.")
     else:
         print("No input devices could be enumerated; ALFRED will try the Windows default.")
 
-    speakers = list_speakers()
+    speakers = status.get("speakers", [])
     default_speaker = status.get("default_speaker") or {}
     print("\nAvailable playback devices:")
     if speakers:
-        for index, name in speakers:
+        for device in speakers:
+            index, name = device["index"], device["name"]
             selected = "  < WINDOWS DEFAULT OUTPUT >" if index == default_speaker.get("index") else ""
             print(f"  [{index}] {name}{selected}")
     else:

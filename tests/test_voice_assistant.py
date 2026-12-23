@@ -1,4 +1,5 @@
 from threading import get_ident
+import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -290,7 +291,96 @@ def test_offline_mode_never_sends_audio_to_google(monkeypatch):
 def test_offline_recognition_requires_cached_model(monkeypatch):
     monkeypatch.setattr(voice_assistant, "_offline_model", None)
     monkeypatch.setattr(voice_assistant, "_get_offline_speech_model",
-                        lambda: (_ for _ in ()).throw(voice_assistant.VoiceInputError("prepare model")))
+                        lambda **kwargs: (_ for _ in ()).throw(voice_assistant.VoiceInputError("prepare model")))
     with pytest.raises(voice_assistant.VoiceInputError, match="prepare model"):
         voice_assistant.prepare_offline_recognition()
+
+def test_offline_model_loader_uses_local_cache_and_cpu_int8_fallback(monkeypatch):
+    calls = []
+
+    class FakeWhisperModel:
+        def __init__(self, model_name, **kwargs):
+            calls.append((model_name, kwargs))
+            if kwargs["device"] != "cpu":
+                raise RuntimeError("GPU runtime unavailable")
+
+    def no_cuda(_device):
+        raise RuntimeError("CUDA libraries unavailable")
+
+    monkeypatch.setitem(sys.modules, "faster_whisper",
+                        SimpleNamespace(WhisperModel=FakeWhisperModel))
+    monkeypatch.setitem(sys.modules, "ctranslate2",
+                        SimpleNamespace(get_supported_compute_types=no_cuda))
+    monkeypatch.setattr(voice_assistant, "OFFLINE_STT_DEVICE", "auto")
+    monkeypatch.setattr(voice_assistant, "_offline_model", None)
+    monkeypatch.setattr(voice_assistant, "_offline_model_device", None)
+    monkeypatch.setattr(voice_assistant, "_offline_model_compute_type", None)
+
+    voice_assistant._get_offline_speech_model()
+
+    assert calls[-1][1]["device"] == "cpu"
+    assert calls[-1][1]["compute_type"] == "int8"
+    assert calls[-1][1]["local_files_only"] is True
+    assert voice_assistant.offline_recognition_info()["device"] == "cpu"
+
+
+def test_explicit_cuda_mode_reports_gpu_runtime_failure_without_silent_cpu_fallback(monkeypatch):
+    class FakeWhisperModel:
+        def __init__(self, model_name, **kwargs):
+            raise RuntimeError("missing CUDA runtime")
+
+    monkeypatch.setitem(sys.modules, "faster_whisper",
+                        SimpleNamespace(WhisperModel=FakeWhisperModel))
+    monkeypatch.setitem(sys.modules, "ctranslate2",
+                        SimpleNamespace(get_supported_compute_types=lambda _device: {"float16"}))
+    monkeypatch.setattr(voice_assistant, "OFFLINE_STT_DEVICE", "cuda")
+    monkeypatch.setattr(voice_assistant, "_offline_model", None)
+
+    with pytest.raises(voice_assistant.VoiceInputError, match="NVIDIA acceleration"):
+        voice_assistant._get_offline_speech_model()
+
+
+def test_offline_warmup_uses_cached_model_without_network(monkeypatch):
+    calls = []
+
+    class FakeModel:
+        def transcribe(self, audio, **kwargs):
+            calls.append(kwargs)
+            return iter(()), SimpleNamespace(language="en", language_probability=1.0)
+
+    monkeypatch.setattr(voice_assistant, "_offline_model", FakeModel())
+    monkeypatch.setattr(voice_assistant, "_offline_model_device", "cpu")
+    monkeypatch.setattr(voice_assistant, "_offline_model_compute_type", "int8")
+    monkeypatch.setattr(voice_assistant, "SPEECH_RECOGNITION_MODE", "offline")
+    monkeypatch.setitem(sys.modules, "numpy", SimpleNamespace(zeros=lambda *_a, **_k: [0.0] * 8000))
+
+    info = voice_assistant.warmup_offline_recognition()
+
+    assert info["device"] == "cpu"
+    assert calls[0]["beam_size"] == 1
+    assert calls[0]["vad_filter"] is False
+    assert calls[0]["without_timestamps"] is True
+
+
+def test_prepare_offline_model_downloads_once_and_warms(monkeypatch):
+    calls = []
+
+    class FakeModel:
+        def transcribe(self, audio, **kwargs):
+            return iter(()), SimpleNamespace(language="en", language_probability=1.0)
+
+    class FakeWhisperModel:
+        def __new__(cls, model_name, **kwargs):
+            calls.append((model_name, kwargs))
+            return FakeModel()
+
+    monkeypatch.setitem(sys.modules, "faster_whisper",
+                        SimpleNamespace(WhisperModel=FakeWhisperModel))
+    monkeypatch.setattr(voice_assistant, "OFFLINE_STT_DEVICE", "cpu")
+    monkeypatch.setattr(voice_assistant, "_offline_model", None)
+    monkeypatch.setitem(sys.modules, "numpy", SimpleNamespace(zeros=lambda *_a, **_k: [0.0] * 8000))
+
+    assert voice_assistant.prepare_offline_recognition() == voice_assistant.OFFLINE_STT_MODEL_NAME
+    assert calls[0][1]["local_files_only"] is False
+    assert calls[0][1]["device"] == "cpu"
 

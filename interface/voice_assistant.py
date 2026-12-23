@@ -61,18 +61,18 @@ BLUETOOTH_MICROPHONE_KEYWORDS = (
 )
 LISTEN_TIMEOUT = 3
 PHRASE_TIME_LIMIT = 12
-AMBIENT_CALIBRATION_SECONDS = 0.5
-SPEECH_ENERGY_RATIO = 1.15
+AMBIENT_CALIBRATION_SECONDS = 1.0
+SPEECH_ENERGY_RATIO = 1.5
 QUIET_AUDIO_TARGET_PEAK = 12000
 QUIET_AUDIO_MAX_GAIN = 3.0
 SPEECH_OUTPUT_TIMEOUT = 120
 
 _recognizer = sr.Recognizer()
 _recognizer.dynamic_energy_threshold = True
-_recognizer.dynamic_energy_adjustment_damping = 0.10
+_recognizer.dynamic_energy_adjustment_damping = 0.15
 _recognizer.dynamic_energy_ratio = SPEECH_ENERGY_RATIO
 _recognizer.energy_threshold = 180
-_recognizer.pause_threshold = 0.65
+_recognizer.pause_threshold = 0.75
 _recognizer.non_speaking_duration = 0.35
 _recognizer.operation_timeout = 8
 
@@ -494,7 +494,12 @@ def _warmup_cached_offline_model() -> dict[str, str]:
                 best_of=1,
                 temperature=0.0,
                 condition_on_previous_text=False,
-                vad_filter=False,
+                vad_filter=True,
+                vad_parameters={
+                    "threshold": 0.5,
+                    "min_speech_duration_ms": 150,
+                    "min_silence_duration_ms": 300,
+                },
                 without_timestamps=True,
             )
             # Transcription is lazy; consume the iterator to prime the model.
@@ -552,7 +557,12 @@ def _recognize_offline(audio) -> str:
             best_of=1,
             temperature=0.0,
             condition_on_previous_text=False,
-            vad_filter=False,
+            vad_filter=True,
+            vad_parameters={
+                "threshold": 0.5,
+                "min_speech_duration_ms": 150,
+                "min_silence_duration_ms": 300,
+            },
             without_timestamps=True,
             word_timestamps=False,
         )

@@ -811,7 +811,7 @@ class SpeechOutput:
                             current_output,
                         )
 
-                playback_started = time.monotonic()
+                playback_started = time.perf_counter()
                 logging.getLogger(__name__).info(
                     "Local speech playback started (characters=%d, speaker=%s)",
                     len(job.text),
@@ -839,7 +839,7 @@ class SpeechOutput:
                     engine.runAndWait()
                 logging.getLogger(__name__).info(
                     "Local speech playback completed (elapsed=%.2fs)",
-                    time.monotonic() - playback_started,
+                    time.perf_counter() - playback_started,
                 )
             except Exception as error:
                 job.error = error

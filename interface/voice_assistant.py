@@ -84,6 +84,7 @@ _offline_model_lock = threading.Lock()
 
 _speech_output = None
 _speech_output_lock = threading.Lock()
+_last_voice_timings: dict[str, float | str] = {}
 
 
 class VoiceInputError(RuntimeError):
@@ -335,10 +336,6 @@ def warmup_offline_recognition() -> dict[str, str]:
 
 def prepare_offline_recognition() -> str:
     """Download and warm the configured offline model while internet is available."""
-    global _offline_model, _offline_model_device, _offline_model_compute_type
-    _offline_model = None
-    _offline_model_device = None
-    _offline_model_compute_type = None
     model = _get_offline_speech_model(allow_download=True)
     try:
         import numpy as np
@@ -504,11 +501,27 @@ def listen(
 
     recognised_text = recognised_text.strip()
     if not recognised_text:
-        raise VoiceInputError("I didn't recognise any words. Please try again.")
+        raise VoiceInputError("I couldn't detect any words in that recording. Please try again.")
+
+    recording_seconds = len(audio.frame_data) / max(
+        1, audio.sample_rate * audio.sample_width
+    )
+    global _last_voice_timings
+    _last_voice_timings = {
+        "method": recognition_method,
+        "recording_seconds": recording_seconds,
+        "capture_seconds": capture_seconds,
+        "recognition_seconds": recognition_seconds,
+    }
 
     if feedback:
         print(f"YOU (voice): {recognised_text}")
     return recognised_text
+
+
+def get_last_voice_timings() -> dict[str, float | str]:
+    """Return timings for the most recent successful spoken phrase."""
+    return dict(_last_voice_timings)
 
 
 def _voice_text(voice: Any) -> str:

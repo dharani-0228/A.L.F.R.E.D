@@ -334,7 +334,11 @@ def _handle_command_impl(
         )
 
     if lowered.startswith(("close ", "quit ", "shut down ")):
-        target = original.split(maxsplit=1)[1].strip()
+        target = (
+            original[len("shut down"):].strip()
+            if lowered.startswith("shut down ")
+            else original.split(maxsplit=1)[1].strip()
+        )
         if target:
             try:
                 close_target = _service(

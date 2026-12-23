@@ -9,6 +9,7 @@ fonts) live in ``interface/hud.py``.
 from __future__ import annotations
 
 import datetime
+import logging
 import math
 import queue
 import re
@@ -1261,50 +1262,76 @@ class AlfredDesktopApp:
         return "break"
 
     def _process_message(self, message, mode, speak_response=False):
+        """Process a message and speak only voice-originated or explicit test replies."""
         try:
-            command = self._handle_command(message, mode)
-            if command is not None:
-                self.messages.put(("route", "command"))
-                response = command
+            normalized_message = str(message).casefold().strip()
+            # This explicit command tests TTS inside the running GUI process.
+            # Normal typed chat remains silent.
+            voice_test = normalized_message in {
+                "voice test", "test voice", "test speech",
+            }
+            if voice_test:
+                self.messages.put(("route", "voice test"))
+                response = "Sir, ALFRED's local speech output test is working."
             else:
-                reply = respond_to_message(
-                    message,
-                    mode,
-                    on_chunk=lambda chunk: self.messages.put(("chunk", chunk)),
-                    on_route=lambda route: self.messages.put(("route", route)),
-                )
-                response = reply.text
+                command = self._handle_command(message, mode)
+                if command is not None:
+                    self.messages.put(("route", "command"))
+                    response = command
+                else:
+                    reply = respond_to_message(
+                        message,
+                        mode,
+                        on_chunk=lambda chunk: self.messages.put(("chunk", chunk)),
+                        on_route=lambda route: self.messages.put(("route", route)),
+                    )
+                    response = reply.text
 
-            # Spoken questions receive local speech replies. Typed chat remains
-            # text-only, except for the audible confirmation when voice is enabled.
             enable_confirmation = (
-                message.casefold().strip() in (
-                    "voice on", "start voice", "enable voice"
-                )
+                normalized_message in ("voice on", "start voice", "enable voice")
                 and getattr(self, "_voice_enabled", False)
             )
-            if speak_response or enable_confirmation:
+            should_speak = bool(speak_response or enable_confirmation or voice_test)
+            speech_error = None
+            if should_speak:
+                source = (
+                    "microphone" if speak_response
+                    else "explicit-test" if voice_test
+                    else "voice-mode-confirmation"
+                )
+                started_at = time.perf_counter()
                 try:
                     from interface.voice_assistant import speak
                     self.messages.put(("voice_state", "speaking"))
-                    speak(response)
+                    logging.getLogger(__name__).info(
+                        "GUI speech request started (source=%s, characters=%d)",
+                        source, len(str(response)),
+                    )
+                    speak(str(response))
+                    logging.getLogger(__name__).info(
+                        "GUI speech request completed (source=%s, elapsed=%.2fs)",
+                        source, time.perf_counter() - started_at,
+                    )
                 except Exception as error:
-                    self.messages.put(("voice_output_error", str(error)))
+                    speech_error = f"{type(error).__name__}: {error}"
+                    logging.getLogger(__name__).exception(
+                        "GUI speech request failed (source=%s)", source
+                    )
                 finally:
-                    # Every voice-originated reply pauses the microphone to
-                    # prevent ALFRED from transcribing its own speech. Always
-                    # resume listening after playback, not only after the
-                    # initial voice-mode confirmation.
-                    if (
-                        (speak_response or enable_confirmation)
-                        and getattr(self, "_voice_enabled", False)
-                    ):
+                    # Keep the microphone paused until playback succeeds or
+                    # fails, then resume it so ALFRED cannot hear its own voice.
+                    if getattr(self, "_voice_enabled", False):
                         self._voice_pause.clear()
                         self.messages.put(("voice_state", "listening"))
 
             self.messages.put(("response", str(response)))
+            # Queue this after the text response so the visible alert is not
+            # immediately overwritten by the normal READY/LISTENING status.
+            if speech_error is not None:
+                self.messages.put(("voice_output_error", speech_error))
             self._refresh_memory_count()
         except Exception as error:
+            logging.getLogger(__name__).exception("GUI message processing failed")
             self.messages.put(("error", f"{type(error).__name__}: {error}"))
 
     def _start_voice_mode(self):
@@ -1687,6 +1714,8 @@ class AlfredDesktopApp:
 
                 if kind == "voice_output_error":
                     self._append_message("VOICE OUTPUT", str(message), "alert")
+                    self.status.set("VOICE OUTPUT · CHECK LOCAL LOG")
+                    self._flash_alert()
                     continue
 
                 if kind == "voice_input":

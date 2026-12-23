@@ -488,3 +488,75 @@ def test_offline_model_warmup_is_cached_for_repeated_voice_sessions(monkeypatch)
     assert first == second
     assert len(calls) == 1
 
+
+def test_audio_inventory_separates_input_and_output_endpoints(monkeypatch):
+    class FakeAudio:
+        def get_device_count(self):
+            return 3
+
+        def get_device_info_by_index(self, index):
+            devices = [
+                {"name": "Speaker only", "maxInputChannels": 0, "maxOutputChannels": 2},
+                {"name": "Microphone only", "maxInputChannels": 1, "maxOutputChannels": 0},
+                {"name": "Duplex headset", "maxInputChannels": 1, "maxOutputChannels": 2},
+            ]
+            return devices[index]
+
+        def get_default_input_device_info(self):
+            return {"index": 1, "name": "Microphone only"}
+
+        def get_default_output_device_info(self):
+            return {"index": 0, "name": "Speaker only"}
+
+        def terminate(self):
+            pass
+
+    fake_pyaudio = SimpleNamespace(PyAudio=FakeAudio)
+    monkeypatch.setattr(
+        voice_assistant.sr.Microphone,
+        "get_pyaudio",
+        staticmethod(lambda: fake_pyaudio),
+    )
+
+    inventory = voice_assistant._audio_device_inventory()
+
+    assert [device["name"] for device in inventory["inputs"]] == [
+        "Microphone only", "Duplex headset"
+    ]
+    assert [device["name"] for device in inventory["outputs"]] == [
+        "Speaker only", "Duplex headset"
+    ]
+    assert inventory["default_input"]["index"] == 1
+    assert inventory["default_output"]["index"] == 0
+
+
+def test_speech_output_refreshes_engine_when_windows_default_speaker_changes(monkeypatch):
+    first_engine = MagicMock()
+    second_engine = MagicMock()
+    first_engine.getProperty.return_value = []
+    second_engine.getProperty.return_value = []
+    engines = iter((first_engine, second_engine))
+    speakers = iter(("Laptop speakers", "JBL Tune Beam 2"))
+    clock = iter((0.0, 3.0))
+
+    monkeypatch.setattr(
+        voice_assistant.pyttsx3, "init", lambda **kwargs: next(engines)
+    )
+    monkeypatch.setattr(voice_assistant.os, "name", "posix")
+    monkeypatch.setattr(
+        voice_assistant, "default_speaker_name", lambda: next(speakers)
+    )
+    monkeypatch.setattr(
+        voice_assistant.time, "monotonic", lambda: next(clock)
+    )
+
+    worker = voice_assistant.SpeechOutput(startup_timeout=3)
+    try:
+        worker.speak("Audio output should follow Windows.")
+    finally:
+        worker.close()
+
+    first_engine.stop.assert_called_once()
+    second_engine.say.assert_called_once_with("Audio output should follow Windows.")
+    second_engine.runAndWait.assert_called_once()
+

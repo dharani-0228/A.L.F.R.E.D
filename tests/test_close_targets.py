@@ -86,3 +86,14 @@ def test_close_target_accepts_natural_folder_phrases(monkeypatch):
 
     assert "close" in result.lower()
     assert window.closed is True
+
+
+
+def test_close_target_matches_document_by_full_windows_path(monkeypatch):
+    window = FakeWindow("project-notes.txt - Notepad")
+    monkeypatch.setattr(close_targets, "_desktop", lambda: FakeDesktop([window]))
+
+    result = close_targets.close_target(r"C:\\Users\\Student\\Documents\\project-notes.txt")
+
+    assert "close" in result.lower()
+    assert window.closed is True

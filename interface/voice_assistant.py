@@ -1,8 +1,8 @@
 """Reliable microphone input and local speech output for ALFRED.
 
-Speech recognition uses Google's hosted endpoint through SpeechRecognition;
-audio is sent to Google whenever listen() is called. Speech synthesis remains
-local and uses the operating system's installed voices.
+Speech recognition can use Google's hosted endpoint or local faster-whisper.
+In auto mode, Google is tried first and local Whisper is used if the request
+fails. Speech synthesis remains local through the operating system's voices.
 """
 from __future__ import annotations
 

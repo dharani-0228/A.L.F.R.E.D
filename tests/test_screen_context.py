@@ -1,4 +1,8 @@
-from computer.screen_context import summarize_screen_context
+from computer.screen_context import (
+    build_screen_context_prompt,
+    is_screen_related_request,
+    summarize_screen_context,
+)
 
 
 def test_context_uses_only_available_named_enabled_controls():
@@ -35,12 +39,6 @@ def test_context_limits_named_controls_and_preserves_truncation():
     assert result["controls_truncated"] is True
     result = summarize_screen_context({"window": {"status": "ok", "controls": [], "truncated": True}})
     assert result["controls_truncated"] is True
-
-
-from computer.screen_context import (
-    build_screen_context_prompt,
-    is_screen_related_request,
-)
 
 
 def test_screen_related_request_detection():

@@ -105,3 +105,16 @@ class TestALFREDRouter(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+
+def test_explicit_web_search_uses_cloud():
+    assert classify_task("Search the web for the latest NVIDIA announcements") == "cloud"
+
+
+def test_current_information_uses_cloud():
+    assert classify_task("What is the current weather in Coimbatore?") == "cloud"
+
+
+def test_private_request_stays_local_even_when_it_mentions_latest():
+    assert classify_task("Summarize my emails with the latest updates") == "local"

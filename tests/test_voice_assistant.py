@@ -562,3 +562,29 @@ def test_speech_output_refreshes_engine_when_windows_default_speaker_changes(mon
     second_engine.runAndWait.assert_called_once()
 
 
+
+
+
+def test_speech_worker_logs_playback_without_logging_spoken_content(monkeypatch, caplog):
+    import logging
+
+    monkeypatch.setattr(voice_assistant, "default_speaker_name", lambda: "Test speaker")
+    engine = MagicMock()
+    engine.getProperty.side_effect = lambda name: [] if name == "voices" else None
+    monkeypatch.setattr(
+        voice_assistant.pyttsx3, "init",
+        lambda driverName=None: engine,
+    )
+    monkeypatch.setattr(voice_assistant.os, "name", "posix")
+
+    with caplog.at_level(logging.INFO):
+        worker = voice_assistant.SpeechOutput(startup_timeout=3)
+        try:
+            worker.speak("private spoken words")
+        finally:
+            worker.close()
+
+    assert "Local speech engine ready" in caplog.text
+    assert "Local speech playback started" in caplog.text
+    assert "Local speech playback completed" in caplog.text
+    assert "private spoken words" not in caplog.text

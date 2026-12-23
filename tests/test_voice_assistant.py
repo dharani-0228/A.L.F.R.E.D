@@ -22,7 +22,7 @@ class FakeMicrophone:
 def test_listen_returns_recognised_text_and_calibrates_once(monkeypatch):
     recognizer = MagicMock()
     recognizer.recognize_google.return_value = "Hello ALFRED"
-    recognizer.listen.return_value = object()
+    recognizer.listen.return_value = sr.AudioData(bytes(320), 16000, 2)
 
     monkeypatch.setattr(voice_assistant, "SPEECH_RECOGNITION_MODE", "online")
     monkeypatch.setattr(voice_assistant, "_recognizer", recognizer)
@@ -41,7 +41,7 @@ def test_listen_returns_recognised_text_and_calibrates_once(monkeypatch):
 def test_listen_does_not_recalibrate_each_turn(monkeypatch):
     recognizer = MagicMock()
     recognizer.recognize_google.return_value = "Second turn"
-    recognizer.listen.return_value = object()
+    recognizer.listen.return_value = sr.AudioData(bytes(320), 16000, 2)
 
     monkeypatch.setattr(voice_assistant, "SPEECH_RECOGNITION_MODE", "online")
     monkeypatch.setattr(voice_assistant, "_recognizer", recognizer)
@@ -81,7 +81,7 @@ def test_listen_reports_no_speech(monkeypatch):
 def test_listen_uses_windows_default_microphone(monkeypatch):
     recognizer = MagicMock()
     recognizer.recognize_google.return_value = "Using default microphone"
-    recognizer.listen.return_value = object()
+    recognizer.listen.return_value = sr.AudioData(bytes(320), 16000, 2)
     microphone_calls = []
 
     def fake_microphone(**kwargs):
@@ -218,7 +218,7 @@ def test_loud_audio_is_not_amplified_again():
 def test_connected_bluetooth_microphone_is_preferred_automatically(monkeypatch):
     recognizer = MagicMock()
     recognizer.recognize_google.return_value = "Hello from Bluetooth"
-    recognizer.listen.return_value = object()
+    recognizer.listen.return_value = sr.AudioData(bytes(320), 16000, 2)
     microphone_calls = []
 
     def fake_microphone(**kwargs):
@@ -266,7 +266,7 @@ def test_explicit_microphone_setting_overrides_bluetooth_auto_selection(monkeypa
 def test_auto_mode_falls_back_to_offline_recognition_when_google_is_unavailable(monkeypatch):
     recognizer = MagicMock()
     recognizer.recognize_google.side_effect = sr.RequestError("offline")
-    recognizer.listen.return_value = object()
+    recognizer.listen.return_value = sr.AudioData(bytes(320), 16000, 2)
     monkeypatch.setattr(voice_assistant, "SPEECH_RECOGNITION_MODE", "auto")
     monkeypatch.setattr(voice_assistant, "_recognizer", recognizer)
     monkeypatch.setattr(voice_assistant, "_microphone_calibrated", True)
@@ -280,7 +280,7 @@ def test_auto_mode_falls_back_to_offline_recognition_when_google_is_unavailable(
 
 def test_offline_mode_never_sends_audio_to_google(monkeypatch):
     recognizer = MagicMock()
-    recognizer.listen.return_value = object()
+    recognizer.listen.return_value = sr.AudioData(bytes(320), 16000, 2)
     monkeypatch.setattr(voice_assistant, "SPEECH_RECOGNITION_MODE", "offline")
     monkeypatch.setattr(voice_assistant, "_recognizer", recognizer)
     monkeypatch.setattr(voice_assistant, "_microphone_calibrated", True)
@@ -382,7 +382,7 @@ def test_prepare_offline_model_downloads_once_and_warms(monkeypatch):
                         SimpleNamespace(WhisperModel=FakeWhisperModel))
     monkeypatch.setattr(voice_assistant, "OFFLINE_STT_DEVICE", "cpu")
     monkeypatch.setattr(voice_assistant, "_offline_model", None)
-    monkeypatch.setitem(sys.modules, "numpy", SimpleNamespace(zeros=lambda *_a, **_k: [0.0] * 8000))
+    monkeypatch.setitem(sys.modules, "numpy", SimpleNamespace(float32="float32", zeros=lambda *_a, **_k: [0.0] * 8000))
 
     assert voice_assistant.prepare_offline_recognition() == voice_assistant.OFFLINE_STT_MODEL_NAME
     assert calls[0][1]["local_files_only"] is False

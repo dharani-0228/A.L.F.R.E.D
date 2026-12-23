@@ -1,7 +1,7 @@
 """Manual end-to-end microphone and speaker check for ALFRED.
 
 Run from the project root with: python voice_test.py
-The captured audio is sent to Google's hosted speech-recognition service.
+Online mode sends audio to Google; offline mode keeps it on this computer.
 """
 from interface.voice_assistant import (
     MICROPHONE_DEVICE_INDEX, VoiceInputError, list_microphones, listen, speak,
@@ -28,7 +28,8 @@ def main():
     print("             ALFRED VOICE TEST")
     print("=" * 48)
     print("This test uses your configured microphone and speaker.")
-    print("Speech recognition sends the recorded audio to Google's online service.")
+    print("Set ALFRED_SPEECH_RECOGNITION=offline to keep microphone audio local.")
+    print("Speech recognition uses Google online first, then local Whisper if offline.")
     devices = list_microphones()
     if devices:
         print("\nAvailable recording devices:")

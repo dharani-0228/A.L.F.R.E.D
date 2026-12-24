@@ -943,7 +943,7 @@ def combine_audio_segments(*segments):
     parts = []
     for segment in usable:
         parts.append(segment.get_raw_data(convert_rate=16000, convert_width=2))
-        parts.append(bytes(1600 * 2 // 10))  # 100 ms silence between clips.
+        parts.append(bytes(1600 * 2))  # 100 ms silence between clips.
     return sr.AudioData(b"".join(parts[:-1]), 16000, 2)
 
 

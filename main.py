@@ -123,9 +123,13 @@ def main():
         try:
             if voice_enabled:
                 try:
-                    user_message = voice_module.listen()
+                    user_message = voice_module.listen_for_verified_command()
                 except voice_module.VoiceInputError as error:
-                    print(f"ALFRED: {error}")
+                    reason = str(error).casefold()
+                    if "didn't hear anything" not in reason and "couldn't make out the words" not in reason:
+                        print(f"ALFRED: {error}")
+                    continue
+                if not user_message:
                     continue
             else:
                 user_message = input("YOU: ").strip()
@@ -167,33 +171,20 @@ def main():
                     )
                     continue
                 voice_module = voice_module_candidate
-                if voice_module.SPEECH_RECOGNITION_MODE != "online":
-                    print("ALFRED: Preparing local offline speech recognition...")
-                    try:
-                        model_info = voice_module.warmup_offline_recognition()
-                    except voice_module.VoiceInputError as error:
-                        if voice_module.SPEECH_RECOGNITION_MODE == "offline":
-                            print(f"ALFRED: {error}")
-                            voice_module = None
-                            continue
-                        print(
-                            "ALFRED: Offline fallback is not ready; online "
-                            f"recognition remains available. {error}"
-                        )
-                    else:
-                        print(
-                            "ALFRED: Local transcription ready "
-                            f"({model_info['device']} / {model_info['model']})."
-                        )
-                voice_enabled = True
-                if voice_module.SPEECH_RECOGNITION_MODE == "offline":
-                    print("ALFRED: Voice mode activated. Microphone audio stays on this computer.")
-                elif voice_module.SPEECH_RECOGNITION_MODE == "auto":
-                    print("ALFRED: Voice mode activated. Online recognition has local fallback.")
-                else:
-                    print("ALFRED: Voice mode activated. Online speech recognition is enabled.")
                 try:
-                    voice_module.speak("Voice mode activated. I am listening.")
+                    model_info = voice_module.warmup_verified_voice()
+                except Exception as error:
+                    print(f"ALFRED: Voice mode could not start: {error}")
+                    voice_module = None
+                    continue
+                voice_enabled = True
+                print(
+                    "ALFRED: Voice mode activated. Say 'ALFRED' followed by your "
+                    "command. Wake-word detection and speaker verification stay local "
+                    f"({model_info['device']} / {model_info['model']})."
+                )
+                try:
+                    voice_module.speak("Voice mode activated. Say ALFRED before your command.")
                 except RuntimeError as error:
                     print(f"ALFRED: {error}")
                 continue

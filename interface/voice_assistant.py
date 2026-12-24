@@ -1292,11 +1292,6 @@ class SpeechOutput:
                         logging.getLogger(__name__).info(
                             "Local speech playback interrupted by a new user command."
                         )
-                    else:
-                        logging.getLogger(__name__).info(
-                            "Local speech playback completed (elapsed=%.2fs)",
-                            time.perf_counter() - playback_started,
-                        )
                 except Exception as first_error:
                     # A headset can disappear while a phrase is queued. Rebuild
                     # SAPI once on this same thread to bind to the new endpoint.

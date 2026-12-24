@@ -1338,7 +1338,7 @@ class AlfredDesktopApp:
             self.messages.put(("error", f"{type(error).__name__}: {error}"))
 
     def _start_voice_mode(self, *, announce=True):
-        """Listen locally for the wake word and accept only the enrolled speaker.
+        """Continuously listen and accept only the locally enrolled speaker.
 
         Startup listening skips the spoken activation delay; explicit voice-on
         commands keep the microphone paused until their confirmation finishes.
@@ -1381,7 +1381,7 @@ class AlfredDesktopApp:
         pause_event = self._voice_pause
         self.messages.put((
             "voice_status",
-            f"VOICE MODE · LOCAL STANDBY · SAY '{WAKE_WORD.upper()}' TO SPEAK",
+            "VOICE MODE · LOCAL SPEAKER VERIFICATION · SPEAK NORMALLY",
         ))
         self.messages.put(("voice_state", "listening"))
 
@@ -1395,7 +1395,7 @@ class AlfredDesktopApp:
                 model_info = warmup_verified_voice()
                 self.messages.put((
                     "voice_status",
-                    "VOICE MODE ACTIVE · LOCAL WAKE WORD + VOICE VERIFICATION "
+                    "VOICE MODE ACTIVE · LOCAL SPEAKER VERIFICATION "
                     f"({model_info['device'].upper()} · {model_info['model']})",
                 ))
             except Exception as error:

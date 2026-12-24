@@ -571,6 +571,28 @@ def test_auto_mode_falls_back_to_offline_recognition_when_google_is_unavailable(
     recognizer.recognize_google.assert_called_once()
 
 
+def test_verified_audio_return_uses_the_boosted_signal(monkeypatch):
+    audio = sr.AudioData(bytes([16, 0]) * 160, 16000, 2)
+    recognizer = MagicMock()
+    recognizer.listen.return_value = audio
+    monkeypatch.setattr(voice_assistant, "SPEECH_RECOGNITION_MODE", "offline")
+    monkeypatch.setattr(voice_assistant, "_recognizer", recognizer)
+    monkeypatch.setattr(voice_assistant, "_microphone_calibrated", True)
+    monkeypatch.setattr(
+        voice_assistant.sr, "Microphone", lambda **kwargs: FakeMicrophone()
+    )
+    monkeypatch.setattr(
+        voice_assistant, "_recognize_offline", lambda _audio: "open calculator"
+    )
+
+    transcript, verification_audio = voice_assistant.listen(
+        include_audio=True, local_only=True
+    )
+
+    assert transcript == "open calculator"
+    assert verification_audio.get_raw_data() != audio.get_raw_data()
+
+
 def test_offline_mode_never_sends_audio_to_google(monkeypatch):
     recognizer = MagicMock()
     recognizer.listen.return_value = sr.AudioData(bytes(320), 16000, 2)

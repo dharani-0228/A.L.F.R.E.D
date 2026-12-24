@@ -11,8 +11,10 @@ import os
 import queue
 import re
 import sys
+import tempfile
 import threading
 import time
+import wave
 from array import array
 from dataclasses import dataclass
 from typing import Any
@@ -55,10 +57,15 @@ if SPEECH_RECOGNITION_MODE not in {"offline", "auto", "online"}:
     SPEECH_RECOGNITION_MODE = "offline"
 OFFLINE_STT_MODEL_NAME = os.getenv("ALFRED_OFFLINE_STT_MODEL", "base").strip() or "base"
 OFFLINE_STT_DEVICE = os.getenv("ALFRED_OFFLINE_STT_DEVICE", "auto").strip().casefold()
-BLUETOOTH_MICROPHONE_KEYWORDS = (
-    "bluetooth", "hands-free", "hands free", "airpods", "wireless",
-    "headset", "earbuds", "galaxy buds", "jabra", "sony wf", "wh-",
+# Generic endpoint labels used by Windows for Bluetooth and other headsets.
+# No manufacturer or individual headset model is required.
+HEADSET_AUDIO_KEYWORDS = (
+    "bluetooth", "hands-free", "hands free", "handsfree", "ag audio",
+    "headset", "headphone", "earbuds", "earphone", "wireless", "tws",
+    "airpods", "buds",
 )
+BLUETOOTH_MICROPHONE_KEYWORDS = HEADSET_AUDIO_KEYWORDS
+WAKE_WORD = os.getenv("ALFRED_WAKE_WORD", "alfred").strip().casefold() or "alfred"
 LISTEN_TIMEOUT = 3
 PHRASE_TIME_LIMIT = 12
 AMBIENT_CALIBRATION_SECONDS = 1.0
@@ -171,12 +178,43 @@ def list_speakers() -> list[tuple[int, str]]:
     ]
 
 
+def _device_identity_tokens(name: str) -> set[str]:
+    """Extract model/vendor words while discarding generic endpoint labels."""
+    ignored = {
+        "audio", "device", "headset", "headphones", "headphone", "hands",
+        "free", "handsfree", "bluetooth", "microphone", "mic", "speaker",
+        "speakers", "stereo", "mono", "default", "input", "output", "ag",
+        "array", "realtek", "usb", "communications", "communication",
+    }
+    return {
+        token for token in re.findall(r"[a-z0-9]+", str(name).casefold())
+        if len(token) > 1 and token not in ignored
+    }
+
+
+def _is_headset_audio_device(name: str) -> bool:
+    lowered = str(name).casefold()
+    return any(keyword in lowered for keyword in HEADSET_AUDIO_KEYWORDS)
+
+
+def _same_headset(input_name: str, output_name: str) -> bool:
+    """Pair differently labelled input/output endpoints for the same headset."""
+    left = _device_identity_tokens(input_name)
+    right = _device_identity_tokens(output_name)
+    return bool(left and right and left.intersection(right))
+
+
 def _microphone_device_candidates(
     inventory: dict[str, Any] | None = None,
 ) -> list[int | None]:
-    """Order valid recording endpoints, refreshing their temporary indexes."""
+    """Prefer any connected headset mic, then the Windows/laptop microphone.
+
+    PortAudio indexes are temporary. Refresh the inventory before every capture
+    and validate all configured preferences against the current device list.
+    """
     inventory = inventory or _audio_device_inventory()
     inputs = inventory.get("inputs", [])
+    outputs = inventory.get("outputs", [])
     valid_by_index = {
         int(device["index"]): device
         for device in inputs
@@ -188,6 +226,27 @@ def _microphone_device_candidates(
         if index is not None and index in valid_by_index and index not in ordered:
             ordered.append(index)
 
+    headset_outputs = [
+        device for device in outputs if _is_headset_audio_device(device.get("name", ""))
+    ]
+    headset_inputs = [
+        device for device in inputs
+        if int(device.get("channels", 0)) > 0
+        and (
+            _is_headset_audio_device(device.get("name", ""))
+            or any(
+                _same_headset(device.get("name", ""), output.get("name", ""))
+                for output in headset_outputs
+            )
+        )
+    ]
+    # An attached headset takes priority even when Windows still marks the
+    # built-in laptop microphone as its default input.
+    for device in headset_inputs:
+        add(int(device["index"]))
+
+    # Keep the explicit stable-name/index settings as fallbacks, not as a
+    # reason to ignore a different Bluetooth headset that is currently active.
     if MICROPHONE_DEVICE_NAME:
         matching = [
             device for device in inputs
@@ -201,14 +260,12 @@ def _microphone_device_candidates(
                 MICROPHONE_DEVICE_NAME,
             )
 
-    # Keep the old index override, but validate it against the fresh inventory.
     if MICROPHONE_DEVICE_INDEX is not None:
         if MICROPHONE_DEVICE_INDEX in valid_by_index:
             add(MICROPHONE_DEVICE_INDEX)
         else:
             logging.getLogger(__name__).warning(
-                "Configured microphone index %s is unavailable or has no input channels; "
-                "using the current Windows default instead.",
+                "Configured microphone index %s is unavailable or has no input channels.",
                 MICROPHONE_DEVICE_INDEX,
             )
 
@@ -216,47 +273,104 @@ def _microphone_device_candidates(
     if default_input:
         add(default_input.get("index"))
 
-    remaining = [device for device in inputs if int(device["index"]) not in ordered]
-    headset_devices = [
-        device for device in remaining
-        if any(keyword in device["name"].casefold()
-               for keyword in BLUETOOTH_MICROPHONE_KEYWORDS)
-    ]
-    for device in headset_devices + [
-        device for device in remaining if device not in headset_devices
-    ]:
+    # Remaining valid inputs are fallback devices. Windows' default is normally
+    # the built-in laptop microphone when no Bluetooth headset is connected.
+    for device in inputs:
         add(int(device["index"]))
 
-    # None asks SpeechRecognition/Windows to use its system default.
+    # None asks SpeechRecognition/Windows to use its system default only when
+    # PortAudio could not enumerate a usable recording endpoint.
     return ordered or [None]
 
 
+def _speaker_device_candidates(
+    inventory: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    """Order TWS/headset outputs before the laptop speakers."""
+    inventory = inventory or _audio_device_inventory()
+    outputs = inventory.get("outputs", [])
+    inputs = inventory.get("inputs", [])
+    default_output = inventory.get("default_output")
+    selected_input_index = _microphone_device_candidates(inventory)[0]
+    selected_input = next(
+        (device for device in inputs if device.get("index") == selected_input_index),
+        None,
+    )
+    selected_input_name = selected_input.get("name", "") if selected_input else ""
+
+    headset_outputs = [
+        device for device in outputs
+        if _is_headset_audio_device(device.get("name", ""))
+        or (
+            selected_input_name
+            and _same_headset(selected_input_name, device.get("name", ""))
+        )
+    ]
+    paired_outputs = [
+        device for device in headset_outputs
+        if selected_input_name and _same_headset(
+            selected_input_name, device.get("name", "")
+        )
+    ]
+    ordered: list[dict[str, Any]] = []
+
+    def add(device: dict[str, Any] | None) -> None:
+        if device and all(
+            existing.get("index") != device.get("index") for existing in ordered
+        ):
+            ordered.append(device)
+
+    # Use the headset paired with the selected microphone first. Then another
+    # valid headset output, and finally Windows' current default/laptop speaker.
+    for device in paired_outputs:
+        add(device)
+    for device in headset_outputs:
+        add(device)
+    if default_output:
+        add(next(
+            (device for device in outputs
+             if device.get("index") == default_output.get("index")),
+            None,
+        ))
+    for device in outputs:
+        add(device)
+    return ordered
+
+
 def select_microphone_device() -> int | None:
-    """Select the Windows default input, with validated name/index overrides."""
+    """Select a connected headset microphone, or the laptop/default mic."""
     return _microphone_device_candidates()[0]
 
 
+def select_speaker_device() -> dict[str, Any] | None:
+    """Select a connected headset speaker, falling back to Windows default."""
+    candidates = _speaker_device_candidates()
+    return candidates[0] if candidates else None
+
+
 def default_speaker_name() -> str | None:
-    """Return the current Windows default playback endpoint, if available."""
-    default_output = _audio_device_inventory().get("default_output")
-    return default_output.get("name") if default_output else None
+    """Return the output ALFRED should use (headset first, then Windows default)."""
+    selected = select_speaker_device()
+    return selected.get("name") if selected else None
 
 
 def audio_device_status() -> dict[str, Any]:
-    """Return a fresh, human-readable snapshot for diagnostics and voice tests."""
+    """Return current audio endpoints and the devices ALFRED will select."""
     inventory = _audio_device_inventory()
-    candidates = _microphone_device_candidates(inventory)
-    selected_index = candidates[0]
+    microphone_candidates = _microphone_device_candidates(inventory)
+    selected_index = microphone_candidates[0]
     selected_input = next(
         (device for device in inventory["inputs"] if device["index"] == selected_index),
         None,
     )
+    speaker_candidates = _speaker_device_candidates(inventory)
     return {
         "microphones": inventory["inputs"],
         "speakers": inventory["outputs"],
         "default_microphone": inventory["default_input"],
         "default_speaker": inventory["default_output"],
         "selected_microphone": selected_input,
+        "selected_speaker": speaker_candidates[0] if speaker_candidates else None,
     }
 
 
@@ -291,6 +405,15 @@ def _capture_audio(
                         _microphone_calibrated = True
                     audio = _recognizer.listen(
                         source, timeout=timeout, phrase_time_limit=phrase_time_limit
+                    )
+                if device_index != _last_microphone_device_index:
+                    device_name = next(
+                        (device["name"] for device in inventory["inputs"]
+                         if device["index"] == device_index),
+                        "Windows default",
+                    )
+                    logging.getLogger(__name__).info(
+                        "Voice input switched to microphone: %s", device_name
                     )
                 _last_microphone_device_index = device_index
                 return audio
@@ -343,6 +466,108 @@ def _boost_quiet_audio(audio):
             "Could not apply quiet-audio gain; using original recording", exc_info=True
         )
         return audio
+
+
+def _resample_pcm(raw: bytes, channels: int, source_rate: int, target_rate: int) -> bytes:
+    """Resample PCM WAV frames to the selected endpoint's preferred rate."""
+    if source_rate == target_rate or source_rate <= 0 or target_rate <= 0:
+        return raw
+    try:
+        import numpy as np
+        values = np.frombuffer(raw, dtype=np.int16)
+        if channels > 1:
+            values = values.reshape(-1, channels)
+        source_count = values.shape[0]
+        target_count = max(1, round(source_count * target_rate / source_rate))
+        source_positions = np.arange(source_count, dtype=np.float32)
+        target_positions = np.linspace(0, max(0, source_count - 1), target_count)
+        if channels > 1:
+            converted = np.column_stack([
+                np.interp(target_positions, source_positions, values[:, channel])
+                for channel in range(channels)
+            ])
+        else:
+            converted = np.interp(target_positions, source_positions, values)
+        return np.clip(converted, -32768, 32767).astype(np.int16).tobytes()
+    except (ImportError, ValueError, TypeError):
+        logging.getLogger(__name__).debug(
+            "Audio resampling unavailable; keeping the generated speech sample rate.",
+            exc_info=True,
+        )
+        return raw
+
+
+def _play_wave_file_on_device(path: Path, device: dict[str, Any]) -> None:
+    """Play a generated local speech WAV through a specific PortAudio output."""
+    pyaudio = sr.Microphone.get_pyaudio()
+    player = pyaudio.PyAudio()
+    stream = None
+    try:
+        with wave.open(str(path), "rb") as wav:
+            channels = wav.getnchannels()
+            width = wav.getsampwidth()
+            source_rate = wav.getframerate()
+            target_rate = int(round(device.get("sample_rate") or source_rate))
+            raw = wav.readframes(wav.getnframes())
+        if width != 2:
+            raise RuntimeError("The local speech engine produced an unsupported WAV format.")
+        raw = _resample_pcm(raw, channels, source_rate, target_rate)
+        stream = player.open(
+            format=player.get_format_from_width(width),
+            channels=channels,
+            rate=target_rate,
+            output=True,
+            output_device_index=int(device["index"]),
+        )
+        chunk_bytes = 8192
+        for offset in range(0, len(raw), chunk_bytes):
+            stream.write(raw[offset:offset + chunk_bytes])
+    finally:
+        if stream is not None:
+            try:
+                stream.stop_stream()
+            finally:
+                stream.close()
+        player.terminate()
+
+
+def _speak_using_selected_output(engine, text: str) -> None:
+    """Use a connected headset output even if Windows keeps laptop speakers default."""
+    inventory = _audio_device_inventory()
+    selected = _speaker_device_candidates(inventory)
+    if not selected:
+        engine.say(text)
+        engine.runAndWait()
+        return
+
+    chosen = selected[0]
+    default_output = inventory.get("default_output") or {}
+    chosen_index = chosen.get("index")
+    if chosen_index is None or chosen_index == default_output.get("index"):
+        engine.say(text)
+        engine.runAndWait()
+        return
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="alfred-speech-") as folder:
+            wav_path = Path(folder) / "reply.wav"
+            engine.save_to_file(text, str(wav_path))
+            engine.runAndWait()
+            if not wav_path.is_file() or wav_path.stat().st_size < 44:
+                raise RuntimeError("The speech engine did not create an audio file.")
+            _play_wave_file_on_device(wav_path, chosen)
+    except Exception as error:
+        logging.getLogger(__name__).warning(
+            "Direct headset playback failed; falling back to the Windows default speaker (%s).",
+            type(error).__name__,
+            exc_info=True,
+        )
+        try:
+            engine.stop()
+        except Exception:
+            pass
+        engine.say(text)
+        engine.runAndWait()
 
 
 @dataclass
@@ -589,7 +814,8 @@ def listen(
     phrase_time_limit: float = PHRASE_TIME_LIMIT,
     *,
     feedback: bool = True,
-) -> str:
+    include_audio: bool = False,
+) -> str | tuple[str, Any]:
     """Capture one spoken phrase and convert it to text.
 
     Dynamic energy adjustment remains enabled between phrases. The first
@@ -662,7 +888,47 @@ def listen(
 
     if feedback:
         print(f"YOU (voice): {recognised_text}")
-    return recognised_text
+    return (recognised_text, audio) if include_audio else recognised_text
+
+
+def extract_wake_command(transcript: str, wake_word: str = WAKE_WORD) -> str | None:
+    """Return command text only when the transcript begins with ALFRED's wake word."""
+    text = str(transcript or "").strip()
+    word = str(wake_word or "alfred").strip()
+    if not text or not word:
+        return None
+    pattern = re.compile(
+        r"^(?:hey\\s+)?" + re.escape(word) + r"(?:\\b|(?=[,.:;!?]))",
+        flags=re.IGNORECASE,
+    )
+    match = pattern.match(text)
+    if not match:
+        return None
+    return text[match.end():].lstrip(" \\t,.:;!?-").strip()
+
+
+def combine_audio_segments(*segments):
+    """Join wake-word and command clips into one local-only verification sample."""
+    usable = [segment for segment in segments if isinstance(segment, sr.AudioData)]
+    if not usable:
+        raise ValueError("No microphone audio is available for speaker verification.")
+    if len(usable) == 1:
+        return usable[0]
+    parts = []
+    for segment in usable:
+        parts.append(segment.get_raw_data(convert_rate=16000, convert_width=2))
+        parts.append(bytes(1600 * 2 // 10))  # 100 ms silence between clips.
+    return sr.AudioData(b"".join(parts[:-1]), 16000, 2)
+
+
+def record_voice_sample(
+    timeout: float = 12,
+    phrase_time_limit: float = 8,
+    *,
+    feedback: bool = True,
+):
+    """Record one raw sample for local enrollment; do not transcribe or save it."""
+    return _capture_audio(timeout, phrase_time_limit, feedback=feedback)
 
 
 def get_last_voice_timings() -> dict[str, float | str]:
@@ -807,7 +1073,7 @@ class SpeechOutput:
                         engine = replacement
                         self._output_device_name = current_output
                         logging.getLogger(__name__).info(
-                            "Speech output switched to Windows default speaker: %s",
+                            "Speech output switched to selected audio endpoint: %s",
                             current_output,
                         )
 
@@ -818,8 +1084,7 @@ class SpeechOutput:
                     self._output_device_name or "Windows default",
                 )
                 try:
-                    engine.say(job.text)
-                    engine.runAndWait()
+                    _speak_using_selected_output(engine, job.text)
                 except Exception as first_error:
                     # A headset can disappear while a phrase is queued. Rebuild
                     # SAPI once on this same thread to bind to the new endpoint.

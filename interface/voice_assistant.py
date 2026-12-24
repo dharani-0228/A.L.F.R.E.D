@@ -1070,6 +1070,47 @@ def listen_for_verified_command(
         )
         return None
 
+    # The wake word and identity check above always run locally. Only after
+    # the speaker passes may optional Google transcription receive the command.
+    if SPEECH_RECOGNITION_MODE in {"auto", "online"}:
+        transcription_audio = separate_command_audio or wake_audio
+        transcription_started = time.perf_counter()
+        try:
+            cloud_transcript = _recognizer.recognize_google(
+                transcription_audio, language=SPEECH_LANGUAGE
+            ).strip()
+        except (sr.RequestError, sr.UnknownValueError) as error:
+            if SPEECH_RECOGNITION_MODE == "online":
+                raise VoiceInputError(
+                    "Online command transcription is unavailable. Check the connection "
+                    "or switch ALFRED_SPEECH_RECOGNITION to offline or auto."
+                ) from error
+            logging.getLogger(__name__).warning(
+                "Verified command used local transcription because online recognition failed."
+            )
+            cloud_transcript = ""
+
+        if cloud_transcript:
+            if separate_command_audio is None:
+                # This recording also contains the wake word. Strip it when the
+                # online recogniser returns it; otherwise keep the trusted local
+                # command instead of accidentally passing the wake word onward.
+                online_command = extract_wake_command(cloud_transcript)
+                if online_command is not None:
+                    command = online_command
+            else:
+                command = cloud_transcript
+        elif SPEECH_RECOGNITION_MODE == "auto":
+            logging.getLogger(__name__).info(
+                "Using locally recognised command after online transcription returned no text."
+            )
+
+        logging.getLogger(__name__).info(
+            "Verified command transcription mode=%s elapsed=%.2fs",
+            "google" if cloud_transcript else "local-fallback",
+            time.perf_counter() - transcription_started,
+        )
+
     return command
 
 

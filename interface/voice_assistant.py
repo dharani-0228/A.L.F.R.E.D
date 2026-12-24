@@ -24,13 +24,13 @@ import speech_recognition as sr
 from dotenv import load_dotenv
 from pathlib import Path
 
+from core.storage import configure_storage
+
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(_PROJECT_ROOT / ".env")
 
 # Set model-cache and temporary-file locations before loading speech models.
-from core.storage import configure_storage
-
 configure_storage()
 
 

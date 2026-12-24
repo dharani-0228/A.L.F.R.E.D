@@ -1427,7 +1427,12 @@ class AlfredDesktopApp:
                     stop_event.wait(0.1)
                     continue
                 try:
-                    phrase = listen_for_verified_command(feedback=False)
+                    during_speech = bool(getattr(self, "_barge_in_window", False))
+                    phrase = listen_for_verified_command(
+                        timeout=0.8 if during_speech else 3.0,
+                        phrase_time_limit=6.0 if during_speech else 12.0,
+                        feedback=False,
+                    )
                 except VoiceInputError as error:
                     reason = str(error).casefold()
                     if (

@@ -99,6 +99,7 @@ def test_listen_uses_windows_default_microphone(monkeypatch):
 
 def test_speech_engine_is_created_and_used_on_one_worker_thread(monkeypatch):
     monkeypatch.setattr(voice_assistant, "default_speaker_name", lambda: None)
+    monkeypatch.setattr(voice_assistant, "_speaker_device_candidates", lambda _inventory=None: [])
     engine = MagicMock()
     engine.getProperty.side_effect = lambda name: [] if name == "voices" else None
     engine.isBusy.side_effect = [True, True, False, True, True, False]

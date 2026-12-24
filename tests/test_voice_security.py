@@ -42,7 +42,10 @@ def test_speaker_enrollment_merges_samples_from_multiple_audio_setups(
 
 
 def test_speaker_embedding_resamples_bluetooth_audio_to_16khz(monkeypatch):
-    stream = SimpleNamespace(accept_waveform=lambda **kwargs: setattr(stream, "input", kwargs))
+    stream = SimpleNamespace(
+        accept_waveform=lambda **kwargs: setattr(stream, "input", kwargs),
+        input_finished=lambda: None,
+    )
     extractor = SimpleNamespace(
         create_stream=lambda: stream,
         is_ready=lambda _stream: True,

@@ -231,22 +231,21 @@ def _audio_inventory(inputs, default_input=None, outputs=None, default_output=No
     }
 
 
-def test_windows_default_microphone_is_preferred_over_other_connected_headsets(monkeypatch):
+def test_any_connected_tws_microphone_is_preferred_over_laptop_default(monkeypatch):
     inventory = _audio_inventory(
         [
             (0, "Microphone Array (Built-in)", 2),
             (5, "Headset (Bluetooth Hands-Free AG Audio)", 1),
-            (8, "Headset (JBL Tune Beam 2)", 1),
         ],
-        default_input={"index": 8, "name": "Headset (JBL Tune Beam 2)"},
+        default_input={"index": 0, "name": "Microphone Array (Built-in)"},
     )
     monkeypatch.setattr(voice_assistant, "MICROPHONE_DEVICE_INDEX", None)
     monkeypatch.setattr(voice_assistant, "MICROPHONE_DEVICE_NAME", "")
     monkeypatch.setattr(voice_assistant, "_audio_device_inventory", lambda: inventory)
-    assert voice_assistant.select_microphone_device() == 8
+    assert voice_assistant.select_microphone_device() == 5
 
 
-def test_stale_microphone_index_is_ignored_and_windows_default_is_used(monkeypatch):
+def test_stale_microphone_index_is_ignored_and_connected_tws_is_used(monkeypatch):
     inventory = _audio_inventory(
         [
             (1, "Microphone Array (Built-in)", 2),
@@ -257,7 +256,7 @@ def test_stale_microphone_index_is_ignored_and_windows_default_is_used(monkeypat
     monkeypatch.setattr(voice_assistant, "MICROPHONE_DEVICE_INDEX", 32)
     monkeypatch.setattr(voice_assistant, "MICROPHONE_DEVICE_NAME", "")
     monkeypatch.setattr(voice_assistant, "_audio_device_inventory", lambda: inventory)
-    assert voice_assistant.select_microphone_device() == 1
+    assert voice_assistant.select_microphone_device() == 7
 
 
 def test_named_microphone_preference_survives_device_reindexing(monkeypatch):
@@ -335,6 +334,73 @@ def test_audio_status_lists_microphones_and_speakers(monkeypatch):
     assert status["selected_microphone"]["name"] == "JBL microphone"
     assert status["default_speaker"]["name"] == "JBL speakers"
     assert voice_assistant.list_speakers() == [(6, "JBL speakers")]
+
+
+def test_any_tws_speaker_is_preferred_over_laptop_default(monkeypatch):
+    inventory = _audio_inventory(
+        [
+            (0, "Microphone Array (Realtek Audio)", 2),
+            (5, "Headset (Bluetooth Hands-Free AG Audio)", 1),
+        ],
+        default_input={"index": 0, "name": "Microphone Array (Realtek Audio)"},
+        outputs=[
+            (3, "Speakers (Realtek Audio)", 2),
+            (6, "Headphones (Bluetooth Stereo Audio)", 2),
+        ],
+        default_output={"index": 3, "name": "Speakers (Realtek Audio)"},
+    )
+    monkeypatch.setattr(voice_assistant, "MICROPHONE_DEVICE_INDEX", None)
+    monkeypatch.setattr(voice_assistant, "MICROPHONE_DEVICE_NAME", "")
+    monkeypatch.setattr(voice_assistant, "_audio_device_inventory", lambda: inventory)
+
+    assert voice_assistant.select_microphone_device() == 5
+    assert voice_assistant.select_speaker_device()["index"] == 6
+
+
+def test_laptop_audio_is_selected_when_no_headset_is_connected(monkeypatch):
+    inventory = _audio_inventory(
+        [(0, "Microphone Array (Realtek Audio)", 2)],
+        default_input={"index": 0, "name": "Microphone Array (Realtek Audio)"},
+        outputs=[(3, "Speakers (Realtek Audio)", 2)],
+        default_output={"index": 3, "name": "Speakers (Realtek Audio)"},
+    )
+    monkeypatch.setattr(voice_assistant, "MICROPHONE_DEVICE_INDEX", None)
+    monkeypatch.setattr(voice_assistant, "MICROPHONE_DEVICE_NAME", "")
+    monkeypatch.setattr(voice_assistant, "_audio_device_inventory", lambda: inventory)
+
+    assert voice_assistant.select_microphone_device() == 0
+    assert voice_assistant.select_speaker_device()["index"] == 3
+
+
+def test_wake_word_must_be_at_the_start_of_the_transcript():
+    assert voice_assistant.extract_wake_command("Hey ALFRED, open calculator") == (
+        "open calculator"
+    )
+    assert voice_assistant.extract_wake_command("ALFRED what time is it") == (
+        "what time is it"
+    )
+    assert voice_assistant.extract_wake_command("ALFRED") == ""
+    assert voice_assistant.extract_wake_command("someone said ALFRED") is None
+
+
+def test_local_only_wake_recognition_never_calls_online_google(monkeypatch):
+    recognizer = MagicMock()
+    recognizer.listen.return_value = sr.AudioData(bytes(320), 16000, 2)
+    monkeypatch.setattr(voice_assistant, "SPEECH_RECOGNITION_MODE", "online")
+    monkeypatch.setattr(voice_assistant, "_recognizer", recognizer)
+    monkeypatch.setattr(voice_assistant, "_microphone_calibrated", True)
+    offline_calls = []
+    monkeypatch.setattr(
+        voice_assistant, "_recognize_offline",
+        lambda _audio: offline_calls.append(True) or "ALFRED open calculator",
+    )
+    monkeypatch.setattr(
+        voice_assistant.sr, "Microphone", lambda **kwargs: FakeMicrophone()
+    )
+
+    assert voice_assistant.listen(local_only=True) == "ALFRED open calculator"
+    assert offline_calls == [True]
+    recognizer.recognize_google.assert_not_called()
 
 
 def test_auto_mode_falls_back_to_offline_recognition_when_google_is_unavailable(monkeypatch):

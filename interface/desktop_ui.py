@@ -401,7 +401,7 @@ class AlfredDesktopApp:
         callbacks, self._boot_callbacks = self._boot_callbacks, []
         for callback in callbacks:
             self.root.after(900, callback)
-        # Keep the wake-word listener available from startup, including while
+        # Keep speaker-verified voice listening available from startup, including while
         # the user works with the compact orb or another application.
         self.root.after(1200, lambda: self._start_voice_mode(announce=False))
 
@@ -1371,7 +1371,7 @@ class AlfredDesktopApp:
         self._voice_stop = threading.Event()
         self._voice_pause = threading.Event()
         # Explicit activation waits for its spoken confirmation. Automatic
-        # startup enters local wake-word standby immediately.
+        # startup enters local speaker-verified listening immediately.
         if announce:
             self._voice_pause.set()
         else:

@@ -1099,7 +1099,10 @@ def listen_for_verified_command(
                 if online_command is not None:
                     command = online_command
             else:
-                command = cloud_transcript
+                online_command = extract_wake_command(cloud_transcript)
+                command = (
+                    online_command if online_command is not None else cloud_transcript
+                )
         elif SPEECH_RECOGNITION_MODE == "auto":
             logging.getLogger(__name__).info(
                 "Using locally recognised command after online transcription returned no text."

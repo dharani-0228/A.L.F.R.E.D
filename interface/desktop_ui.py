@@ -180,6 +180,7 @@ class AlfredDesktopApp:
         self._voice_thread = None
         self._voice_state = "off"
         self._speech_active = False
+        self._barge_in_window = False
         self._pending_voice_command = None
         self._closing = False
         self.zoom_level = 1.0
@@ -1308,6 +1309,7 @@ class AlfredDesktopApp:
                 try:
                     from interface.voice_assistant import speak
                     self._speech_active = True
+                    self._barge_in_window = bool(getattr(self, "_voice_enabled", False))
                     # Keep the verified listener active while TTS is playing.
                     # A matching live voice command can then interrupt playback.
                     if getattr(self, "_voice_enabled", False):
@@ -1740,7 +1742,10 @@ class AlfredDesktopApp:
                         self._quit_app()
                         return
                     if self.busy:
-                        if getattr(self, "_speech_active", False):
+                        if (
+                            getattr(self, "_speech_active", False)
+                            or getattr(self, "_barge_in_window", False)
+                        ):
                             # Barge-in: keep this verified command, stop the
                             # current spoken reply, then execute it next.
                             self._pending_voice_command = str(message)
@@ -1811,6 +1816,7 @@ class AlfredDesktopApp:
                     self._append_message("SYSTEM  /  FAULT", message, "alert")
                 self._set_busy(False)
                 pending_command = getattr(self, "_pending_voice_command", None)
+                self._barge_in_window = False
                 if getattr(self, "_voice_enabled", False):
                     if pending_command is not None:
                         # Keep capture paused while the replacement command is run.

@@ -27,14 +27,10 @@ _extractor: Any | None = None
 
 
 def _data_directory() -> Path:
-    """Use the current user's private application-data directory."""
-    root = os.getenv("LOCALAPPDATA") or os.getenv("APPDATA")
-    if root:
-        directory = Path(root) / "ALFRED"
-    elif os.name == "nt":
-        directory = Path.home() / "AppData" / "Local" / "ALFRED"
-    else:
-        directory = Path.home() / ".local" / "share" / "ALFRED"
+    """Use the shared ALFRED data directory inside the project folder."""
+    from core.storage import data_directory
+
+    directory = data_directory()
     directory.mkdir(parents=True, exist_ok=True)
     return directory
 

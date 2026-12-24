@@ -28,6 +28,11 @@ from pathlib import Path
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(_PROJECT_ROOT / ".env")
 
+# Set model-cache and temporary-file locations before loading speech models.
+from core.storage import configure_storage
+
+configure_storage()
+
 
 def _configured_microphone_index() -> int | None:
     """Use the selected Windows input device when the user configured one."""

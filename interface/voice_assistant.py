@@ -893,9 +893,7 @@ def _warmup_cached_offline_model() -> dict[str, str]:
 
 
 def warmup_offline_recognition() -> dict[str, str]:
-    """Load and prime the cached model before the first microphone command."""
-    if SPEECH_RECOGNITION_MODE == "online":
-        return offline_recognition_info()
+    """Load local Whisper even in online mode; speaker checks happen before cloud STT."""
     return _warmup_cached_offline_model()
 
 

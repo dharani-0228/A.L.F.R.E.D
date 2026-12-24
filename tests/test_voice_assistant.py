@@ -756,6 +756,7 @@ def test_speech_output_refreshes_engine_when_windows_default_speaker_changes(mon
     second_engine = MagicMock()
     first_engine.getProperty.return_value = []
     second_engine.getProperty.return_value = []
+    second_engine.isBusy.side_effect = [True, False]
     engines = iter((first_engine, second_engine))
     speakers = iter(("Laptop speakers", "JBL Tune Beam 2"))
     clock = iter((0.0, 3.0))
@@ -770,6 +771,11 @@ def test_speech_output_refreshes_engine_when_windows_default_speaker_changes(mon
     monkeypatch.setattr(
         voice_assistant.time, "monotonic", lambda: next(clock)
     )
+    monkeypatch.setattr(
+        voice_assistant, "_audio_device_inventory",
+        lambda: {"inputs": [], "outputs": [], "default_input": None, "default_output": None},
+    )
+    monkeypatch.setattr(voice_assistant, "_speaker_device_candidates", lambda _inventory=None: [])
 
     worker = voice_assistant.SpeechOutput(startup_timeout=3)
     try:
@@ -779,7 +785,8 @@ def test_speech_output_refreshes_engine_when_windows_default_speaker_changes(mon
 
     first_engine.stop.assert_called_once()
     second_engine.say.assert_called_once_with("Audio output should follow Windows.")
-    second_engine.runAndWait.assert_called_once()
+    second_engine.startLoop.assert_called_once_with(False)
+    second_engine.endLoop.assert_called_once()
 
 
 
@@ -791,6 +798,12 @@ def test_speech_worker_logs_playback_without_logging_spoken_content(monkeypatch,
     monkeypatch.setattr(voice_assistant, "default_speaker_name", lambda: "Test speaker")
     engine = MagicMock()
     engine.getProperty.side_effect = lambda name: [] if name == "voices" else None
+    engine.isBusy.side_effect = [True, False]
+    monkeypatch.setattr(
+        voice_assistant, "_audio_device_inventory",
+        lambda: {"inputs": [], "outputs": [], "default_input": None, "default_output": None},
+    )
+    monkeypatch.setattr(voice_assistant, "_speaker_device_candidates", lambda _inventory=None: [])
     monkeypatch.setattr(
         voice_assistant.pyttsx3, "init",
         lambda driverName=None: engine,

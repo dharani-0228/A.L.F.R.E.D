@@ -109,18 +109,22 @@ Voice mode uses local Whisper transcription to listen for the configured wake
 word (`ALFRED` by default). It accepts a command only after comparing the audio
 against a locally enrolled speaker profile. Other voices and speech without the
 wake word are ignored before the command processor is called. Wake-word
-transcription and speaker verification stay on this computer even when optional
-online transcription is configured. The recognised command text then follows
-ALFRED's normal Local/Auto/Cloud AI routing. To customise the wake word or the
-speaker-match threshold, use `ALFRED_WAKE_WORD` and
-`ALFRED_SPEAKER_VERIFICATION_THRESHOLD` in `.env`.
+transcription and speaker verification stay on this computer. In `auto` or
+`online` transcription mode, only the command audio is sent to Google after
+the local speaker check succeeds; rejected/background speech is never sent.
+The default `offline` mode keeps all microphone audio local. The recognised
+command text then follows ALFRED's normal Local/Auto/Cloud AI routing. To
+customise the wake word or the speaker-match threshold, use `ALFRED_WAKE_WORD`
+and `ALFRED_SPEAKER_VERIFICATION_THRESHOLD` in `.env`.
 
 For enrollment, run `python voice_test.py --enroll-voice` and record five
 natural 3-5 second samples. ALFRED stores only the speaker embedding in
 `%LOCALAPPDATA%\ALFRED\voice_profile.json`; raw recordings are not saved.
-The speaker model is downloaded once and stored locally. Voice matching is a
-best-effort safeguard against other nearby speakers, not a guarantee against
-replayed or synthetic recordings.
+The speaker model is downloaded once and stored locally. To improve matching
+across devices, run enrollment again while the other microphone setup is
+connected; ALFRED merges the new samples into the same profile. Voice matching
+is a best-effort safeguard against other nearby speakers, not a guarantee
+against replayed or synthetic recordings.
 
 OCR also requires the separate Windows Tesseract application and English
 language data. Once desktop dependencies and Tesseract are installed, ALFRED

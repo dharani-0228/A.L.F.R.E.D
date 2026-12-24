@@ -193,6 +193,8 @@ def voice_profile_is_ready() -> bool:
 
 def verify_speaker(audio) -> tuple[bool, float]:
     """Return whether a sample matches the enrolled speaker and its cosine score."""
+    import numpy as np
+
     profile_path = voice_profile_path()
     if not profile_path.is_file():
         return False, 0.0

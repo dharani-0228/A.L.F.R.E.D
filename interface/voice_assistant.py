@@ -953,6 +953,122 @@ def record_voice_sample(
     return _capture_audio(timeout, phrase_time_limit, feedback=feedback)
 
 
+def voice_profile_is_ready() -> bool:
+    """Return whether the local speaker model and enrolled profile are available."""
+    from interface.voice_security import voice_profile_is_ready as profile_ready
+
+    return profile_ready()
+
+
+def warmup_verified_voice() -> dict[str, Any]:
+    """Load local transcription and speaker models before enabling wake-word mode."""
+    from interface.voice_security import warmup_speaker_verification
+
+    if not voice_profile_is_ready():
+        raise VoiceInputError(
+            "Your voice is not enrolled yet. Run "
+            "'python voice_test.py --enroll-voice' from the ALFRED folder."
+        )
+    model_info = warmup_offline_recognition()
+    warmup_speaker_verification()
+    return model_info
+
+
+def listen_for_verified_command(
+    timeout: float = LISTEN_TIMEOUT,
+    phrase_time_limit: float = PHRASE_TIME_LIMIT,
+    *,
+    feedback: bool = False,
+) -> str | None:
+    """Listen locally for the wake word and return only an enrolled speaker's command.
+
+    Ambient speech and phrases without the wake word return None. If the wake
+    word is spoken alone, the following phrase is captured and included in the
+    local speaker check. When long enough, the command phrase is also checked
+    independently so another person cannot easily speak after the wake word.
+    """
+    from interface.voice_security import verify_speaker
+
+    phrase, wake_audio = listen(
+        timeout=timeout,
+        phrase_time_limit=phrase_time_limit,
+        feedback=feedback,
+        include_audio=True,
+        local_only=True,
+    )
+    command = extract_wake_command(phrase)
+    if command is None:
+        return None
+
+    audio_segments = [wake_audio]
+    separate_command_audio = None
+    if not command:
+        if feedback:
+            print("ALFRED: Wake word detected. Speak your command.")
+        try:
+            next_phrase, separate_command_audio = listen(
+                timeout=8,
+                phrase_time_limit=phrase_time_limit,
+                feedback=feedback,
+                include_audio=True,
+                local_only=True,
+            )
+        except VoiceInputError as error:
+            if any(
+                phrase in str(error).casefold()
+                for phrase in (
+                    "didn't hear anything",
+                    "couldn't make out the words",
+                    "couldn't detect any words",
+                )
+            ):
+                return None
+            raise
+        audio_segments.append(separate_command_audio)
+        command = extract_wake_command(next_phrase)
+        if command is None:
+            command = next_phrase.strip()
+
+    if not command:
+        return None
+
+    try:
+        accepted, score = verify_speaker(combine_audio_segments(*audio_segments))
+        if not accepted:
+            logging.getLogger(__name__).info(
+                "Rejected wake-word command because speaker verification did not match "
+                "(similarity=%.3f).",
+                score,
+            )
+            return None
+
+        if separate_command_audio is not None:
+            command_duration = len(separate_command_audio.frame_data) / max(
+                1,
+                separate_command_audio.sample_rate * separate_command_audio.sample_width,
+            )
+            if command_duration >= 1.2:
+                command_accepted, command_score = verify_speaker(
+                    separate_command_audio
+                )
+                if not command_accepted:
+                    logging.getLogger(__name__).info(
+                        "Rejected separate command phrase because speaker verification "
+                        "did not match (similarity=%.3f).",
+                        command_score,
+                    )
+                    return None
+    except Exception as error:
+        logging.getLogger(__name__).warning(
+            "Local speaker verification failed closed (%s).",
+            type(error).__name__,
+            exc_info=True,
+        )
+        return None
+
+    return command
+
+
 def get_last_voice_timings() -> dict[str, float | str]:
     """Return timings for the most recent successful spoken phrase."""
     return dict(_last_voice_timings)

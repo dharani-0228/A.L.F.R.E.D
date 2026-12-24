@@ -991,84 +991,40 @@ def listen_for_verified_command(
     *,
     feedback: bool = False,
 ) -> str | None:
-    """Listen locally for the wake word and return only an enrolled speaker's command.
+    """Accept commands only from the locally enrolled speaker; no wake word required.
 
-    Ambient speech and phrases without the wake word return None. If the wake
-    word is spoken alone, the following phrase is captured and included in the
-    local speaker check. When long enough, the command phrase is also checked
-    independently so another person cannot easily speak after the wake word.
+    Every phrase is transcribed locally and speaker-checked before optional
+    online transcription is allowed.
     """
     from interface.voice_security import verify_speaker
 
-    phrase, wake_audio = listen(
+    phrase, audio = listen(
         timeout=timeout,
         phrase_time_limit=phrase_time_limit,
         feedback=feedback,
         include_audio=True,
         local_only=True,
     )
-    command = extract_wake_command(phrase)
-    if command is None:
+    command = phrase.strip()
+    if not command:
         return None
 
-    audio_segments = [wake_audio]
-    separate_command_audio = None
-    if not command:
-        if feedback:
-            print("ALFRED: Wake word detected. Speak your command.")
-        try:
-            next_phrase, separate_command_audio = listen(
-                timeout=8,
-                phrase_time_limit=phrase_time_limit,
-                feedback=feedback,
-                include_audio=True,
-                local_only=True,
-            )
-        except VoiceInputError as error:
-            if any(
-                phrase in str(error).casefold()
-                for phrase in (
-                    "didn't hear anything",
-                    "couldn't make out the words",
-                    "couldn't detect any words",
-                )
-            ):
-                return None
-            raise
-        audio_segments.append(separate_command_audio)
-        command = extract_wake_command(next_phrase)
-        if command is None:
-            command = next_phrase.strip()
-
+    # The assistant name is optional; strip it only when naturally included.
+    wake_command = extract_wake_command(command)
+    if wake_command is not None:
+        command = wake_command
     if not command:
         return None
 
     try:
-        accepted, score = verify_speaker(combine_audio_segments(*audio_segments))
+        accepted, score = verify_speaker(audio)
         if not accepted:
             logging.getLogger(__name__).info(
-                "Rejected wake-word command because speaker verification did not match "
+                "Rejected voice command because speaker verification did not match "
                 "(similarity=%.3f).",
                 score,
             )
             return None
-
-        if separate_command_audio is not None:
-            command_duration = len(separate_command_audio.frame_data) / max(
-                1,
-                separate_command_audio.sample_rate * separate_command_audio.sample_width,
-            )
-            if command_duration >= 1.2:
-                command_accepted, command_score = verify_speaker(
-                    separate_command_audio
-                )
-                if not command_accepted:
-                    logging.getLogger(__name__).info(
-                        "Rejected separate command phrase because speaker verification "
-                        "did not match (similarity=%.3f).",
-                        command_score,
-                    )
-                    return None
     except Exception as error:
         logging.getLogger(__name__).warning(
             "Local speaker verification failed closed (%s).",
@@ -1077,14 +1033,12 @@ def listen_for_verified_command(
         )
         return None
 
-    # The wake word and identity check above always run locally. Only after
-    # the speaker passes may optional Google transcription receive the command.
+    # Optional online transcription starts only after local speaker acceptance.
     if SPEECH_RECOGNITION_MODE in {"auto", "online"}:
-        transcription_audio = separate_command_audio or wake_audio
         transcription_started = time.perf_counter()
         try:
             cloud_transcript = _recognizer.recognize_google(
-                transcription_audio, language=SPEECH_LANGUAGE
+                audio, language=SPEECH_LANGUAGE
             ).strip()
         except (sr.RequestError, sr.UnknownValueError) as error:
             if SPEECH_RECOGNITION_MODE == "online":
@@ -1099,14 +1053,8 @@ def listen_for_verified_command(
 
         if cloud_transcript:
             online_command = extract_wake_command(cloud_transcript)
-            if online_command:
-                command = online_command
-            elif online_command is None and separate_command_audio is not None:
-                # Separate command audio normally has no wake word, so retain
-                # its online transcript unless it unexpectedly starts with one.
-                command = cloud_transcript
-            # If the transcript contains only the wake word, keep the trusted
-            # local command rather than passing an empty command onward.
+            command = online_command if online_command is not None else cloud_transcript
+            command = command.strip()
         elif SPEECH_RECOGNITION_MODE == "auto":
             logging.getLogger(__name__).info(
                 "Using locally recognised command after online transcription returned no text."

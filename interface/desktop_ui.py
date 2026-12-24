@@ -1351,7 +1351,6 @@ class AlfredDesktopApp:
             from interface.voice_assistant import (
                 listen_for_verified_command,
                 VoiceInputError,
-                WAKE_WORD,
                 warmup_verified_voice,
                 voice_profile_is_ready,
             )
@@ -1391,7 +1390,7 @@ class AlfredDesktopApp:
                     "voice_status",
                     "VOICE MODE · PREPARING LOCAL SPEECH AND SPEAKER MODELS",
                 ))
-                # Wake-word recognition and speaker verification always stay local.
+                # Speech recognition and speaker verification warm up locally.
                 model_info = warmup_verified_voice()
                 self.messages.put((
                     "voice_status",

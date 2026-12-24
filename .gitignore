@@ -40,3 +40,6 @@ voices/
 # Operating system files
 .DS_Store
 Thumbs.db
+
+# ALFRED local data (never commit)
+data/

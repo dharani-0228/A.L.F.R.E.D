@@ -14,7 +14,6 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Iterable
 
-import numpy as np
 
 
 MODEL_FILENAME = "wespeaker_en_voxceleb_resnet34.onnx"
@@ -119,8 +118,10 @@ def warmup_speaker_verification() -> None:
     _get_extractor(allow_download=False)
 
 
-def _embedding_from_audio(audio) -> np.ndarray:
+def _embedding_from_audio(audio):
     """Create one speaker embedding from a SpeechRecognition AudioData object."""
+    import numpy as np
+
     extractor = _get_extractor()
     raw = audio.get_raw_data(convert_width=2)
     samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
@@ -146,6 +147,8 @@ def _embedding_from_audio(audio) -> np.ndarray:
 def enroll_voice(audio_samples: Iterable[Any], threshold: float = DEFAULT_THRESHOLD) -> Path:
     """Build a local profile from several live samples without saving recordings."""
     global _extractor
+    import numpy as np
+
     samples = list(audio_samples)
     if len(samples) < 4:
         raise ValueError("Please record at least four voice samples for enrollment.")

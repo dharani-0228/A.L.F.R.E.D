@@ -4,3 +4,5 @@ SpeechRecognition>=3.10,<4
 # Match the runtime pin; pyttsx3 2.99 has a Windows SAPI5 repeat-playback regression.
 pyttsx3>=2.98,<2.99
 ruff>=0.15,<1
+numpy>=1.26,<3
+sherpa-onnx>=2.0.4,<3

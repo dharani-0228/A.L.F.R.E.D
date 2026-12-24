@@ -72,6 +72,9 @@ replaces any previously installed 2.99 copy.
 # Download/cache the default Whisper base model for future offline use
 python voice_test.py --prepare-offline
 
+# Enrol your voice locally (five short samples; recordings are not saved)
+python voice_test.py --enroll-voice
+
 # Check microphone recognition and local speaker playback
 python voice_test.py
 
@@ -91,23 +94,30 @@ requests receive spoken replies; typed chat remains text-only. ALFRED pauses
 microphone capture while speaking so it does not transcribe its own reply.
 Speech pickup uses adaptive noise calibration and a limited gain boost for quiet
 recordings. ALFRED refreshes the Windows audio-device list before every listening
-turn, uses the current Windows default recording device first, and falls back to
-other devices only when the selected microphone cannot be opened. It ignores
-output-only Bluetooth endpoints, validates any configured device index against
-the fresh list, and resets microphone calibration when the input changes.
-Connecting or disconnecting a headset while ALFRED is open is detected on the
-next turn. Windows device indexes can change after Bluetooth reconnects; prefer
-the stable-name setting `ALFRED_MICROPHONE_DEVICE=JBL Tune Beam 2` in `.env`
-when you need to pin a particular microphone. The older
-`ALFRED_MICROPHONE_DEVICE_INDEX=<index>` setting remains supported but is
-validated each time and will safely fall back if the index is stale.
+turn. It automatically prefers a usable microphone from any connected Bluetooth
+headset/TWS, then falls back to the Windows default (normally the laptop
+microphone) if that headset microphone is unavailable. It does not depend on a
+JBL or other brand-specific device name. On output, ALFRED similarly prefers the
+connected headset speakers and falls back to the laptop/Windows default speakers
+when no headset is connected. Device indexes and supported sample rates are
+refreshed rather than saved between connections.
 
-Speech output remains local through Windows SAPI/pyttsx3 and follows the current
-Windows default playback device. ALFRED checks for a changed default speaker
-between utterances and refreshes the speech engine when the endpoint changes.
-Choose the microphone and speaker independently in Windows Settings >
-System > Sound. The voice diagnostic lists both input and output devices and
-marks the recording device ALFRED will use.
+Voice mode uses local Whisper transcription to listen for the configured wake
+word (`ALFRED` by default). It accepts a command only after comparing the audio
+against a locally enrolled speaker profile. Other voices and speech without the
+wake word are ignored before the command processor is called. Wake-word
+transcription and speaker verification stay on this computer even when optional
+online transcription is configured. The recognised command text then follows
+ALFRED's normal Local/Auto/Cloud AI routing. To customise the wake word or the
+speaker-match threshold, use `ALFRED_WAKE_WORD` and
+`ALFRED_SPEAKER_VERIFICATION_THRESHOLD` in `.env`.
+
+For enrollment, run `python voice_test.py --enroll-voice` and record five
+natural 3-5 second samples. ALFRED stores only the speaker embedding in
+`%LOCALAPPDATA%\\ALFRED\\voice_profile.json`; raw recordings are not saved.
+The speaker model is downloaded once and stored locally. Voice matching is a
+best-effort safeguard against other nearby speakers, not a guarantee against
+replayed or synthetic recordings.
 
 OCR also requires the separate Windows Tesseract application and English
 language data. Once desktop dependencies and Tesseract are installed, ALFRED

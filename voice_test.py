@@ -46,7 +46,7 @@ def main():
         print("\nVOICE ENROLLMENT COMPLETE.")
         print(f"Local voice profile: {profile}")
         print("Only a voice embedding is stored. The five recordings were not saved.")
-        print("ALFRED can now use wake-word plus local speaker verification.")
+        print("ALFRED can now listen without a wake word and verify your voice locally.")
         return
 
     if "--prepare-offline" in sys.argv:

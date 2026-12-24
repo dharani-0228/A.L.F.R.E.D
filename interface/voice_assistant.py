@@ -1091,18 +1091,15 @@ def listen_for_verified_command(
             cloud_transcript = ""
 
         if cloud_transcript:
-            if separate_command_audio is None:
-                # This recording also contains the wake word. Strip it when the
-                # online recogniser returns it; otherwise keep the trusted local
-                # command instead of accidentally passing the wake word onward.
-                online_command = extract_wake_command(cloud_transcript)
-                if online_command is not None:
-                    command = online_command
-            else:
-                online_command = extract_wake_command(cloud_transcript)
-                command = (
-                    online_command if online_command is not None else cloud_transcript
-                )
+            online_command = extract_wake_command(cloud_transcript)
+            if online_command:
+                command = online_command
+            elif online_command is None and separate_command_audio is not None:
+                # Separate command audio normally has no wake word, so retain
+                # its online transcript unless it unexpectedly starts with one.
+                command = cloud_transcript
+            # If the transcript contains only the wake word, keep the trusted
+            # local command rather than passing an empty command onward.
         elif SPEECH_RECOGNITION_MODE == "auto":
             logging.getLogger(__name__).info(
                 "Using locally recognised command after online transcription returned no text."

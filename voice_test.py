@@ -8,11 +8,45 @@ from interface.voice_assistant import (
     prepare_offline_recognition,
     audio_device_status,
     offline_recognition_info, SPEECH_RECOGNITION_MODE, get_last_voice_timings,
+    record_voice_sample,
 )
 
 
 def main():
     import sys
+
+    if "--enroll-voice" in sys.argv:
+        from interface.voice_security import enroll_voice
+
+        print("ALFRED LOCAL VOICE ENROLLMENT")
+        print("Record five short samples of your normal speaking voice.")
+        print("Use the same laptop microphone or TWS you expect ALFRED to use.")
+        print("Speak naturally for about 3-5 seconds; do not shout.")
+        print("Your recordings are processed in memory and are not saved.")
+        samples = []
+        for number in range(1, 6):
+            input(f"\nSample {number}/5 — press Enter, then speak...")
+            try:
+                sample = record_voice_sample(
+                    timeout=10, phrase_time_limit=8, feedback=False
+                )
+            except VoiceInputError as error:
+                print(f"Could not record this sample: {error}")
+                print("Run the enrollment command again and retry in a quiet room.")
+                return
+            samples.append(sample)
+            print("Sample captured.")
+        try:
+            profile = enroll_voice(samples)
+        except (RuntimeError, ValueError, OSError) as error:
+            print(f"VOICE ENROLLMENT FAILED: {error}")
+            print("Please run the enrollment command again with clear 3-5 second samples.")
+            return
+        print("\nVOICE ENROLLMENT COMPLETE.")
+        print(f"Local voice profile: {profile}")
+        print("Only a voice embedding is stored. The five recordings were not saved.")
+        print("ALFRED can now use wake-word plus local speaker verification.")
+        return
 
     if "--prepare-offline" in sys.argv:
         print("Preparing ALFRED offline speech recognition...")

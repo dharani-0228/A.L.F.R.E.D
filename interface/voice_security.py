@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shutil
 import threading
 import urllib.request
 from pathlib import Path
@@ -32,6 +33,21 @@ def _data_directory() -> Path:
 
     directory = data_directory()
     directory.mkdir(parents=True, exist_ok=True)
+
+    # Preserve an existing enrollment/model from the previous AppData location.
+    legacy_root = Path(os.getenv("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "ALFRED"
+    if legacy_root.resolve() != directory.resolve() and legacy_root.is_dir():
+        legacy_profile = legacy_root / "voice_profile.json"
+        new_profile = directory / "voice_profile.json"
+        if legacy_profile.is_file() and not new_profile.exists():
+            shutil.copy2(legacy_profile, new_profile)
+
+        legacy_model = legacy_root / "models" / MODEL_FILENAME
+        new_model = directory / "models" / MODEL_FILENAME
+        if legacy_model.is_file() and not new_model.exists():
+            new_model.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(legacy_model, new_model)
+
     return directory
 
 

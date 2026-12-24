@@ -439,8 +439,53 @@ def test_verified_wake_listener_rejects_another_speaker(monkeypatch):
     )
     security = SimpleNamespace(verify_speaker=lambda *_args: (False, 0.22))
     monkeypatch.setitem(sys.modules, "interface.voice_security", security)
+    monkeypatch.setattr(voice_assistant, "SPEECH_RECOGNITION_MODE", "online")
+    recognizer = MagicMock()
+    monkeypatch.setattr(voice_assistant, "_recognizer", recognizer)
 
     assert voice_assistant.listen_for_verified_command() is None
+    recognizer.recognize_google.assert_not_called()
+
+
+def test_online_transcription_starts_only_after_local_speaker_acceptance(monkeypatch):
+    audio = sr.AudioData(bytes(64000), 16000, 2)
+    events = []
+    monkeypatch.setattr(
+        voice_assistant, "listen",
+        lambda **_kwargs: ("ALFRED open calculator", audio),
+    )
+    security = SimpleNamespace(
+        verify_speaker=lambda *_args: events.append("speaker-check") or (True, 0.93)
+    )
+    monkeypatch.setitem(sys.modules, "interface.voice_security", security)
+    monkeypatch.setattr(voice_assistant, "SPEECH_RECOGNITION_MODE", "online")
+    recognizer = MagicMock()
+
+    def google_transcribe(*_args, **_kwargs):
+        events.append("google-transcription")
+        return "ALFRED open calculator"
+
+    recognizer.recognize_google.side_effect = google_transcribe
+    monkeypatch.setattr(voice_assistant, "_recognizer", recognizer)
+
+    assert voice_assistant.listen_for_verified_command() == "open calculator"
+    assert events == ["speaker-check", "google-transcription"]
+
+
+def test_auto_mode_uses_local_command_when_online_transcription_fails(monkeypatch):
+    audio = sr.AudioData(bytes(64000), 16000, 2)
+    monkeypatch.setattr(
+        voice_assistant, "listen",
+        lambda **_kwargs: ("ALFRED open calculator", audio),
+    )
+    security = SimpleNamespace(verify_speaker=lambda *_args: (True, 0.90))
+    monkeypatch.setitem(sys.modules, "interface.voice_security", security)
+    monkeypatch.setattr(voice_assistant, "SPEECH_RECOGNITION_MODE", "auto")
+    recognizer = MagicMock()
+    recognizer.recognize_google.side_effect = sr.RequestError("network unavailable")
+    monkeypatch.setattr(voice_assistant, "_recognizer", recognizer)
+
+    assert voice_assistant.listen_for_verified_command() == "open calculator"
 
 
 def test_separate_command_is_verified_again_before_acceptance(monkeypatch):

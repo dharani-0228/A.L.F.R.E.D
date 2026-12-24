@@ -135,3 +135,19 @@ def test_explicit_voice_test_command_speaks_from_the_gui_process(monkeypatch):
     assert app.messages.get_nowait() == (
         "response", "Sir, ALFRED's local speech output test is working."
     )
+
+def test_startup_explains_when_local_voice_profile_is_missing(monkeypatch):
+    app = object.__new__(AlfredDesktopApp)
+    app.messages = queue.Queue()
+    app._voice_enabled = False
+
+    monkeypatch.setattr(
+        "interface.voice_assistant.voice_profile_is_ready",
+        lambda: False,
+    )
+
+    result = app._start_voice_mode(announce=False)
+
+    assert "python voice_test.py --enroll-voice" in result
+    assert app.messages.get_nowait() == ("voice_setup_required", result)
+

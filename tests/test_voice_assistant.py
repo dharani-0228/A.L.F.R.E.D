@@ -403,39 +403,35 @@ def test_local_only_wake_recognition_never_calls_online_google(monkeypatch):
     recognizer.recognize_google.assert_not_called()
 
 
-def test_verified_wake_listener_ignores_background_speech(monkeypatch):
+def test_verified_listener_rejects_unenrolled_speaker_without_wake_word(monkeypatch):
     audio = sr.AudioData(bytes(64000), 16000, 2)
-    monkeypatch.setattr(
-        voice_assistant, "listen",
-        lambda **_kwargs: ("What time is it?", audio),
-    )
-    security = SimpleNamespace(
-        verify_speaker=lambda *_args: (_ for _ in ()).throw(
-            AssertionError("background speech must not reach speaker verification")
-        )
-    )
+    monkeypatch.setattr(voice_assistant, "listen", lambda **_kwargs: ("What time is it?", audio))
+    security = SimpleNamespace(verify_speaker=lambda *_args: (False, 0.22))
     monkeypatch.setitem(sys.modules, "interface.voice_security", security)
-
     assert voice_assistant.listen_for_verified_command() is None
 
 
-def test_verified_wake_listener_accepts_enrolled_speaker_command(monkeypatch):
+def test_verified_listener_accepts_enrolled_speaker_without_wake_word(monkeypatch):
     audio = sr.AudioData(bytes(64000), 16000, 2)
-    monkeypatch.setattr(
-        voice_assistant, "listen",
-        lambda **_kwargs: ("Hey ALFRED, open calculator", audio),
-    )
+    monkeypatch.setattr(voice_assistant, "listen", lambda **_kwargs: ("Open calculator", audio))
     security = SimpleNamespace(verify_speaker=lambda *_args: (True, 0.91))
     monkeypatch.setitem(sys.modules, "interface.voice_security", security)
+    assert voice_assistant.listen_for_verified_command() == "Open calculator"
 
+
+def test_verified_listener_strips_optional_wake_word(monkeypatch):
+    audio = sr.AudioData(bytes(64000), 16000, 2)
+    monkeypatch.setattr(voice_assistant, "listen", lambda **_kwargs: ("Hey ALFRED, open calculator", audio))
+    security = SimpleNamespace(verify_speaker=lambda *_args: (True, 0.91))
+    monkeypatch.setitem(sys.modules, "interface.voice_security", security)
     assert voice_assistant.listen_for_verified_command() == "open calculator"
 
 
-def test_verified_wake_listener_rejects_another_speaker(monkeypatch):
+def test_verified_listener_rejects_another_speaker(monkeypatch):
     audio = sr.AudioData(bytes(64000), 16000, 2)
     monkeypatch.setattr(
         voice_assistant, "listen",
-        lambda **_kwargs: ("ALFRED open calculator", audio),
+        lambda **_kwargs: ("Open calculator", audio),
     )
     security = SimpleNamespace(verify_speaker=lambda *_args: (False, 0.22))
     monkeypatch.setitem(sys.modules, "interface.voice_security", security)
@@ -488,17 +484,18 @@ def test_auto_mode_uses_local_command_when_online_transcription_fails(monkeypatc
     assert voice_assistant.listen_for_verified_command() == "open calculator"
 
 
-def test_separate_command_is_verified_again_before_acceptance(monkeypatch):
+def test_verified_listener_checks_one_complete_command_recording(monkeypatch):
     audio = sr.AudioData(bytes(64000), 16000, 2)
-    calls = iter((("ALFRED", audio), ("open calculator", audio)))
+    calls = []
     monkeypatch.setattr(
-        voice_assistant, "listen", lambda **_kwargs: next(calls)
+        voice_assistant, "listen",
+        lambda **kwargs: calls.append(kwargs) or ("Open calculator", audio),
     )
-    scores = iter(((True, 0.90), (False, 0.20)))
-    security = SimpleNamespace(verify_speaker=lambda *_args: next(scores))
+    security = SimpleNamespace(verify_speaker=lambda sample: (sample is audio, 0.91))
     monkeypatch.setitem(sys.modules, "interface.voice_security", security)
-
-    assert voice_assistant.listen_for_verified_command() is None
+    assert voice_assistant.listen_for_verified_command() == "Open calculator"
+    assert len(calls) == 1
+    assert calls[0]["local_only"] is True
 
 
 def test_auto_mode_falls_back_to_offline_recognition_when_google_is_unavailable(monkeypatch):

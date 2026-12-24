@@ -498,7 +498,7 @@ def _resample_pcm(raw: bytes, channels: int, source_rate: int, target_rate: int)
 
 
 def _play_wave_file_on_device(path: Path, device: dict[str, Any]) -> None:
-    """Play a generated local speech WAV through a specific PortAudio output."""
+    """Play local speech through a specific output, adapting to TWS audio formats."""
     pyaudio = sr.Microphone.get_pyaudio()
     player = pyaudio.PyAudio()
     stream = None
@@ -511,6 +511,27 @@ def _play_wave_file_on_device(path: Path, device: dict[str, Any]) -> None:
             raw = wav.readframes(wav.getnframes())
         if width != 2:
             raise RuntimeError("The local speech engine produced an unsupported WAV format.")
+
+        # Bluetooth hands-free output can be mono while A2DP output is stereo.
+        target_channels = min(channels, int(device.get("channels") or channels))
+        if channels != target_channels:
+            try:
+                import numpy as np
+
+                frames = np.frombuffer(raw, dtype=np.int16).reshape(-1, channels)
+                if target_channels == 1:
+                    adapted = frames.astype(np.int32).mean(axis=1)
+                    raw = np.clip(adapted, -32768, 32767).astype(np.int16).tobytes()
+                else:
+                    raw = np.repeat(frames, target_channels, axis=1).astype(
+                        np.int16
+                    ).tobytes()
+                channels = target_channels
+            except (ImportError, ValueError, TypeError) as error:
+                raise RuntimeError(
+                    "The selected headset requires unsupported audio channel conversion."
+                ) from error
+
         raw = _resample_pcm(raw, channels, source_rate, target_rate)
         stream = player.open(
             format=player.get_format_from_width(width),

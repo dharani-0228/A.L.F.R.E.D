@@ -1,4 +1,4 @@
-from threading import get_ident
+from threading import Event, get_ident
 import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -59,8 +59,8 @@ def test_voice_capture_uses_low_latency_listening_defaults():
     assert voice_assistant.LISTEN_TIMEOUT == 3
     assert voice_assistant.PHRASE_TIME_LIMIT == 12
     assert voice_assistant.AMBIENT_CALIBRATION_SECONDS == 1.0
-    assert voice_assistant._recognizer.pause_threshold == 0.75
-    assert voice_assistant._recognizer.non_speaking_duration == 0.35
+    assert voice_assistant._recognizer.pause_threshold == 0.58
+    assert voice_assistant._recognizer.non_speaking_duration == 0.30
     assert voice_assistant._recognizer.operation_timeout == 8
 
 
@@ -101,9 +101,12 @@ def test_speech_engine_is_created_and_used_on_one_worker_thread(monkeypatch):
     monkeypatch.setattr(voice_assistant, "default_speaker_name", lambda: None)
     engine = MagicMock()
     engine.getProperty.side_effect = lambda name: [] if name == "voices" else None
+    engine.isBusy.side_effect = [True, True, False, True, True, False]
     calls = []
     engine.say.side_effect = lambda text: calls.append(("say", text, get_ident()))
-    engine.runAndWait.side_effect = lambda: calls.append(("play", None, get_ident()))
+    engine.startLoop.side_effect = lambda external: calls.append(("start", external, get_ident()))
+    engine.iterate.side_effect = lambda: calls.append(("iterate", None, get_ident()))
+    engine.endLoop.side_effect = lambda: calls.append(("end", None, get_ident()))
 
     monkeypatch.setattr(
         voice_assistant.pyttsx3, "init",
@@ -121,9 +124,27 @@ def test_speech_engine_is_created_and_used_on_one_worker_thread(monkeypatch):
     assert [item[1] for item in calls if item[0] == "say"] == [
         "Hello ALFRED", "I am listening."
     ]
+    assert sum(item[0] == "start" for item in calls) == 2
+    assert sum(item[0] == "end" for item in calls) == 2
     thread_ids = {item[2] for item in calls}
     assert len(thread_ids) == 1
     assert get_ident() not in thread_ids
+
+
+def test_speech_engine_can_be_interrupted_on_its_worker_thread():
+    interrupt_event = Event()
+    engine = MagicMock()
+    engine.isBusy.side_effect = [True, True]
+    engine.iterate.side_effect = interrupt_event.set
+
+    interrupted = voice_assistant._speak_engine_interruptibly(
+        engine, "A long response", interrupt_event
+    )
+
+    assert interrupted is True
+    engine.stop.assert_called_once()
+    engine.startLoop.assert_called_once_with(False)
+    engine.endLoop.assert_called_once()
 
 
 def test_speak_uses_the_persistent_local_worker(monkeypatch):
@@ -596,9 +617,10 @@ def test_offline_warmup_uses_cached_model_without_network(monkeypatch):
     info = voice_assistant.warmup_offline_recognition()
 
     assert info["device"] == "cpu"
-    assert calls[0]["beam_size"] == 1
+    assert calls[0]["beam_size"] == 5
     assert calls[0]["vad_filter"] is True
-    assert calls[0]["vad_parameters"]["threshold"] == 0.5
+    assert calls[0]["vad_parameters"]["threshold"] == 0.38
+    assert calls[0]["vad_parameters"]["speech_pad_ms"] == 180
     assert calls[0]["without_timestamps"] is True
 
 

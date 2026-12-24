@@ -1034,7 +1034,10 @@ def listen(
 
     if feedback:
         print(f"YOU (voice): {recognised_text}")
-    return (recognised_text, audio) if include_audio else recognised_text
+    # Speaker verification receives the same gently boosted signal used by
+    # transcription, so a quiet but clear microphone sample is not rejected
+    # solely because its original digital level was low.
+    return (recognised_text, boosted_audio) if include_audio else recognised_text
 
 
 def extract_wake_command(transcript: str, wake_word: str = WAKE_WORD) -> str | None:

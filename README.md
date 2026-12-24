@@ -10,7 +10,7 @@ agent, and a privacy-conscious digital twin.
 ALFRED-owned runtime data is stored under the project folder by default:
 
 - `data/voice_profile.json` — local speaker embedding (not raw recordings).
-- `data/models/speaker-verification/` — local speaker model.
+- `data/models/wespeaker_en_voxceleb_resnet34.onnx` — local speaker model.
 - `data/cache/huggingface/` — offline Whisper and Hugging Face model downloads.
 - `data/cache/torch/` — PyTorch cache.
 - `data/models/ollama/` — models for an Ollama server started by ALFRED.
@@ -150,7 +150,7 @@ and `ALFRED_SPEAKER_VERIFICATION_THRESHOLD` in `.env`.
 
 For enrollment, run `python voice_test.py --enroll-voice` and record five
 natural 3-5 second samples. ALFRED stores only the speaker embedding in
-`%LOCALAPPDATA%\ALFRED\voice_profile.json`; raw recordings are not saved.
+`data/voice_profile.json`; raw recordings are not saved.
 The speaker model is downloaded once and stored locally. To improve matching
 across devices, run enrollment again while the other microphone setup is
 connected; ALFRED merges the new samples into the same profile. Voice matching

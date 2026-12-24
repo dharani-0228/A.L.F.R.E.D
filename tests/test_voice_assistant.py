@@ -64,6 +64,42 @@ def test_voice_capture_uses_low_latency_listening_defaults():
     assert voice_assistant._recognizer.operation_timeout == 8
 
 
+def test_microphone_calibration_caps_a_noisy_threshold(monkeypatch):
+    recognizer = MagicMock()
+    recognizer.energy_threshold = 2500
+    recognizer.adjust_for_ambient_noise.side_effect = (
+        lambda _source, duration: setattr(recognizer, "energy_threshold", 2500)
+    )
+    monkeypatch.setattr(voice_assistant, "_recognizer", recognizer)
+    monkeypatch.setattr(voice_assistant, "_microphone_calibrated", False)
+    monkeypatch.setattr(
+        voice_assistant, "_audio_device_inventory",
+        lambda: {"inputs": [{"index": 4, "name": "Laptop Microphone"}], "outputs": []},
+    )
+    monkeypatch.setattr(
+        voice_assistant, "_microphone_device_candidates", lambda _inventory: [4]
+    )
+    monkeypatch.setattr(
+        voice_assistant.sr, "Microphone", lambda **kwargs: FakeMicrophone()
+    )
+
+    result = voice_assistant.calibrate_microphone()
+
+    assert result["device_index"] == 4
+    assert result["energy_threshold"] == 900
+    assert voice_assistant._microphone_calibrated is True
+
+
+def test_online_mode_still_warms_local_transcription_first(monkeypatch):
+    monkeypatch.setattr(voice_assistant, "SPEECH_RECOGNITION_MODE", "online")
+    expected = {"model": "small", "device": "cuda", "compute_type": "float16", "mode": "online"}
+    monkeypatch.setattr(
+        voice_assistant, "_warmup_cached_offline_model", lambda: expected
+    )
+
+    assert voice_assistant.warmup_offline_recognition() == expected
+
+
 def test_listen_reports_no_speech(monkeypatch):
     recognizer = MagicMock()
     recognizer.listen.side_effect = sr.WaitTimeoutError()

@@ -28,10 +28,11 @@ def configure_storage() -> Path:
         "TRANSFORMERS_CACHE": root / "cache" / "huggingface" / "transformers",
         "TORCH_HOME": root / "cache" / "torch",
         "XDG_CACHE_HOME": root / "cache" / "xdg",
-        "OLLAMA_MODELS": root / "models" / "ollama",
         "TEMP": root / "temp",
         "TMP": root / "temp",
     }
+    # Ollama is separately installed; preserve its normal Windows model location.
+    os.environ.pop("OLLAMA_MODELS", None)
     for name, value in paths.items():
         os.environ[name] = str(value)
     for value in paths.values():

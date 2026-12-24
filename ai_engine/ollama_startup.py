@@ -58,7 +58,7 @@ def ensure_ollama(timeout: float = 15) -> bool:
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     creationflags=creation_flags,
-                    # Keep Ollama models under D:\\ALFRED\\data\\models\\ollama.
+                    # Keep Ollama in its normal Windows-managed storage location.
                     env=os.environ.copy(),
                 )
             except OSError:

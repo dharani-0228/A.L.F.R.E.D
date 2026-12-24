@@ -5,6 +5,37 @@
 The long-term vision is to combine a personal assistant, a computer-automation
 agent, and a privacy-conscious digital twin.
 
+## ALFRED data storage
+
+ALFRED-owned runtime data is stored under the project folder by default:
+
+- `data/voice_profile.json` — local speaker embedding (not raw recordings).
+- `data/models/speaker-verification/` — local speaker model.
+- `data/cache/huggingface/` — offline Whisper and Hugging Face model downloads.
+- `data/cache/torch/` — PyTorch cache.
+- `data/models/ollama/` — models for an Ollama server started by ALFRED.
+- `data/temp/` — ALFRED temporary audio and working files.
+- `logs/alfred.log` — rotating diagnostic logs.
+- `memory/alfred_memory.db` — ALFRED long-term memory.
+- `.env` — local configuration and API credentials.
+
+The storage bootstrap redirects Hugging Face, Transformers, Torch, temporary
+files and ALFRED-launched Ollama storage into the repository's `data/` folder.
+Set `ALFRED_DATA_DIR` only if you intentionally want another ALFRED-owned
+data folder.
+
+**Important:** Ollama is a separately installed application. ALFRED can set
+`OLLAMA_MODELS` when it starts its own Ollama server, but it cannot change the
+storage directory of an Ollama server that was already running before ALFRED
+started. Stop the existing Ollama server before launching ALFRED if you want
+the new model directory to take effect. Existing models in the old Ollama
+directory are not automatically moved or deleted; migrate them only after
+checking both paths and available disk space.
+
+Python itself, installed packages, Windows audio drivers, and the separately
+installed Ollama application remain managed by Windows and their installers;
+ALFRED does not relocate system software into the repository.
+
 ## Current architecture
 
 - Hybrid AI: local NVIDIA Nemotron 3 Nano 4B through Ollama and cloud AI through Groq.

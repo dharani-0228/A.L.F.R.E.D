@@ -61,14 +61,17 @@ The terminal interface is also available with `python main.py`.
 Install only the features you want to use:
 
 ```powershell
-# Voice input and local system speech output
+# Voice input, local speech output, and speaker verification
 python -m pip install -r requirements-voice.txt
+```
+
 Speech output uses the stable pyttsx3 2.98 release. ALFRED pins this
 version because pyttsx3 2.99 has a reported Windows SAPI5 issue where the first
 utterance plays but later replies may be silently skipped. After updating the
 repository, install the updated voice requirements so the compatible version
 replaces any previously installed 2.99 copy.
 
+```powershell
 # Download/cache the default Whisper base model for future offline use
 python voice_test.py --prepare-offline
 
@@ -114,7 +117,7 @@ speaker-match threshold, use `ALFRED_WAKE_WORD` and
 
 For enrollment, run `python voice_test.py --enroll-voice` and record five
 natural 3-5 second samples. ALFRED stores only the speaker embedding in
-`%LOCALAPPDATA%\\ALFRED\\voice_profile.json`; raw recordings are not saved.
+`%LOCALAPPDATA%\ALFRED\voice_profile.json`; raw recordings are not saved.
 The speaker model is downloaded once and stored locally. Voice matching is a
 best-effort safeguard against other nearby speakers, not a guarantee against
 replayed or synthetic recordings.
@@ -176,8 +179,10 @@ files, folders, and visible windows. Examples include `open calculator`,
 `open folder Downloads`, `close calculator`, and `close folder Downloads`.
 Both typed and spoken commands use the same command processor; use `help` to
 list them. Type `voice on` or `voice off` in either interface to control
-hands-free input. Offline mode keeps microphone audio and speech output on the
-computer. Google receives audio only when
+hands-free input. Desktop voice mode always keeps wake-word detection, command
+transcription, and speaker verification local; the recognised command text then
+follows the selected AI routing mode. The standalone `voice_test.py` microphone
+transcription test can use Google's recogniser when
 `ALFRED_SPEECH_RECOGNITION=auto` or `online` is explicitly selected.
 
 Close requests use normal Windows window-close behaviour. ALFRED matches

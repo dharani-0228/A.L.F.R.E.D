@@ -38,3 +38,7 @@ def configure_storage() -> Path:
         Path(value).mkdir(parents=True, exist_ok=True)
     tempfile.tempdir = str(root / "temp")
     return root
+
+
+# Apply storage locations as soon as the bootstrap module is imported.
+configure_storage()

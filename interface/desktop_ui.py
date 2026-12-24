@@ -401,6 +401,9 @@ class AlfredDesktopApp:
         callbacks, self._boot_callbacks = self._boot_callbacks, []
         for callback in callbacks:
             self.root.after(900, callback)
+        # Keep the wake-word listener available from startup, including while
+        # the user works with the compact orb or another application.
+        self.root.after(1200, lambda: self._start_voice_mode(announce=False))
 
     # ------------------------------------------------------------------
     # Floating orb and quick panel
@@ -1334,8 +1337,12 @@ class AlfredDesktopApp:
             logging.getLogger(__name__).exception("GUI message processing failed")
             self.messages.put(("error", f"{type(error).__name__}: {error}"))
 
-    def _start_voice_mode(self):
-        """Listen locally for the wake word and accept only the enrolled speaker."""
+    def _start_voice_mode(self, *, announce=True):
+        """Listen locally for the wake word and accept only the enrolled speaker.
+
+        Startup listening skips the spoken activation delay; explicit voice-on
+        commands keep the microphone paused until their confirmation finishes.
+        """
         current_thread = getattr(self, "_voice_thread", None)
         if getattr(self, "_voice_enabled", False) and current_thread is not None and current_thread.is_alive():
             return "Voice mode is already active."
@@ -1363,8 +1370,12 @@ class AlfredDesktopApp:
 
         self._voice_stop = threading.Event()
         self._voice_pause = threading.Event()
-        # Delay capture until ALFRED's activation announcement has finished.
-        self._voice_pause.set()
+        # Explicit activation waits for its spoken confirmation. Automatic
+        # startup enters local wake-word standby immediately.
+        if announce:
+            self._voice_pause.set()
+        else:
+            self._voice_pause.clear()
         self._voice_enabled = True
         stop_event = self._voice_stop
         pause_event = self._voice_pause

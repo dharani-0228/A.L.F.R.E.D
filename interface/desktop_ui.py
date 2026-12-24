@@ -1361,11 +1361,14 @@ class AlfredDesktopApp:
             )
 
         if not voice_profile_is_ready():
-            return (
-                "Voice protection is not enrolled yet. Run "
-                "'python voice_test.py --enroll-voice' once from the ALFRED folder, "
-                "then enable voice mode again."
+            message = (
+                "Voice protection is not enrolled. In the ALFRED PowerShell window, "
+                "run: python voice_test.py --enroll-voice. Record the five samples "
+                "using your normal voice. Voice listening will start automatically "
+                "the next time ALFRED opens."
             )
+            self.messages.put(("voice_setup_required", message))
+            return message
 
         self._voice_stop = threading.Event()
         self._voice_pause = threading.Event()
@@ -1445,8 +1448,8 @@ class AlfredDesktopApp:
         )
         self._voice_thread.start()
         return (
-            f"Voice mode activated. Say '{WAKE_WORD.upper()}' followed by your command. "
-            "ALFRED verifies your enrolled voice locally; other speakers are ignored."
+            "Voice mode activated. Speak normally; you do not need to say ALFRED first. "
+            "Your voice is checked locally before each command is accepted."
         )
 
     def _stop_voice_mode(self):
@@ -1671,6 +1674,14 @@ class AlfredDesktopApp:
                 if kind == "exit_requested":
                     self._quit_app()
                     return
+
+                if kind == "voice_setup_required":
+                    self._voice_enabled = False
+                    self._set_voice_state("off")
+                    self._append_message("VOICE SETUP", str(message), "alert")
+                    self.status.set("VOICE SETUP REQUIRED")
+                    self._flash_alert()
+                    continue
 
                 if kind == "voice_status":
                     self.status.set(str(message))

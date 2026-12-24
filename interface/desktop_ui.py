@@ -1335,20 +1335,37 @@ class AlfredDesktopApp:
             self.messages.put(("error", f"{type(error).__name__}: {error}"))
 
     def _start_voice_mode(self):
-        """Listen in a worker thread; Tk is only touched by the message poller."""
+        """Listen locally for the wake word, verify the speaker, then accept commands."""
         current_thread = getattr(self, "_voice_thread", None)
         if getattr(self, "_voice_enabled", False) and current_thread is not None and current_thread.is_alive():
             return "Voice mode is already active."
 
         try:
             from interface.voice_assistant import (
-                listen, VoiceInputError, SPEECH_RECOGNITION_MODE,
+                listen,
+                VoiceInputError,
+                WAKE_WORD,
+                PHRASE_TIME_LIMIT,
+                extract_wake_command,
+                combine_audio_segments,
                 warmup_offline_recognition,
+            )
+            from interface.voice_security import (
+                voice_profile_is_ready,
+                warmup_speaker_verification,
+                verify_speaker,
             )
         except ImportError:
             return (
                 "Voice support is not installed. Run: "
                 "python -m pip install -r requirements-voice.txt"
+            )
+
+        if not voice_profile_is_ready():
+            return (
+                "Voice protection is not enrolled yet. Run "
+                "'python voice_test.py --enroll-voice' once from the ALFRED folder, "
+                "then enable voice mode again."
             )
 
         self._voice_stop = threading.Event()
@@ -1360,45 +1377,42 @@ class AlfredDesktopApp:
         pause_event = self._voice_pause
         self.messages.put((
             "voice_status",
-            "VOICE MODE ACTIVE · Speak naturally. ALFRED pauses the microphone while replying.",
+            f"VOICE MODE · LOCAL STANDBY · SAY '{WAKE_WORD.upper()}' TO SPEAK",
         ))
         self.messages.put(("voice_state", "listening"))
 
         def listen_loop():
-            service_warning_sent = False
-            # Load and prime the local model before opening the microphone. This
-            # keeps the first spoken command from paying model-load latency.
-            if SPEECH_RECOGNITION_MODE != "online":
+            try:
                 self.messages.put((
                     "voice_status",
-                    "VOICE MODE · PREPARING LOCAL SPEECH RECOGNITION",
+                    "VOICE MODE · PREPARING LOCAL SPEECH AND SPEAKER MODELS",
                 ))
-                try:
-                    model_info = warmup_offline_recognition()
+                # Wake-word recognition and speaker verification are always local,
+                # even if optional online transcription is configured elsewhere.
+                model_info = warmup_offline_recognition()
+                warmup_speaker_verification()
+                self.messages.put((
+                    "voice_status",
+                    "VOICE MODE ACTIVE · LOCAL WAKE WORD + VOICE VERIFICATION "
+                    f"({model_info['device'].upper()} · {model_info['model']})",
+                ))
+            except Exception as error:
+                if not stop_event.is_set():
                     self.messages.put((
-                        "voice_status",
-                        "VOICE MODE ACTIVE · OFFLINE TRANSCRIPTION "
-                        f"({model_info['device'].upper()} · {model_info['model']})",
+                        "voice_error",
+                        f"Local voice protection could not start: {error}",
                     ))
-                except VoiceInputError as error:
-                    if SPEECH_RECOGNITION_MODE == "offline":
-                        if not stop_event.is_set():
-                            self.messages.put(("voice_error", str(error)))
-                        self.messages.put(("voice_stopped", None))
-                        return
-                    # Auto mode can still use online recognition when its
-                    # optional offline fallback model has not been prepared.
-                    self.messages.put((
-                        "voice_status",
-                        "VOICE MODE ACTIVE · ONLINE FIRST (LOCAL FALLBACK NOT PREPARED)",
-                    ))
+                self.messages.put(("voice_stopped", None))
+                return
 
             while not stop_event.is_set():
                 if pause_event.is_set():
                     stop_event.wait(0.1)
                     continue
                 try:
-                    phrase = listen(feedback=False)
+                    phrase, wake_audio = listen(
+                        feedback=False, include_audio=True, local_only=True
+                    )
                 except VoiceInputError as error:
                     reason = str(error).casefold()
                     if (
@@ -1407,29 +1421,79 @@ class AlfredDesktopApp:
                         or "couldn't detect any words" in reason
                     ):
                         continue
-                    if "speech recognition is unavailable" in reason:
-                        if not service_warning_sent:
-                            self.messages.put((
-                                "voice_status",
-                                "VOICE MODE · Speech service unavailable; retrying shortly.",
-                            ))
-                            service_warning_sent = True
-                        stop_event.wait(3)
-                        continue
                     if not stop_event.is_set():
                         self.messages.put(("voice_error", str(error)))
                     break
                 except Exception as error:
                     if not stop_event.is_set():
-                        self.messages.put(("voice_error", f"{type(error).__name__}: {error}"))
+                        self.messages.put((
+                            "voice_error", f"{type(error).__name__}: {error}"
+                        ))
                     break
 
                 if stop_event.is_set() or not phrase:
                     continue
-                service_warning_sent = False
+
+                # No command is accepted unless the transcript starts with the
+                # configured wake word (ALFRED by default).
+                command = extract_wake_command(phrase)
+                if command is None:
+                    continue
+
+                audio_segments = [wake_audio]
+                if not command:
+                    self.messages.put((
+                        "voice_status",
+                        "WAKE WORD DETECTED · SPEAK YOUR COMMAND",
+                    ))
+                    try:
+                        next_phrase, command_audio = listen(
+                            timeout=8,
+                            phrase_time_limit=PHRASE_TIME_LIMIT,
+                            feedback=False,
+                            include_audio=True,
+                            local_only=True,
+                        )
+                    except VoiceInputError:
+                        continue
+                    audio_segments.append(command_audio)
+                    command = extract_wake_command(next_phrase)
+                    if command is None:
+                        command = next_phrase.strip()
+
+                if not command:
+                    continue
+
+                try:
+                    verification_audio = combine_audio_segments(*audio_segments)
+                    accepted, score = verify_speaker(verification_audio)
+                except Exception as error:
+                    logging.getLogger(__name__).warning(
+                        "Local speaker verification failed closed (%s)",
+                        type(error).__name__,
+                        exc_info=True,
+                    )
+                    self.messages.put((
+                        "voice_status",
+                        "VOICE GATE · COULD NOT VERIFY SPEAKER · COMMAND IGNORED",
+                    ))
+                    continue
+
+                if not accepted:
+                    logging.getLogger(__name__).info(
+                        "Rejected wake-word command because speaker verification did not match "
+                        "(similarity=%.3f).",
+                        score,
+                    )
+                    self.messages.put((
+                        "voice_status",
+                        "VOICE GATE · SPEAKER NOT RECOGNIZED · COMMAND IGNORED",
+                    ))
+                    continue
+
                 pause_event.set()
                 self.messages.put(("voice_state", "processing"))
-                self.messages.put(("voice_input", phrase))
+                self.messages.put(("voice_input", command))
 
             self.messages.put(("voice_stopped", None))
 
@@ -1439,19 +1503,9 @@ class AlfredDesktopApp:
             daemon=True,
         )
         self._voice_thread.start()
-        if SPEECH_RECOGNITION_MODE == "offline":
-            return (
-                "Voice mode activated. Speech is recognised locally on this computer; "
-                "spoken replies also use the local system voice."
-            )
-        if SPEECH_RECOGNITION_MODE == "auto":
-            return (
-                "Voice mode activated. ALFRED uses online recognition when available "
-                "and falls back to local speech recognition."
-            )
         return (
-            "Voice mode activated. Online speech recognition is enabled; "
-            "spoken replies use the local system voice."
+            f"Voice mode activated. Say '{WAKE_WORD.upper()}' followed by your command. "
+            "ALFRED verifies your enrolled voice locally; other speakers are ignored."
         )
 
     def _stop_voice_mode(self):

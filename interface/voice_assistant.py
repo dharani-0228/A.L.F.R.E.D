@@ -548,12 +548,14 @@ def _play_wave_file_on_device(path: Path, device: dict[str, Any]) -> None:
         for offset in range(0, len(raw), chunk_bytes):
             stream.write(raw[offset:offset + chunk_bytes])
     finally:
-        if stream is not None:
-            try:
-                stream.stop_stream()
-            finally:
-                stream.close()
-        player.terminate()
+        try:
+            if stream is not None:
+                try:
+                    stream.stop_stream()
+                finally:
+                    stream.close()
+        finally:
+            player.terminate()
 
 
 def _speak_using_selected_output(engine, text: str) -> None:

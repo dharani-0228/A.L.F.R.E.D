@@ -83,12 +83,12 @@ def main():
         print("No input devices could be enumerated; ALFRED will try the Windows default.")
 
     speakers = status.get("speakers", [])
-    default_speaker = status.get("default_speaker") or {}
+    selected_speaker = status.get("selected_speaker") or status.get("default_speaker") or {}
     print("\nAvailable playback devices:")
     if speakers:
         for device in speakers:
             index, name = device["index"], device["name"]
-            selected = "  < WINDOWS DEFAULT OUTPUT >" if index == default_speaker.get("index") else ""
+            selected = "  < ALFRED WILL USE THIS >" if index == selected_speaker.get("index") else ""
             print(f"  [{index}] {name}{selected}")
     else:
         print("No output devices could be enumerated; local speech uses the Windows default.")

@@ -388,6 +388,60 @@ def audio_device_status() -> dict[str, Any]:
     }
 
 
+def calibrate_microphone() -> dict[str, Any]:
+    """Calibrate the selected input before ALFRED announces that it is listening."""
+    global _microphone_calibrated, _last_microphone_device_index
+
+    inventory = _audio_device_inventory()
+    candidates = _microphone_device_candidates(inventory)
+    last_error: Exception | None = None
+
+    with _microphone_lock:
+        for device_index in candidates:
+            if device_index != _last_microphone_device_index:
+                _microphone_calibrated = False
+            try:
+                with sr.Microphone(device_index=device_index) as source:
+                    _recognizer.adjust_for_ambient_noise(
+                        source, duration=AMBIENT_CALIBRATION_SECONDS
+                    )
+                    measured = getattr(_recognizer, "energy_threshold", 100)
+                    if isinstance(measured, (int, float)):
+                        _recognizer.energy_threshold = min(900, max(100, measured))
+                _microphone_calibrated = True
+                _last_microphone_device_index = device_index
+                device_name = next(
+                    (item["name"] for item in inventory["inputs"]
+                     if item["index"] == device_index),
+                    "Windows default microphone",
+                )
+                logging.getLogger(__name__).info(
+                    "Microphone pre-calibrated (device=%s, energy_threshold=%.1f).",
+                    device_name,
+                    float(getattr(_recognizer, "energy_threshold", 100)),
+                )
+                return {
+                    "device_index": device_index,
+                    "device_name": device_name,
+                    "energy_threshold": float(
+                        getattr(_recognizer, "energy_threshold", 100)
+                    ),
+                }
+            except (OSError, AttributeError, AssertionError, TypeError, ValueError) as exc:
+                last_error = exc
+                _microphone_calibrated = False
+                logging.getLogger(__name__).warning(
+                    "Could not calibrate microphone %s; trying the next input.",
+                    device_index if device_index is not None else "Windows default",
+                    exc_info=True,
+                )
+
+    raise VoiceInputError(
+        "ALFRED could not calibrate an available microphone. Check Windows Sound > Input "
+        "and reconnect your microphone or headset."
+    ) from last_error
+
+
 def _capture_audio(
     timeout: float,
     phrase_time_limit: float,
@@ -1043,6 +1097,10 @@ def warmup_verified_voice() -> dict[str, Any]:
         )
     model_info = warmup_offline_recognition()
     warmup_speaker_verification()
+    # Calibrate in the preparation phase, before the orb reports LISTENING.
+    # This prevents the first spoken command from being mistaken for room noise.
+    microphone_info = calibrate_microphone()
+    model_info["microphone"] = microphone_info["device_name"]
     return model_info
 
 

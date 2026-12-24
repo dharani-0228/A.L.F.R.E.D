@@ -972,7 +972,7 @@ def voice_profile_is_ready() -> bool:
 
 
 def warmup_verified_voice() -> dict[str, Any]:
-    """Load local transcription and speaker models before enabling wake-word mode."""
+    """Load local transcription and speaker models before hands-free listening starts."""
     from interface.voice_security import warmup_speaker_verification
 
     if not voice_profile_is_ready():

@@ -123,9 +123,11 @@ def _embedding_from_audio(audio):
     import numpy as np
 
     extractor = _get_extractor()
-    raw = audio.get_raw_data(convert_width=2)
+    # Use the speaker model's 16 kHz input format even when a Bluetooth
+    # hands-free microphone captures at 8 kHz.
+    raw = audio.get_raw_data(convert_rate=16000, convert_width=2)
     samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
-    sample_rate = int(getattr(audio, "sample_rate", 0) or 0)
+    sample_rate = 16000
     duration = len(samples) / max(sample_rate, 1)
     if sample_rate <= 0 or duration < 1.2:
         raise ValueError("The voice sample is too short for reliable speaker verification.")

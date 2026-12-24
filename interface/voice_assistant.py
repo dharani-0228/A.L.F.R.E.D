@@ -16,7 +16,7 @@ import threading
 import time
 import wave
 from array import array
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import pyttsx3
@@ -60,7 +60,12 @@ if SPEECH_RECOGNITION_MODE not in {"offline", "auto", "online"}:
         SPEECH_RECOGNITION_MODE,
     )
     SPEECH_RECOGNITION_MODE = "offline"
-OFFLINE_STT_MODEL_NAME = os.getenv("ALFRED_OFFLINE_STT_MODEL", "base").strip() or "base"
+# Upgrade the old default automatically: small is more accurate for Indian English
+# while remaining practical on the user's RTX-class GPU / 16 GB system.
+_configured_stt_model = os.getenv("ALFRED_OFFLINE_STT_MODEL", "small").strip().casefold()
+OFFLINE_STT_MODEL_NAME = "small" if _configured_stt_model in {"", "base"} else _configured_stt_model
+OFFLINE_BEAM_SIZE = 5
+OFFLINE_VAD_THRESHOLD = 0.38
 OFFLINE_STT_DEVICE = os.getenv("ALFRED_OFFLINE_STT_DEVICE", "auto").strip().casefold()
 # Generic endpoint labels used by Windows for Bluetooth and other headsets.
 # No manufacturer or individual headset model is required.
@@ -74,18 +79,18 @@ WAKE_WORD = os.getenv("ALFRED_WAKE_WORD", "alfred").strip().casefold() or "alfre
 LISTEN_TIMEOUT = 3
 PHRASE_TIME_LIMIT = 12
 AMBIENT_CALIBRATION_SECONDS = 1.0
-SPEECH_ENERGY_RATIO = 1.5
+SPEECH_ENERGY_RATIO = 1.35
 QUIET_AUDIO_TARGET_PEAK = 12000
 QUIET_AUDIO_MAX_GAIN = 3.0
 SPEECH_OUTPUT_TIMEOUT = 120
 
 _recognizer = sr.Recognizer()
 _recognizer.dynamic_energy_threshold = True
-_recognizer.dynamic_energy_adjustment_damping = 0.15
+_recognizer.dynamic_energy_adjustment_damping = 0.10
 _recognizer.dynamic_energy_ratio = SPEECH_ENERGY_RATIO
 _recognizer.energy_threshold = 180
-_recognizer.pause_threshold = 0.75
-_recognizer.non_speaking_duration = 0.35
+_recognizer.pause_threshold = 0.58
+_recognizer.non_speaking_duration = 0.30
 _recognizer.operation_timeout = 8
 
 _microphone_calibrated = False
@@ -410,7 +415,16 @@ def _capture_audio(
                         )
                         calibrated_threshold = getattr(_recognizer, "energy_threshold", 100)
                         if isinstance(calibrated_threshold, (int, float)):
-                            _recognizer.energy_threshold = max(100, calibrated_threshold)
+                            # Avoid a noisy one-second sample setting an unusably
+                            # high threshold, while retaining dynamic adaptation.
+                            _recognizer.energy_threshold = min(
+                                900, max(100, calibrated_threshold)
+                            )
+                        logging.getLogger(__name__).info(
+                            "Microphone calibrated (device=%s, energy_threshold=%.1f).",
+                            device_index if device_index is not None else "Windows default",
+                            float(getattr(_recognizer, "energy_threshold", 100)),
+                        )
                         _microphone_calibrated = True
                     audio = _recognizer.listen(
                         source, timeout=timeout, phrase_time_limit=phrase_time_limit
@@ -506,7 +520,11 @@ def _resample_pcm(raw: bytes, channels: int, source_rate: int, target_rate: int)
         return raw
 
 
-def _play_wave_file_on_device(path: Path, device: dict[str, Any]) -> None:
+def _play_wave_file_on_device(
+    path: Path,
+    device: dict[str, Any],
+    interrupt_event: threading.Event | None = None,
+) -> None:
     """Play local speech through a specific output, adapting to TWS audio formats."""
     pyaudio = sr.Microphone.get_pyaudio()
     player = pyaudio.PyAudio()
@@ -551,6 +569,8 @@ def _play_wave_file_on_device(path: Path, device: dict[str, Any]) -> None:
         )
         chunk_bytes = 8192
         for offset in range(0, len(raw), chunk_bytes):
+            if interrupt_event is not None and interrupt_event.is_set():
+                break
             stream.write(raw[offset:offset + chunk_bytes])
     finally:
         try:
@@ -563,31 +583,67 @@ def _play_wave_file_on_device(path: Path, device: dict[str, Any]) -> None:
             player.terminate()
 
 
-def _speak_using_selected_output(engine, text: str) -> None:
-    """Use a connected headset output even if Windows keeps laptop speakers default."""
+def _speak_engine_interruptibly(
+    engine,
+    text: str,
+    interrupt_event: threading.Event | None = None,
+) -> bool:
+    """Run pyttsx3's event loop on its owning COM thread and allow barge-in."""
+    engine.say(text)
+    if interrupt_event is not None and interrupt_event.is_set():
+        engine.stop()
+        return True
+
+    # Pump SAPI events on the engine's own thread. This keeps COM thread-safe
+    # while checking for a user interruption between short event-loop ticks.
+    engine.startLoop(False)
+    interrupted = False
+    try:
+        while engine.isBusy():
+            if interrupt_event is not None and interrupt_event.is_set():
+                interrupted = True
+                engine.stop()
+                break
+            engine.iterate()
+            time.sleep(0.01)
+    finally:
+        try:
+            engine.endLoop()
+        except RuntimeError:
+            logging.getLogger(__name__).debug(
+                "Speech event loop was already stopped.", exc_info=True
+            )
+    return interrupted
+
+
+def _speak_using_selected_output(
+    engine,
+    text: str,
+    interrupt_event: threading.Event | None = None,
+) -> bool:
+    """Speak through the selected local output and stop promptly on barge-in."""
     inventory = _audio_device_inventory()
     selected = _speaker_device_candidates(inventory)
     if not selected:
-        engine.say(text)
-        engine.runAndWait()
-        return
+        return _speak_engine_interruptibly(engine, text, interrupt_event)
 
     chosen = selected[0]
     default_output = inventory.get("default_output") or {}
     chosen_index = chosen.get("index")
     if chosen_index is None or chosen_index == default_output.get("index"):
-        engine.say(text)
-        engine.runAndWait()
-        return
+        return _speak_engine_interruptibly(engine, text, interrupt_event)
 
     try:
         with tempfile.TemporaryDirectory(prefix="alfred-speech-") as folder:
             wav_path = Path(folder) / "reply.wav"
             engine.save_to_file(text, str(wav_path))
             engine.runAndWait()
+            if interrupt_event is not None and interrupt_event.is_set():
+                return True
             if not wav_path.is_file() or wav_path.stat().st_size < 44:
                 raise RuntimeError("The speech engine did not create an audio file.")
-            _play_wave_file_on_device(wav_path, chosen)
+            _play_wave_file_on_device(wav_path, chosen, interrupt_event)
+            return bool(interrupt_event is not None and interrupt_event.is_set())
     except Exception as error:
         logging.getLogger(__name__).warning(
             "Direct headset playback failed; falling back to the Windows default speaker (%s).",
@@ -598,8 +654,7 @@ def _speak_using_selected_output(engine, text: str) -> None:
             engine.stop()
         except Exception:
             pass
-        engine.say(text)
-        engine.runAndWait()
+        _speak_engine_interruptibly(engine, text, interrupt_event)
 
 
 @dataclass
@@ -607,6 +662,7 @@ class _SpeechJob:
     text: str
     completed: threading.Event
     error: Exception | None = None
+    cancelled: threading.Event = field(default_factory=threading.Event)
 
 
 def reset_microphone_calibration() -> None:
@@ -747,15 +803,20 @@ def _warmup_cached_offline_model() -> dict[str, str]:
                 silence,
                 language=None if SPEECH_LANGUAGE.casefold() == "auto"
                 else SPEECH_LANGUAGE.split("-", 1)[0].casefold(),
-                beam_size=1,
-                best_of=1,
+                beam_size=OFFLINE_BEAM_SIZE,
                 temperature=0.0,
                 condition_on_previous_text=False,
+                initial_prompt=(
+                    "Transcribe the spoken Indian English exactly. Preserve "
+                    "application names, commands, file names and technical terms. "
+                    "Do not add words that were not spoken."
+                ),
                 vad_filter=True,
                 vad_parameters={
-                    "threshold": 0.5,
-                    "min_speech_duration_ms": 150,
-                    "min_silence_duration_ms": 300,
+                    "threshold": OFFLINE_VAD_THRESHOLD,
+                    "min_speech_duration_ms": 120,
+                    "min_silence_duration_ms": 420,
+                    "speech_pad_ms": 180,
                 },
                 without_timestamps=True,
             )
@@ -1137,6 +1198,8 @@ class SpeechOutput:
         self._ready = threading.Event()
         self._startup_error: Exception | None = None
         self._closed = False
+        self._active_job_lock = threading.Lock()
+        self._active_job: _SpeechJob | None = None
         self._output_device_name: str | None = None
         self._last_output_check = 0.0
         self._thread = threading.Thread(
@@ -1222,7 +1285,18 @@ class SpeechOutput:
                     self._output_device_name or "Windows default",
                 )
                 try:
-                    _speak_using_selected_output(engine, job.text)
+                    interrupted = _speak_using_selected_output(
+                        engine, job.text, job.cancelled
+                    )
+                    if interrupted or job.cancelled.is_set():
+                        logging.getLogger(__name__).info(
+                            "Local speech playback interrupted by a new user command."
+                        )
+                    else:
+                        logging.getLogger(__name__).info(
+                            "Local speech playback completed (elapsed=%.2fs)",
+                            time.perf_counter() - playback_started,
+                        )
                 except Exception as first_error:
                     # A headset can disappear while a phrase is queued. Rebuild
                     # SAPI once on this same thread to bind to the new endpoint.
@@ -1238,16 +1312,23 @@ class SpeechOutput:
                         pass
                     engine = replacement
                     self._output_device_name = default_speaker_name()
-                    engine.say(job.text)
-                    engine.runAndWait()
-                logging.getLogger(__name__).info(
-                    "Local speech playback completed (elapsed=%.2fs)",
-                    time.perf_counter() - playback_started,
-                )
+                    _speak_engine_interruptibly(engine, job.text, job.cancelled)
+                if job.cancelled.is_set():
+                    logging.getLogger(__name__).info(
+                        "Local speech playback interrupted by a new user command."
+                    )
+                else:
+                    logging.getLogger(__name__).info(
+                        "Local speech playback completed (elapsed=%.2fs)",
+                        time.perf_counter() - playback_started,
+                    )
             except Exception as error:
                 job.error = error
                 logging.getLogger(__name__).exception("Local speech playback failed")
             finally:
+                with self._active_job_lock:
+                    if self._active_job is job:
+                        self._active_job = None
                 job.completed.set()
 
         try:
@@ -1266,7 +1347,9 @@ class SpeechOutput:
             raise RuntimeError("ALFRED's local speech worker is not running.")
 
         job = _SpeechJob(message, threading.Event())
-        self._jobs.put(job)
+        with self._active_job_lock:
+            self._active_job = job
+            self._jobs.put(job)
         if not job.completed.wait(timeout):
             raise RuntimeError(
                 "ALFRED's speech output timed out. Check the Windows output device "
@@ -1276,6 +1359,15 @@ class SpeechOutput:
             raise RuntimeError(
                 f"ALFRED could not play the spoken reply: {job.error}"
             ) from job.error
+
+    def interrupt(self) -> bool:
+        """Request interruption of the current utterance without crossing COM threads."""
+        with self._active_job_lock:
+            job = self._active_job
+        if job is None or job.completed.is_set():
+            return False
+        job.cancelled.set()
+        return True
 
     def close(self, timeout: float = 2) -> None:
         """Ask the daemon worker to release its local speech engine."""
@@ -1294,6 +1386,12 @@ def _get_speech_output() -> SpeechOutput:
             _speech_output = SpeechOutput()
         return _speech_output
 
+
+
+def interrupt_speech() -> bool:
+    """Interrupt current local speech; safe to call from the GUI thread."""
+    worker = _speech_output
+    return bool(worker is not None and worker.interrupt())
 
 
 def prepare_speech_text(message: str) -> str:

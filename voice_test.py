@@ -20,8 +20,9 @@ def main():
 
         print("ALFRED LOCAL VOICE ENROLLMENT")
         print("Record five short samples of your normal speaking voice.")
-        print("Use the same laptop microphone or TWS you expect ALFRED to use.")
-        print("Speak naturally for about 3-5 seconds; do not shout.")
+        print("Use the currently selected input device and speak naturally for 3-5 seconds.")
+        print("For laptop + TWS use, repeat enrollment once with the other audio setup connected.")
+        print("ALFRED merges the new samples into the same local profile; do not shout.")
         print("Your recordings are processed in memory and are not saved.")
         samples = []
         for number in range(1, 6):

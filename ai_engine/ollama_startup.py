@@ -58,6 +58,8 @@ def ensure_ollama(timeout: float = 15) -> bool:
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     creationflags=creation_flags,
+                    # Keep Ollama models under D:\\ALFRED\\data\\models\\ollama.
+                    env=os.environ.copy(),
                 )
             except OSError:
                 logging.exception("Could not start the Ollama server.")

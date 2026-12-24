@@ -161,18 +161,41 @@ def enroll_voice(audio_samples: Iterable[Any], threshold: float = DEFAULT_THRESH
     _get_extractor(allow_download=False)
     embeddings = [_embedding_from_audio(audio) for audio in samples]
     averaged = np.mean(np.stack(embeddings), axis=0)
+
+    # Re-running enrollment appends samples from another connected microphone
+    # path (for example laptop mic first, then a Bluetooth TWS).
+    destination = voice_profile_path()
+    existing_count = 0
+    if destination.is_file():
+        try:
+            existing = json.loads(destination.read_text(encoding="utf-8"))
+            if existing.get("model") == MODEL_FILENAME:
+                existing_embedding = np.asarray(
+                    existing.get("embedding", []), dtype=np.float32
+                ).reshape(-1)
+                if existing_embedding.size == averaged.size:
+                    existing_count = max(1, int(existing.get("sample_count", 1)))
+                    averaged = (
+                        existing_embedding * existing_count + averaged * len(samples)
+                    ) / (existing_count + len(samples))
+        except (OSError, ValueError, TypeError, json.JSONDecodeError):
+            logging.getLogger(__name__).warning(
+                "Could not merge the previous local voice profile; creating a fresh one."
+            )
+
     norm = float(np.linalg.norm(averaged))
     if not norm:
         raise RuntimeError("Could not create a stable voice profile.")
     averaged = averaged / norm
+    total_samples = existing_count + len(samples)
 
     profile = {
         "version": 1,
         "model": MODEL_FILENAME,
         "threshold": float(threshold),
+        "sample_count": total_samples,
         "embedding": [float(value) for value in averaged.tolist()],
     }
-    destination = voice_profile_path()
     temporary = destination.with_suffix(".json.tmp")
     with temporary.open("w", encoding="utf-8") as handle:
         json.dump(profile, handle, separators=(",", ":"))

@@ -61,9 +61,9 @@ OFFLINE_STT_DEVICE = os.getenv("ALFRED_OFFLINE_STT_DEVICE", "auto").strip().case
 # No manufacturer or individual headset model is required.
 HEADSET_AUDIO_KEYWORDS = (
     "bluetooth", "hands-free", "hands free", "handsfree", "ag audio",
-    "headset", "headphone", "earbuds", "earphone", "wireless", "tws",
-    "airpods", "buds",
+    "wireless", "tws", "airpods", "buds",
 )
+HEADSET_MICROPHONE_KEYWORDS = ("headset", "earbuds", "earphone")
 BLUETOOTH_MICROPHONE_KEYWORDS = HEADSET_AUDIO_KEYWORDS
 WAKE_WORD = os.getenv("ALFRED_WAKE_WORD", "alfred").strip().casefold() or "alfred"
 LISTEN_TIMEOUT = 3
@@ -234,6 +234,10 @@ def _microphone_device_candidates(
         if int(device.get("channels", 0)) > 0
         and (
             _is_headset_audio_device(device.get("name", ""))
+            or any(
+                keyword in device.get("name", "").casefold()
+                for keyword in HEADSET_MICROPHONE_KEYWORDS
+            )
             or any(
                 _same_headset(device.get("name", ""), output.get("name", ""))
                 for output in headset_outputs

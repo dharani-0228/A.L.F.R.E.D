@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 
-import core.storage  # Configure ALFRED-owned data paths before other services load.
+import core.storage  # noqa: F401  # Configure ALFRED-owned paths before other imports.
 
 from ai_engine.ai_router import ask_ai
 from ai_engine.ollama_startup import start_background_warmup

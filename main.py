@@ -7,6 +7,10 @@ from __future__ import annotations
 
 import logging
 
+from core.storage import configure_storage
+
+configure_storage()
+
 from ai_engine.ai_router import ask_ai
 from ai_engine.ollama_startup import start_background_warmup
 from computer.app_discovery import discover_all_applications

@@ -815,6 +815,7 @@ def listen(
     *,
     feedback: bool = True,
     include_audio: bool = False,
+    local_only: bool = False,
 ) -> str | tuple[str, Any]:
     """Capture one spoken phrase and convert it to text.
 
@@ -834,7 +835,7 @@ def listen(
     boosted_audio = _boost_quiet_audio(audio)
     recognition_method = "online_google"
     try:
-        if SPEECH_RECOGNITION_MODE == "offline":
+        if local_only or SPEECH_RECOGNITION_MODE == "offline":
             recognition_method = "offline_whisper"
             recognised_text = _recognize_offline(boosted_audio)
         elif SPEECH_RECOGNITION_MODE == "online":
@@ -898,13 +899,13 @@ def extract_wake_command(transcript: str, wake_word: str = WAKE_WORD) -> str | N
     if not text or not word:
         return None
     pattern = re.compile(
-        r"^(?:hey\\s+)?" + re.escape(word) + r"(?:\\b|(?=[,.:;!?]))",
+        r"^(?:hey\s+)?" + re.escape(word) + r"(?:\b|(?=[,.:;!?]))",
         flags=re.IGNORECASE,
     )
     match = pattern.match(text)
     if not match:
         return None
-    return text[match.end():].lstrip(" \\t,.:;!?-").strip()
+    return text[match.end():].lstrip(" \t,.:;!?-").strip()
 
 
 def combine_audio_segments(*segments):

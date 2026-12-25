@@ -9,6 +9,7 @@ from __future__ import annotations
 import queue
 import re
 import threading
+import time
 
 
 def mode_notice(mode: str) -> str:
@@ -128,15 +129,22 @@ def format_memory_records(records) -> str:
 class AlfredDesktopApp:
     """ALFRED's native desktop chat and quick-action window."""
 
-    BACKGROUND = "#070b18"
-    SIDEBAR = "#0b1224"
-    PANEL = "#101a30"
-    PANEL_LIGHT = "#172640"
-    TEXT = "#f2f7ff"
-    MUTED = "#8495b3"
-    ACCENT = "#45c8ff"
-    ACCENT_DARK = "#102f4b"
-    BORDER = "#203653"
+    # HUD palette, in the spirit of a Stark Industries interface: near-black
+    # glass panels, a cyan "arc reactor" accent, and amber for the user's own
+    # lines in the transcript (so YOU/ALFRED read like two distinct channels
+    # in a comms log).
+    BACKGROUND = "#05090d"
+    SIDEBAR = "#070d14"
+    PANEL = "#09131c"
+    PANEL_LIGHT = "#102030"
+    TEXT = "#d8f6ff"
+    MUTED = "#5f8898"
+    ACCENT = "#3fe4ff"
+    ACCENT_DARK = "#0f2d3a"
+    BORDER = "#12384a"
+    AMBER = "#ffb454"
+    DANGER = "#ff6b6b"
+    MONO = "Consolas"
 
     def __init__(self, root):
         import tkinter as tk
@@ -147,6 +155,7 @@ class AlfredDesktopApp:
         self.root = root
         self.mode = tk.StringVar(value="auto")
         self.status = tk.StringVar(value="READY · LOCAL + CLOUD ROUTING")
+        self.clock_var = tk.StringVar(value="")
         self.messages = queue.Queue()
         self.busy = False
         self.zoom_level = 1.0
@@ -171,7 +180,13 @@ class AlfredDesktopApp:
         )
         self._append_message("PRIVACY", mode_notice("auto"), "system")
         self._poll_messages()
+        self._tick_clock()
         self.input.focus_set()
+
+    def _tick_clock(self):
+        """Keep the header readout showing the current time, HUD-style."""
+        self.clock_var.set(time.strftime("%H:%M:%S"))
+        self.root.after(1000, self._tick_clock)
 
     def _setup_floating_orb(self):
         """Create a small, draggable orb and its matching quick-action surface."""
@@ -230,6 +245,13 @@ class AlfredDesktopApp:
         canvas.create_oval(8, 8, 80, 80, outline="#237db2", width=1)
         canvas.create_oval(12, 12, 76, 76, outline="#174a75", width=1)
 
+        # Four dial ticks on the outer ring, amber to echo the transcript's
+        # YOU channel and give the orb a reactor-gauge feel.
+        for x1, y1, x2, y2 in (
+            (44, 4, 44, 10), (78, 44, 84, 44), (44, 78, 44, 84), (4, 44, 10, 44),
+        ):
+            canvas.create_line(x1, y1, x2, y2, fill="#ffb454", width=2)
+
         # Two broken orbital paths and a fine inner orbit.
         canvas.create_arc(
             5, 5, 83, 83, start=18, extent=112, style="arc",
@@ -284,11 +306,11 @@ class AlfredDesktopApp:
         ).place(x=104, y=25)
         tk.Label(
             top, text="YOUR PERSONAL AI", bg=self.PANEL, fg=self.MUTED,
-            font=("Segoe UI", 8, "bold"),
+            font=(self.MONO, 8, "bold"),
         ).place(x=106, y=53)
         tk.Label(
             top, text="●  READY", bg=self.PANEL, fg=self.ACCENT,
-            font=("Segoe UI", 8, "bold"),
+            font=(self.MONO, 8, "bold"),
         ).place(x=106, y=78)
         tk.Button(
             top, text="×", command=self._collapse_to_orb,
@@ -300,7 +322,7 @@ class AlfredDesktopApp:
         tk.Label(
             self._orb_panel, text="WHAT WOULD YOU LIKE TO DO?",
             bg=self.BACKGROUND, fg=self.MUTED,
-            font=("Segoe UI", 8, "bold"),
+            font=(self.MONO, 8, "bold"),
         ).place(x=24, y=137)
 
         actions = (
@@ -325,7 +347,7 @@ class AlfredDesktopApp:
             ).pack(fill="x", padx=2, pady=(7, 0))
             tk.Label(
                 card, text=detail, bg=self.PANEL, fg=self.MUTED,
-                font=("Segoe UI", 7, "bold"), anchor="w",
+                font=(self.MONO, 7, "bold"), anchor="w",
             ).pack(fill="x", padx=14, pady=(0, 4))
 
         tk.Button(
@@ -334,7 +356,7 @@ class AlfredDesktopApp:
             command=self._quit_app,
             anchor="w",
             bg=self.PANEL,
-            fg="#ffb7c2",
+            fg=self.DANGER,
             activebackground=self.PANEL_LIGHT,
             activeforeground=self.TEXT,
             relief="flat",
@@ -347,8 +369,8 @@ class AlfredDesktopApp:
         tk.Label(
             self._orb_panel,
             text="LOCAL-FIRST  ·  RIGHT-CLICK THE ORB FOR OPTIONS",
-            bg=self.BACKGROUND, fg="#6f83a5",
-            font=("Segoe UI", 7, "bold"),
+            bg=self.BACKGROUND, fg=self.MUTED,
+            font=(self.MONO, 7, "bold"),
         ).place(x=24, y=430)
 
         self._panel_drag_start = None
@@ -607,9 +629,13 @@ class AlfredDesktopApp:
             highlightthickness=0,
         )
         brand_mark.pack(side="left", padx=(0, 10))
-        brand_mark.create_oval(2, 2, 40, 40, outline="#247db5", width=2)
-        brand_mark.create_oval(8, 8, 34, 34, fill="#123d66", outline="#65dfff", width=1)
-        brand_mark.create_text(21, 21, text="A", fill="#e8faff", font=("Segoe UI Semibold", 15, "bold"))
+        brand_mark.create_oval(2, 2, 40, 40, outline=self.ACCENT_DARK, width=2)
+        brand_mark.create_arc(
+            1, 1, 41, 41, start=35, extent=120, style="arc",
+            outline=self.ACCENT, width=2,
+        )
+        brand_mark.create_oval(8, 8, 34, 34, fill=self.ACCENT_DARK, outline=self.ACCENT, width=1)
+        brand_mark.create_text(21, 21, text="A", fill=self.TEXT, font=(self.MONO, 15, "bold"))
         brand_text = tk.Frame(brand, bg=self.SIDEBAR)
         brand_text.pack(side="left")
         tk.Label(
@@ -622,16 +648,16 @@ class AlfredDesktopApp:
         ).pack(anchor="w", pady=(2, 0))
 
         tk.Label(
-            sidebar, text="WORKSPACE", bg=self.SIDEBAR, fg="#607796",
-            font=("Segoe UI", 8, "bold"),
+            sidebar, text="WORKSPACE", bg=self.SIDEBAR, fg=self.MUTED,
+            font=(self.MONO, 8, "bold"),
         ).grid(row=1, column=0, sticky="w", padx=22, pady=(0, 10))
         self._sidebar_button(sidebar, "＋   New chat", self._new_chat, 2, primary=True)
         self._sidebar_button(sidebar, "▣   Understand screen", self._screen_action, 3)
         self._sidebar_button(sidebar, "▤   Saved memories", self._memory_action, 4)
 
         tk.Label(
-            sidebar, text="TOOLS", bg=self.SIDEBAR, fg="#607796",
-            font=("Segoe UI", 8, "bold"),
+            sidebar, text="TOOLS", bg=self.SIDEBAR, fg=self.MUTED,
+            font=(self.MONO, 8, "bold"),
         ).grid(row=5, column=0, sticky="w", padx=22, pady=(24, 10))
         self._sidebar_button(sidebar, "↗   Open application", self._open_app_action, 6)
         self._sidebar_button(sidebar, "⌕   Find a file", self._find_file_action, 7)
@@ -642,7 +668,7 @@ class AlfredDesktopApp:
         tk.Frame(sidebar_bottom, bg=self.BORDER, height=1).pack(fill="x", pady=(0, 12))
         tk.Label(
             sidebar_bottom, text="●  PRIVATE BY DEFAULT", bg=self.SIDEBAR,
-            fg=self.ACCENT, font=("Segoe UI", 8, "bold"),
+            fg=self.ACCENT, font=(self.MONO, 8, "bold"),
         ).pack(anchor="w")
         tk.Label(
             sidebar_bottom, text="Screen inspection stays on this device.",
@@ -663,8 +689,8 @@ class AlfredDesktopApp:
         heading = tk.Frame(header, bg=self.BACKGROUND)
         heading.grid(row=0, column=0, sticky="w")
         tk.Label(
-            heading, text="ASSISTANT WORKSPACE", bg=self.BACKGROUND,
-            fg=self.ACCENT, font=("Segoe UI", 8, "bold"),
+            heading, text="// ALFRED CORE", bg=self.BACKGROUND,
+            fg=self.ACCENT, font=(self.MONO, 9, "bold"),
         ).pack(anchor="w")
         tk.Label(
             heading, text="How can I help?", bg=self.BACKGROUND,
@@ -677,14 +703,24 @@ class AlfredDesktopApp:
 
         header_actions = tk.Frame(header, bg=self.BACKGROUND)
         header_actions.grid(row=0, column=1, sticky="e")
+        clock_box = tk.Frame(header_actions, bg=self.BACKGROUND)
+        clock_box.pack(side="left", padx=(0, 14))
+        tk.Label(
+            clock_box, textvariable=self.clock_var, bg=self.BACKGROUND,
+            fg=self.ACCENT, font=(self.MONO, 15, "bold"),
+        ).pack(anchor="e")
+        tk.Label(
+            clock_box, text="AUTO ROUTING", bg=self.BACKGROUND, fg=self.MUTED,
+            font=(self.MONO, 7, "bold"),
+        ).pack(anchor="e")
         mode_card = tk.Frame(
-            header_actions, bg=self.PANEL, highlightthickness=1,
+            header_actions, bg=self.PANEL, highlightthickness=2,
             highlightbackground=self.BORDER, padx=10, pady=7,
         )
         mode_card.pack(side="left", padx=(0, 8))
         tk.Label(
             mode_card, text="AI MODE", bg=self.PANEL, fg=self.MUTED,
-            font=("Segoe UI", 7, "bold"),
+            font=(self.MONO, 7, "bold"),
         ).pack(side="left", padx=(0, 8))
         self.mode_picker = self.ttk.Combobox(
             mode_card, textvariable=self.mode, values=("auto", "local", "cloud"),
@@ -693,15 +729,15 @@ class AlfredDesktopApp:
         self.mode_picker.pack(side="left")
         self.mode_picker.bind("<<ComboboxSelected>>", self._mode_changed)
         tk.Button(
-            header_actions, text="MINIMIZE TO ORB",
+            header_actions, text="◉ MINIMIZE TO ORB",
             command=self._collapse_to_orb,
             bg=self.PANEL, fg=self.ACCENT, activebackground=self.PANEL_LIGHT,
             activeforeground=self.TEXT, relief="flat", bd=0,
-            font=("Segoe UI", 8, "bold"), padx=12, pady=10, cursor="hand2",
+            font=(self.MONO, 8, "bold"), padx=12, pady=10, cursor="hand2",
         ).pack(side="left")
 
         chat_panel = tk.Frame(
-            main, bg=self.PANEL, highlightthickness=1,
+            main, bg=self.PANEL, highlightthickness=2,
             highlightbackground=self.BORDER,
         )
         chat_panel.grid(row=1, column=0, sticky="nsew")
@@ -729,18 +765,18 @@ class AlfredDesktopApp:
         self.transcript.configure(yscrollcommand=scrollbar.set)
         self.transcript.tag_configure(
             "assistant_name", foreground=self.ACCENT,
-            font=("Segoe UI Semibold", 10, "bold"), spacing1=14, spacing3=5,
+            font=(self.MONO, 10, "bold"), spacing1=14, spacing3=5,
         )
         self.transcript.tag_configure(
-            "user_name", foreground="#9fcaff",
-            font=("Segoe UI Semibold", 10, "bold"), spacing1=14, spacing3=5,
+            "user_name", foreground=self.AMBER,
+            font=(self.MONO, 10, "bold"), spacing1=14, spacing3=5,
         )
         self.transcript.tag_configure(
             "assistant_body", foreground=self.TEXT,
             font=("Segoe UI", 10), lmargin1=3, lmargin2=3, spacing3=10,
         )
         self.transcript.tag_configure(
-            "user_body", foreground="#dceaff",
+            "user_body", foreground="#ffe8cf",
             font=("Segoe UI", 10), lmargin1=3, lmargin2=3, spacing3=10,
         )
         self.transcript.tag_configure(
@@ -777,7 +813,7 @@ class AlfredDesktopApp:
         self.transcript.tag_configure("separator", foreground=self.BORDER)
 
         composer_shell = tk.Frame(
-            main, bg=self.PANEL, highlightthickness=1,
+            main, bg=self.PANEL, highlightthickness=2,
             highlightbackground=self.BORDER,
         )
         composer_shell.grid(row=2, column=0, sticky="ew", pady=(14, 0))
@@ -786,48 +822,52 @@ class AlfredDesktopApp:
         composer_top.grid(row=0, column=0, sticky="ew", padx=14, pady=(10, 0))
         tk.Label(
             composer_top, text="MESSAGE ALFRED", bg=self.PANEL,
-            fg=self.MUTED, font=("Segoe UI", 7, "bold"),
+            fg=self.MUTED, font=(self.MONO, 7, "bold"),
         ).pack(side="left")
         tk.Label(
             composer_top, text="ENTER TO SEND", bg=self.PANEL,
-            fg="#607796", font=("Segoe UI", 7, "bold"),
+            fg=self.MUTED, font=(self.MONO, 7, "bold"),
         ).pack(side="right")
 
         composer = tk.Frame(composer_shell, bg=self.PANEL)
         composer.grid(row=1, column=0, sticky="ew", padx=12, pady=(6, 12))
-        composer.grid_columnconfigure(0, weight=1)
+        composer.grid_columnconfigure(1, weight=1)
+        tk.Label(
+            composer, text=">>", bg=self.PANEL, fg=self.ACCENT,
+            font=(self.MONO, 14, "bold"),
+        ).grid(row=0, column=0, padx=(2, 8))
         self.input = tk.Entry(
             composer, bg=self.PANEL_LIGHT, fg=self.TEXT,
             insertbackground=self.TEXT, relief="flat", bd=0,
             font=("Segoe UI", 11), highlightthickness=1,
             highlightbackground=self.BORDER, highlightcolor=self.ACCENT,
         )
-        self.input.grid(row=0, column=0, sticky="ew", ipady=13, padx=(0, 10))
+        self.input.grid(row=0, column=1, sticky="ew", ipady=13, padx=(0, 10))
         self.input.bind("<Return>", self._send_message)
         self.send_button = tk.Button(
-            composer, text="Send  ➤", command=self._send_message,
+            composer, text="SEND ▸", command=self._send_message,
             bg=self.ACCENT, fg="#041523", activebackground="#9beaff",
             activeforeground="#041523", relief="flat", bd=0,
-            font=("Segoe UI Semibold", 10, "bold"), padx=20, pady=12,
+            font=(self.MONO, 10, "bold"), padx=20, pady=12,
             cursor="hand2",
         )
-        self.send_button.grid(row=0, column=1)
+        self.send_button.grid(row=0, column=2)
 
         status_bar = tk.Frame(main, bg=self.BACKGROUND)
         status_bar.grid(row=3, column=0, sticky="ew", pady=(10, 0))
         tk.Label(
             status_bar, textvariable=self.status, bg=self.BACKGROUND,
-            fg=self.MUTED, font=("Segoe UI", 8, "bold"),
+            fg=self.MUTED, font=(self.MONO, 8, "bold"),
         ).pack(side="left")
         tk.Label(
             status_bar, text="ALFRED  ·  DHARANI DHARAN K.S.",
-            bg=self.BACKGROUND, fg="#607796", font=("Segoe UI", 8),
+            bg=self.BACKGROUND, fg=self.MUTED, font=(self.MONO, 8),
         ).pack(side="right")
 
     def _section_label(self, parent, text, row):
         self.tk.Label(
-            parent, text=text, bg=self.SIDEBAR, fg="#71819d",
-            font=("Segoe UI", 8, "bold"),
+            parent, text=text, bg=self.SIDEBAR, fg=self.MUTED,
+            font=(self.MONO, 8, "bold"),
         ).grid(row=row, column=0, sticky="w", padx=22, pady=(10, 8))
 
     def _sidebar_button(self, parent, text, command, row, primary=False):
@@ -837,7 +877,7 @@ class AlfredDesktopApp:
             parent, text=text, command=command, anchor="w",
             bg=bg, fg=fg, activebackground=self.PANEL_LIGHT,
             activeforeground=self.TEXT, relief="flat", bd=0,
-            font=("Segoe UI", 9, "bold" if primary else "normal"),
+            font=(self.MONO, 9, "bold" if primary else "normal"),
             padx=13, pady=11, cursor="hand2",
         )
         button.grid(row=row, column=0, sticky="ew", padx=13, pady=2)

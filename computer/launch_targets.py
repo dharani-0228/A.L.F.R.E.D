@@ -89,7 +89,7 @@ def open_target(name):
     # Plain names may refer to a user file or folder, not an application.
     if not explicit_web:
         try:
-            matches = find_items(name, include_drives=True)
+            matches = find_items(name, include_drives=False)
             if len(matches) == 1:
                 return open_item(matches[0])
             if matches:

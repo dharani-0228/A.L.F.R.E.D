@@ -251,6 +251,43 @@ def test_formatted_body_hides_markdown_markers_and_styles_lists_and_code():
     assert any("code_block" in tags for _content, tags in app.transcript.inserted)
 
 
+def test_hero_readout_is_compact_and_restores_state_caption():
+    class FakeRoot:
+        def __init__(self):
+            self.callbacks = {}
+            self.cancelled = []
+
+        def after(self, _delay, callback):
+            token = f"job-{len(self.callbacks) + 1}"
+            self.callbacks[token] = callback
+            return token
+
+        def after_cancel(self, token):
+            self.cancelled.append(token)
+
+    class FakeStage:
+        def __init__(self):
+            self.caption = None
+
+        def set_caption(self, text, level="ok"):
+            self.caption = (text, level)
+
+    app = object.__new__(AlfredDesktopApp)
+    app.root = FakeRoot()
+    app.stage = FakeStage()
+    app._hero_caption_job = None
+    app._core_state = "idle"
+
+    app._show_hero_readout("ALFRED", "A detailed response " * 20)
+    assert app.stage.caption[0].startswith("ALFRED  //  ")
+    assert len(app.stage.caption[0]) <= 104
+    assert app._hero_caption_job is not None
+
+    app._restore_hero_readout()
+    assert app.stage.caption[0] == app.CORE_CAPTIONS["idle"]
+    assert app._hero_caption_job is None
+
+
 def test_quit_app_destroys_the_root_window():
     class FakeRoot:
         destroyed = False

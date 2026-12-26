@@ -37,6 +37,27 @@ def _get_webview():
     return webview
 
 
+def _command_needs_attention(text: str) -> bool:
+    """Identify actionable failures and missing-input replies from built-in commands."""
+    lowered = str(text or "").casefold()
+    markers = (
+        " failed (",
+        "not found",
+        "couldn't find",
+        "could not find",
+        "not installed",
+        "please specify",
+        "please provide",
+        "tell me which",
+        "enter the name",
+        "no matching",
+        "couldn't inspect",
+        "could not inspect",
+        "couldn't read",
+    )
+    return any(marker in lowered for marker in markers)
+
+
 def _mode_notice(mode: str) -> str:
     """Explain the selected routing mode without importing the Tkinter UI."""
     if mode == "cloud":
@@ -157,7 +178,12 @@ class _CommandBackend:
                         self._shutdown_requested = True
                     return self._finish(command.text or "Goodbye.", "control", kind="exit")
 
-                return self._finish(command.text, "command")
+                attention = _command_needs_attention(command.text)
+                return self._finish(
+                    command.text,
+                    "command",
+                    kind="error" if attention else "response",
+                )
 
             reply = respond_to_message(
                 message,

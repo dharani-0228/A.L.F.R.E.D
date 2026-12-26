@@ -1,3 +1,4 @@
+from pathlib import Path
 from types import SimpleNamespace
 import sys
 
@@ -5,6 +6,28 @@ import pytest
 
 from core.command_processor import CommandResult
 from interface import web_ui
+
+
+def test_web_ui_reuses_native_arc_reactor_visual():
+    html = Path(web_ui._INDEX_HTML).read_text(encoding="utf-8")
+    script = Path(web_ui._ASSETS_DIR, "alfred.js").read_text(encoding="utf-8")
+
+    assert 'id="orb-canvas"' in html
+    assert "class OrbCoreRenderer" in script
+    assert "ORB_STATE_PARAMS" in script
+    assert "setVoiceState(enabled, state)" in script
+    assert 'setWindowMode("workspace")' in script
+    assert 'id="compact-controls"' not in html
+
+
+def test_web_launcher_uses_native_startup_bootstrap():
+    project_root = Path(__file__).resolve().parents[1]
+    launcher = (project_root / "run_web_gui.py").read_text(encoding="utf-8")
+
+    assert "import core.storage" in launcher
+    assert "configure_logging()" in launcher
+    assert "start_background_warmup()" in launcher
+    assert "from interface.web_ui import launch" in launcher
 
 
 def test_api_send_message_uses_shared_assistant_service(monkeypatch):

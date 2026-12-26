@@ -10,10 +10,10 @@ const CIRCUMFERENCE = 2 * Math.PI * 24;
 
 const STATE_COPY = {
   idle: ["01 — IDLE", "No active command. Calm, steady glow."],
-  listening: ["02 — LISTENING", "Microphone active. Waiting for your verified voice or input."],
-  thinking: ["03 — THINKING", "Routing the request and working through the response."],
-  responding: ["04 — RESPONDING", "A brighter pulse as ALFRED's answer arrives."],
-  acting: ["05 — ACTING", "Executing a requested desktop or system action."],
+  listening: ["LISTENING", "Microphone active. Waiting for your verified voice or input."],
+  thinking: ["02 — THINKING", "Routing the request and working through the response."],
+  responding: ["03 — RESPONDING", "A brighter pulse as ALFRED's answer arrives."],
+  acting: ["ACTING", "Executing a requested desktop or system action."],
   alert: ["04 — ALERT", "Needs attention. The request could not be completed."]
 };
 
@@ -268,7 +268,7 @@ async function refreshRuntime() {
     updateRecentActivity(status.recent_activity || []);
     applyVoiceState(status.voice_state);
     document.getElementById("connection-status").textContent = "ONLINE";
-    if (status.shutdown_requested) {
+    if (status.shutdown_requested && !busy) {
       await window.pywebview.api.close_window();
     }
   } catch (error) {

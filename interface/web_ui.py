@@ -1,26 +1,21 @@
-"""Web-rendered desktop interface for ALFRED, built on pywebview.
+"""Reactive pywebview interface for ALFRED.
 
-Tkinter (used by interface/desktop_ui.py) can only draw flat shapes - no
-blur, no glow, no real animation easing. This interface renders the same
-ideas (a reactive status orb, live system-health gauges, a chat transcript)
-as an HTML/CSS/JS page (interface/web_assets/alfred.html) inside a native
-pywebview window, so the effects that Tkinter can't do - soft glow via
-CSS filters, smooth animated rings, pulsing states - are real here.
-
-pywebview is an optional dependency (see requirements-desktop.txt), loaded
-lazily so importing this module never fails just because it isn't
-installed yet. The command-handling logic itself is not duplicated: it
-reuses AlfredDesktopApp._handle_command from interface/desktop_ui.py,
-which only touches ``self.messages`` (a queue), so a minimal stand-in
-object is enough to call it without building a full Tkinter app.
+The browser layer owns presentation; the backend reuses ALFRED's shared
+command processor and privacy-aware assistant service. Runtime telemetry,
+session activity, and voice state are reported from live backend data.
 """
-
 from __future__ import annotations
 
+import datetime
+import logging
 import os
-import queue
+import threading
+import time
+from collections import deque
+from typing import Any
 
-from interface.desktop_ui import AlfredDesktopApp, mode_notice
+from core.assistant_service import respond_to_message
+from core.command_processor import handle_command
 
 _ASSETS_DIR = os.path.join(os.path.dirname(__file__), "web_assets")
 _INDEX_HTML = os.path.join(_ASSETS_DIR, "alfred.html")
@@ -42,54 +37,330 @@ def _get_webview():
     return webview
 
 
+def _mode_notice(mode: str) -> str:
+    """Explain the selected routing mode without importing the Tkinter UI."""
+    if mode == "cloud":
+        return (
+            "Cloud mode sends prompts to Groq. Avoid passwords, API keys, "
+            "and sensitive information."
+        )
+    if mode == "auto":
+        return (
+            "Auto mode routes requests by task and privacy signals. "
+            "Privacy detection is heuristic, not a guarantee."
+        )
+    return "Local mode uses NVIDIA Nemotron through Ollama on this computer."
+
+
 class _CommandBackend:
-    """Minimal stand-in for AlfredDesktopApp, just enough to run
-    ``_handle_command`` and ``ask_ai`` without any Tkinter widgets.
-    """
+    """Thread-safe command, chat, telemetry, and verified-voice backend."""
 
     def __init__(self):
-        self.messages = queue.Queue()
         self.mode = "auto"
+        self._lock = threading.RLock()
+        self._started_at = time.monotonic()
+        self._request_count = 0
+        self._last_route = "AWAITING REQUEST"
+        self._last_command = "No requests yet"
+        self._activity_id = 0
+        self._message_id = 0
+        self._activity = deque(maxlen=24)
+        self._messages = deque(maxlen=60)
+        self._voice_enabled = False
+        self._voice_state = "off"
+        self._voice_error = None
+        self._voice_stop = threading.Event()
+        self._voice_thread = None
+        self._shutdown_requested = False
+        self._add_activity("SYSTEM", "Web interface initialised", "info")
 
-    def run(self, message):
-        """Process one message the same way the desktop UI does.
+    def _add_activity(self, label: str, detail: str, level: str = "info") -> None:
+        with self._lock:
+            self._activity_id += 1
+            self._activity.append({
+                "id": self._activity_id,
+                "time": datetime.datetime.now().strftime("%H:%M:%S"),
+                "label": str(label)[:48],
+                "detail": str(detail)[:180],
+                "level": level,
+            })
 
-        Returns a dict with a "kind" ("mode" / "response" / "error") and a
-        "text" field, plus a "mode" field when the kind is "mode".
-        """
+    def _add_message(self, who: str, message: str, role: str) -> None:
+        with self._lock:
+            self._message_id += 1
+            self._messages.append({
+                "id": self._message_id,
+                "who": who,
+                "text": str(message),
+                "role": role,
+            })
+
+    def _set_route(self, route: str) -> None:
+        selected = str(route or "unknown").upper()
+        with self._lock:
+            self._last_route = selected
+
+    def _finish(self, text: str, route: str, *, kind: str = "response") -> dict:
+        self._set_route(route)
+        self._add_message("ALFRED", text, "assistant" if kind != "error" else "system")
+        self._add_activity(
+            route.upper(),
+            "Response delivered" if kind != "error" else "Request failed",
+            "error" if kind == "error" else "success",
+        )
+        return {"kind": kind, "text": str(text), "route": route}
+
+    def run(self, message: str, source: str = "keyboard") -> dict:
+        """Run one command or chat turn through ALFRED's shared services."""
+        if not isinstance(message, str) or not message.strip():
+            return {"kind": "error", "text": "Please enter a command or message."}
+
+        message = message.strip()
+        with self._lock:
+            self._request_count += 1
+            self._last_command = message
+        self._add_message("YOU" if source != "voice" else "YOU · VOICE", message, "user")
+        self._add_activity("INPUT", message, "info")
+
         try:
-            response = AlfredDesktopApp._handle_command(self, message, self.mode)
-            if response is None:
-                from ai_engine.ai_router import ask_ai
-
-                response = ask_ai(message, model=self.mode)
-
-            # _handle_command signals a mode change by pushing onto the
-            # queue instead of returning a value directly (it mirrors the
-            # Tkinter version's background-thread + queue design).
-            if not self.messages.empty():
-                kind, payload = self.messages.get_nowait()
-                if kind == "mode":
-                    self.mode = payload
-                    return {
-                        "kind": "mode",
-                        "mode": self.mode,
-                        "text": f"{self.mode.upper()} mode selected. {mode_notice(self.mode)}",
+            command = handle_command(message, self.mode)
+            if command is not None:
+                if command.action == "mode":
+                    selected = command.value or "auto"
+                    with self._lock:
+                        self.mode = selected
+                    self._set_route("CONTROL")
+                    self._add_activity("AI MODE", selected.upper(), "success")
+                    text = (
+                        f"{selected.upper()} mode selected. "
+                        f"{_mode_notice(selected)}"
+                    )
+                    return self._finish(text, "control", kind="mode") | {
+                        "mode": selected
                     }
 
-            return {"kind": "response", "text": str(response)}
-        except Exception as error:  # noqa: BLE001 - surfaced to the user, not swallowed
-            return {"kind": "error", "text": f"{type(error).__name__}: {error}"}
+                if command.action == "voice_on":
+                    return self.start_voice()
+                if command.action == "voice_off":
+                    self.stop_voice()
+                    return self._finish(
+                        "Voice mode deactivated.", "control"
+                    )
+                if command.action == "exit":
+                    self.stop_voice()
+                    with self._lock:
+                        self._shutdown_requested = True
+                    return self._finish(command.text or "Goodbye.", "control", kind="exit")
+
+                return self._finish(command.text, "command")
+
+            reply = respond_to_message(
+                message,
+                self.mode,
+                on_route=self._set_route,
+            )
+            return self._finish(reply.text, reply.route)
+        except Exception as error:  # surfaced to the UI and retained in the app log
+            logging.getLogger(__name__).exception("Web UI request failed")
+            return self._finish(
+                f"{type(error).__name__}: {error}",
+                "error",
+                kind="error",
+            )
+
+    def set_mode(self, mode: str) -> dict:
+        """Set the selected engine from the dashboard's mode switch."""
+        selected = str(mode or "").casefold().strip()
+        if selected not in {"auto", "local", "cloud"}:
+            return {"kind": "error", "text": "Choose Auto, Local, or Cloud mode."}
+        with self._lock:
+            self.mode = selected
+        self._set_route("CONTROL")
+        self._add_activity("AI MODE", selected.upper(), "success")
+        return {
+            "kind": "mode",
+            "mode": selected,
+            "text": f"{selected.upper()} mode selected. {_mode_notice(selected)}",
+        }
+
+    def start_voice(self) -> dict:
+        """Start the local speaker-verified listener used by the native UI."""
+        with self._lock:
+            current = self._voice_thread
+            if self._voice_enabled and current is not None and current.is_alive():
+                return {"kind": "response", "text": "Voice mode is already active."}
+
+        try:
+            from interface.voice_assistant import voice_profile_is_ready
+            ready = voice_profile_is_ready()
+        except Exception as error:
+            return self._finish(
+                f"Voice protection could not be checked: {error}",
+                "voice",
+                kind="error",
+            )
+
+        if not ready:
+            message = (
+                "Voice protection is not enrolled. Run "
+                "'python voice_test.py --enroll-voice' in the ALFRED folder, "
+                "then restart voice mode."
+            )
+            self._add_activity("VOICE SETUP", "Speaker enrollment required", "warning")
+            return {"kind": "error", "text": message}
+
+        stop_event = threading.Event()
+        with self._lock:
+            self._voice_stop = stop_event
+            self._voice_enabled = True
+            self._voice_state = "preparing"
+            self._voice_error = None
+            self._voice_thread = threading.Thread(
+                target=self._voice_loop,
+                args=(stop_event,),
+                name="ALFRED-Web-Voice",
+                daemon=True,
+            )
+            worker = self._voice_thread
+        worker.start()
+        self._add_activity("VOICE", "Preparing local speaker verification", "info")
+        return {
+            "kind": "response",
+            "text": "Voice protection is preparing locally. I will listen once calibration is ready.",
+        }
+
+    def stop_voice(self) -> dict:
+        """Stop the listener without blocking the UI thread."""
+        with self._lock:
+            was_enabled = self._voice_enabled
+            self._voice_enabled = False
+            self._voice_state = "off"
+            self._voice_stop.set()
+        if was_enabled:
+            self._add_activity("VOICE", "Speaker-verified listening stopped", "info")
+        return {"kind": "response", "text": "Voice mode deactivated."}
+
+    def _voice_loop(self, stop_event: threading.Event) -> None:
+        """Listen locally, verify the enrolled speaker, then run the same command path."""
+        try:
+            from interface.voice_assistant import (
+                VoiceInputError,
+                listen_for_verified_command,
+                speak,
+                warmup_verified_voice,
+            )
+
+            model_info = warmup_verified_voice()
+            self._add_activity(
+                "VOICE READY",
+                f"Local speaker verification active · {model_info.get('device', 'device')}",
+                "success",
+            )
+            failures = 0
+            while not stop_event.is_set():
+                with self._lock:
+                    self._voice_state = "listening"
+                try:
+                    phrase = listen_for_verified_command(
+                        timeout=3.0,
+                        phrase_time_limit=12.0,
+                        feedback=False,
+                    )
+                    failures = 0
+                except VoiceInputError as error:
+                    if stop_event.is_set():
+                        break
+                    detail = str(error).casefold()
+                    if any(
+                        phrase in detail
+                        for phrase in (
+                            "didn't hear anything",
+                            "couldn't make out",
+                            "couldn't detect any words",
+                        )
+                    ):
+                        continue
+                    failures += 1
+                    if failures >= 3:
+                        raise
+                    stop_event.wait(0.25)
+                    continue
+
+                if not phrase or stop_event.is_set():
+                    continue
+
+                with self._lock:
+                    self._voice_state = "processing"
+                result = self.run(phrase, source="voice")
+                if result.get("kind") == "exit":
+                    break
+                if not self._voice_enabled or stop_event.is_set():
+                    break
+
+                response = result.get("text", "")
+                if response:
+                    with self._lock:
+                        self._voice_state = "speaking"
+                    try:
+                        speak(str(response))
+                    except Exception as error:
+                        logging.getLogger(__name__).exception(
+                            "Web UI local speech output failed"
+                        )
+                        self._add_activity(
+                            "VOICE OUTPUT", str(error), "warning"
+                        )
+                if not self._voice_enabled or stop_event.is_set():
+                    break
+        except Exception as error:
+            logging.getLogger(__name__).exception("Web UI voice listener stopped")
+            with self._lock:
+                self._voice_error = f"{type(error).__name__}: {error}"
+            self._add_activity("VOICE FAULT", str(error), "error")
+        finally:
+            with self._lock:
+                self._voice_enabled = False
+                self._voice_state = "off"
+            self._add_activity("VOICE", "Listener is offline", "info")
+
+    def get_runtime_status(self) -> dict[str, Any]:
+        """Return real session, activity, route, and voice state for the dashboard."""
+        with self._lock:
+            return {
+                "mode": self.mode,
+                "last_route": self._last_route,
+                "last_command": self._last_command,
+                "activity_count": self._request_count,
+                "uptime_seconds": int(time.monotonic() - self._started_at),
+                "voice_enabled": self._voice_enabled,
+                "voice_state": self._voice_state,
+                "voice_error": self._voice_error,
+                "shutdown_requested": self._shutdown_requested,
+                "recent_activity": list(self._activity),
+                "messages": list(self._messages),
+            }
 
 
 class Api:
-    """The object pywebview exposes to JavaScript as ``window.pywebview.api``."""
+    """The object pywebview exposes to JavaScript as window.pywebview.api."""
 
     def __init__(self):
         self._backend = _CommandBackend()
 
     def send_message(self, message):
         return self._backend.run(message)
+
+    def set_mode(self, mode):
+        return self._backend.set_mode(mode)
+
+    def start_voice(self):
+        return self._backend.start_voice()
+
+    def stop_voice(self):
+        return self._backend.stop_voice()
+
+    def get_runtime_status(self):
+        return self._backend.get_runtime_status()
 
     def get_system_health(self):
         from computer.system_stats import SystemStatsError, get_system_stats
@@ -99,9 +370,21 @@ class Api:
         except SystemStatsError as error:
             return {"error": str(error)}
 
+    def close_window(self):
+        """Stop voice and close the native pywebview window."""
+        self._backend.stop_voice()
+        try:
+            webview = _get_webview()
+            for window in webview.windows:
+                window.destroy()
+            return {"closed": True}
+        except Exception as error:
+            logging.getLogger(__name__).exception("Could not close ALFRED Web UI")
+            return {"closed": False, "error": str(error)}
+
 
 def launch():
-    """Open ALFRED's web-rendered desktop window."""
+    """Open ALFRED's animated, web-rendered desktop workspace."""
     webview = _get_webview()
     api = Api()
     webview.create_window(
@@ -109,8 +392,8 @@ def launch():
         _INDEX_HTML,
         js_api=api,
         width=1600,
-        height=900,
-        min_size=(1100, 680),
-        background_color="#060a10",
+        height=960,
+        min_size=(1100, 720),
+        background_color="#030b16",
     )
     webview.start()

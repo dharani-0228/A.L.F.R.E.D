@@ -7,6 +7,7 @@ let lastMessageId = 0;
 let lastActivityId = 0;
 let responseReset = null;
 let alertHold = false;
+let windowScale = 1.0;
 const CIRCUMFERENCE = 2 * Math.PI * 24;
 
 const STATE_COPY = {
@@ -180,7 +181,65 @@ function applyMode(mode) {
   document.getElementById("service-mode").textContent = mode.toUpperCase();
 }
 
-async function selectMode(mode) {
+async async function setWindowMode(mode) {
+  const selected = mode === "orb" ? "orb" : "workspace";
+  document.body.classList.toggle("orb-only", selected === "orb");
+  document.body.classList.toggle("workspace-mode", selected === "workspace");
+  try {
+    const result = await window.pywebview.api.set_window_mode(selected);
+    if (result.kind === "error") {
+      appendMessage("SYSTEM", result.text, "system");
+      setCoreState("alert");
+      return;
+    }
+    windowScale = Number(result.scale || 1);
+    updateWindowScaleLabel();
+    if (selected === "workspace") {
+      const input = document.getElementById("input");
+      if (input) input.focus();
+    }
+  } catch (error) {
+    appendMessage("SYSTEM", "Could not change window view: " + String(error), "system");
+    setCoreState("alert");
+  }
+}
+
+function updateWindowScaleLabel() {
+  const label = document.getElementById("window-scale-label");
+  if (label) label.textContent = Math.round(windowScale * 100) + "%";
+}
+
+async function adjustWindowScale(delta) {
+  const next = Math.max(0.75, Math.min(1.10, Math.round((windowScale + delta) * 100) / 100));
+  if (next === windowScale) return;
+  try {
+    const result = await window.pywebview.api.set_window_scale(next);
+    if (result.kind === "error") {
+      appendMessage("SYSTEM", result.text, "system");
+      return;
+    }
+    windowScale = Number(result.scale || next);
+    updateWindowScaleLabel();
+  } catch (error) {
+    appendMessage("SYSTEM", "Could not resize workspace: " + String(error), "system");
+  }
+}
+
+async function fitWorkspace() {
+  windowScale = 1.0;
+  updateWindowScaleLabel();
+  await setWindowMode("workspace");
+}
+
+async function closeAlfred() {
+  try {
+    await window.pywebview.api.close_window();
+  } catch (error) {
+    appendMessage("SYSTEM", "Could not close ALFRED: " + String(error), "system");
+  }
+}
+
+function selectMode(mode) {
   if (busy) return;
   try {
     const result = await window.pywebview.api.set_mode(mode);
@@ -222,21 +281,38 @@ function formatUptime(seconds) {
 }
 
 function applyVoiceState(state) {
+  const enabled = Boolean(lastStatus && lastStatus.voice_enabled);
+  const preparing = enabled && state === "preparing";
+  const active = enabled && !preparing;
+  const fault = Boolean(lastStatus && lastStatus.voice_error);
+  const label = preparing ? "MIC PREP" : active ? "MIC ON" : "MIC OFF";
   const button = document.getElementById("voice-btn");
-  const active = Boolean(lastStatus && lastStatus.voice_enabled);
-  button.classList.toggle("active", active);
-  button.classList.toggle("error", Boolean(lastStatus && lastStatus.voice_error));
-  button.textContent = active ? "◉ MIC ON" : "◉ MIC OFF";
+  const compactButton = document.getElementById("compact-mic-btn");
+
+  [button, compactButton].forEach((control) => {
+    if (!control) return;
+    control.classList.toggle("active", active);
+    control.classList.toggle("error", fault);
+    control.title = fault
+      ? "Voice setup issue. Run python voice_test.py --prepare-offline, then restart voice mode."
+      : active
+        ? "Microphone active with local speaker verification. Click to stop."
+        : "Microphone off. Click to start speaker-verified voice mode.";
+  });
+  const textLabel = document.getElementById("voice-label");
+  if (textLabel) textLabel.textContent = label;
   document.getElementById("service-voice").textContent =
-    active ? String(state || "listening").toUpperCase() : "OFFLINE";
+    active ? String(state || "listening").toUpperCase() :
+      preparing ? "PREPARING" : fault ? "SETUP REQUIRED" : "OFFLINE";
+
   if (active && !busy && !alertHold) {
     const mapped = state === "listening" ? "listening" :
       state === "speaking" ? "responding" :
-      state === "processing" || state === "preparing" ? "thinking" : "idle";
+      state === "processing" ? "thinking" : "idle";
     setCoreState(mapped);
   }
-  if (lastStatus && lastStatus.voice_error) {
-    document.getElementById("status-bar").textContent = "VOICE INPUT · CHECK MICROPHONE";
+  if (fault) {
+    document.getElementById("status-bar").textContent = "VOICE SETUP · SEE SYSTEM LOG";
     if (!busy) setCoreState("alert");
   }
 }
@@ -306,7 +382,9 @@ async function refreshSystemHealth() {
 
 async function toggleVoice() {
   const button = document.getElementById("voice-btn");
-  button.disabled = true;
+  const compactButton = document.getElementById("compact-mic-btn");
+  if (button) button.disabled = true;
+  if (compactButton) compactButton.disabled = true;
   try {
     const enabled = Boolean(lastStatus && lastStatus.voice_enabled);
     const result = enabled
@@ -325,7 +403,8 @@ async function toggleVoice() {
     appendMessage("VOICE", "Voice control failed: " + String(error), "system");
     setCoreState("alert");
   } finally {
-    button.disabled = false;
+    if (button) button.disabled = false;
+    if (compactButton) compactButton.disabled = false;
   }
 }
 
@@ -349,7 +428,10 @@ window.addEventListener("pywebviewready", async () => {
   await refreshSystemHealth();
   setInterval(refreshRuntime, 850);
   setInterval(refreshSystemHealth, 2000);
-  document.getElementById("input").focus();
+  updateWindowScaleLabel();
+  if (document.body.classList.contains("workspace-mode")) {
+    document.getElementById("input").focus();
+  }
 
   // Match ALFRED's hands-free desktop behaviour: verify the enrolled speaker
   // locally before accepting commands. The microphone indicator follows reality.

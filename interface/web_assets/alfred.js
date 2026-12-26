@@ -34,7 +34,7 @@ function setCoreState(state) {
   const selected = allowed ? state : "idle";
   alertHold = selected === "alert";
   const wrap = document.getElementById("orb-wrap");
-  wrap.className = selected;
+  wrap.className = selected + " pywebview-drag-region";
   wrap.setAttribute("aria-label", "ALFRED energy orb, " + selected);
   document.getElementById("orb-label").textContent = STATE_COPY[selected][0];
   document.getElementById("orb-description").textContent = STATE_COPY[selected][1];

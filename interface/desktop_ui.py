@@ -251,6 +251,22 @@ class AlfredDesktopApp:
                 fg=self.AMBER if state == "alert" else self.ACCENT,
             )
 
+        # Mirror the live state on the five-step command-centre track.
+        active_step = {
+            "idle": "standby",
+            "listening": "listen",
+            "thinking": "think",
+            "speaking": "speak",
+            "alert": "act",
+            "boot": "standby",
+        }.get(state, "standby")
+        for key, widget in getattr(self, "_state_track_labels", {}).items():
+            is_active = key == active_step
+            widget.configure(
+                fg=self.AMBER if state == "alert" and is_active
+                else self.ACCENT if is_active else self.MUTED
+            )
+
     def _settle_core_state(self):
         """Return to the resting state that matches what the person is doing."""
         if getattr(self, "busy", False):
@@ -358,6 +374,13 @@ class AlfredDesktopApp:
                 self._session_activity_label.configure(
                     text=str(self._session_actions)
                 )
+        elif label == "ROUTE":
+            route_label = getattr(self, "_route_status_label", None)
+            route_detail = getattr(self, "_route_description_label", None)
+            if route_label is not None:
+                route_label.configure(text=detail.upper()[:24])
+            if route_detail is not None:
+                route_detail.configure(text=f"Updated {timestamp}")
 
         for widget, recent in (
             (self._system_log_widget, False),
@@ -1162,21 +1185,39 @@ class AlfredDesktopApp:
         centre = tk.Frame(body, bg=self.BACKGROUND)
         centre.grid(row=0, column=1, sticky="nsew", padx=7)
         centre.grid_columnconfigure(0, weight=1)
-        centre.grid_rowconfigure(0, weight=3, minsize=390)
-        centre.grid_rowconfigure(1, weight=2, minsize=210)
+        centre.grid_rowconfigure(0, weight=0, minsize=28)
+        centre.grid_rowconfigure(1, weight=3, minsize=360)
+        centre.grid_rowconfigure(2, weight=2, minsize=210)
+
+        state_track = tk.Frame(centre, bg=self.BACKGROUND)
+        state_track.grid(row=0, column=0, sticky="ew", pady=(0, 4))
+        self._state_track_labels = {}
+        for key, label_text in (
+            ("standby", "○ STANDBY"),
+            ("listen", "○ LISTEN"),
+            ("think", "○ THINK"),
+            ("speak", "○ SPEAK"),
+            ("act", "○ ACT"),
+        ):
+            label = tk.Label(
+                state_track, text=label_text, bg=self.BACKGROUND,
+                fg=self.MUTED, font=F.m(8),
+            )
+            label.pack(side="left", expand=True)
+            self._state_track_labels[key] = label
 
         self._stage_canvas = tk.Canvas(
             centre, height=470, bg=self.BACKGROUND,
             highlightthickness=0, bd=0,
         )
-        self._stage_canvas.grid(row=0, column=0, sticky="nsew", pady=(0, 5))
+        self._stage_canvas.grid(row=1, column=0, sticky="nsew", pady=(0, 5))
         self.stage = HudStage(
             self._stage_canvas, F, PALETTE, boot=True, show_side_panels=False
         )
         self._stage_canvas.bind("<Configure>", self._stage_resized)
         self.stage.set_info(engine=self.mode.get().upper())
 
-        chat, chat_body = panel(centre, "ALFRED  /  COMMS LOG", row=1)
+        chat, chat_body = panel(centre, "ALFRED  /  COMMS LOG", row=2)
         chat.grid_columnconfigure(0, weight=1)
         chat.grid_rowconfigure(1, weight=1)
         self._build_engine_selector(chat.winfo_children()[0])
@@ -1223,7 +1264,8 @@ class AlfredDesktopApp:
         right.grid_columnconfigure(0, weight=1)
         right.grid_rowconfigure(0, weight=0)
         right.grid_rowconfigure(1, weight=0)
-        right.grid_rowconfigure(2, weight=1)
+        right.grid_rowconfigure(2, weight=0)
+        right.grid_rowconfigure(3, weight=1)
 
         session_panel, session_body = panel(right, "SESSION ACTIVITY", row=0, pady=(0, 7))
         self._session_activity_label = tk.Label(
@@ -1236,8 +1278,22 @@ class AlfredDesktopApp:
             fg=self.MUTED, font=F.m(8), anchor="w",
         ).grid(row=1, column=0, sticky="w")
 
+        _route_panel, route_body = panel(
+            right, "CURRENT ENGINE ROUTE", row=1, pady=(0, 7)
+        )
+        self._route_status_label = tk.Label(
+            route_body, text="AWAITING", bg=self.PANEL, fg=self.TEXT,
+            font=F.m(16), anchor="w",
+        )
+        self._route_status_label.grid(row=0, column=0, sticky="w")
+        self._route_description_label = tk.Label(
+            route_body, text="No request has been routed yet.",
+            bg=self.PANEL, fg=self.MUTED, font=F.m(8), anchor="w",
+        )
+        self._route_description_label.grid(row=1, column=0, sticky="w", pady=(3, 0))
+
         _telemetry_panel, telemetry_body = panel(
-            right, "SYSTEM TELEMETRY", row=1, pady=(0, 7)
+            right, "SYSTEM TELEMETRY", row=2, pady=(0, 7)
         )
         self._metric_widgets = {}
         for index, name in enumerate(("CPU", "RAM", "DISK")):
@@ -1255,7 +1311,7 @@ class AlfredDesktopApp:
             value.grid(row=0, column=1, sticky="e")
             self._metric_widgets[name.lower()] = value
 
-        _activity_panel, activity_body = panel(right, "RECENT ACTIVITY", row=2)
+        _activity_panel, activity_body = panel(right, "RECENT ACTIVITY", row=3)
         self._recent_activity_widget = tk.Text(
             activity_body, wrap="word", state="disabled",
             bg=self.PANEL, fg="#88aeca", insertbackground=self.TEXT,

@@ -6,6 +6,7 @@ let lastStatus = null;
 let lastMessageId = 0;
 let lastActivityId = 0;
 let responseReset = null;
+let alertHold = false;
 const CIRCUMFERENCE = 2 * Math.PI * 24;
 
 const STATE_COPY = {
@@ -30,6 +31,7 @@ setInterval(tickClock, 1000);
 function setCoreState(state) {
   const allowed = Object.prototype.hasOwnProperty.call(STATE_COPY, state);
   const selected = allowed ? state : "idle";
+  alertHold = selected === "alert";
   const wrap = document.getElementById("orb-wrap");
   wrap.className = selected;
   wrap.setAttribute("aria-label", "ALFRED energy orb, " + selected);
@@ -227,7 +229,7 @@ function applyVoiceState(state) {
   button.textContent = active ? "◉ MIC ON" : "◉ MIC OFF";
   document.getElementById("service-voice").textContent =
     active ? String(state || "listening").toUpperCase() : "OFFLINE";
-  if (active && !busy) {
+  if (active && !busy && !alertHold) {
     const mapped = state === "listening" ? "listening" :
       state === "speaking" ? "responding" :
       state === "processing" || state === "preparing" ? "thinking" : "idle";

@@ -376,7 +376,7 @@ class AlfredDesktopApp:
                     tag = "log_warn" if row_level in ("warn", "error") else "log_ok"
                     widget.insert("end", row_time + "  ", "log_time")
                     widget.insert("end", row_label + "  ", tag)
-                    widget.insert("end", row_detail + "\\n")
+                    widget.insert("end", row_detail + "\n")
             widget.configure(state="disabled")
             widget.see("end")
 
@@ -1112,7 +1112,7 @@ class AlfredDesktopApp:
             ("CLOUD ENGINE", "CHECKING"),
             ("SCREEN VISION", "CHECKING"),
             ("MEMORY LINK", "CHECKING"),
-            ("PRIVACY GUARD", "LOCAL"),
+            ("PRIVACY GUARD", "ACTIVE"),
         )
         self._service_widgets = {}
         for index, (name, value) in enumerate(services):

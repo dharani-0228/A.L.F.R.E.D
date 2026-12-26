@@ -232,7 +232,6 @@ class OrbCore:
         self._ext_level = None
         self._bars = [0.0] * (WAVE_BARS // 2 + 1)
         self._wave_visible = None
-        self._last_palette_key = None
         self.build(cx, cy, radius)
 
     def build(self, cx, cy, radius):
@@ -369,10 +368,6 @@ class OrbCore:
         pulse = 0.5 + 0.5 * math.sin(self.phase)
         glow = 0.78 + 0.22 * pulse
         acc = mix(self.accent, self.amber, p["warm"])
-        palette_key = round(p["warm"], 2)
-        palette_changed = palette_key != self._last_palette_key
-        self._last_palette_key = palette_key
-
         # Halo and dotted guide ring.
         halo_gain = self._layer(4)
         for index, item in enumerate(self._halo):

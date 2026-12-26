@@ -838,20 +838,25 @@ class AlfredDesktopApp:
         self.workspace_open = True
         self._orb_panel.place_forget()
         self._orb_canvas.place_forget()
-        # Keep the same native window borderless and fill the display, as in
-        # the reference command-centre interface. The header owns ORB and EXIT.
-        self.root.overrideredirect(True)
+        # The full workspace uses a normal Windows title bar like the
+        # reference dashboard. Only the compact floating orb is borderless.
+        self.root.overrideredirect(False)
         self.root.wm_attributes("-topmost", False)
         self._set_orb_transparency(False)
         screen_width = self.root.winfo_screenwidth()
         screen_height = self.root.winfo_screenheight()
         self.root.minsize(
-            min(850, max(1, screen_width)),
-            min(580, max(1, screen_height)),
+            min(850, max(1, screen_width - 24)),
+            min(580, max(1, screen_height - 48)),
         )
-        self.root.geometry(f"{screen_width}x{screen_height}+0+0")
+        width = min(1600, max(1, screen_width - 24))
+        height = min(920, max(1, screen_height - 60))
+        self._set_window_geometry(width, height)
         self.root.lift()
         self.root.focus_force()
+        self._style_titlebar()
+        # Reapply dark title-bar colours after Windows recreates the frame.
+        self.root.after(300, self._style_titlebar)
         if action == "desktop":
             callback = self._screen_action
         elif action == "files":

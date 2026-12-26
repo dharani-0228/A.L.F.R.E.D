@@ -469,10 +469,10 @@ class AlfredDesktopApp:
     # ------------------------------------------------------------------
     @staticmethod
     def _draw_hologram(canvas, size, background):
-        """Draw a compact, scalable holographic head using canvas primitives.
+        """Draw a miniature green energy orb and levitation platform.
 
-        All geometry is expressed as a fraction of ``size`` so the same
-        illustration remains proportionally identical at every resolution.
+        Geometry is proportional to size so the glyph is crisp in quick
+        panels and does not introduce a head/avatar silhouette.
         """
         canvas.delete("all")
         scale = float(size) / 88.0
@@ -480,32 +480,51 @@ class AlfredDesktopApp:
         def xy(*values):
             return tuple(value * scale for value in values)
 
-        # Outer projection rings and calibration marks.
-        canvas.create_oval(*xy(7, 7, 81, 81), outline="#1B7890", width=max(1, scale))
-        canvas.create_arc(*xy(12, 12, 76, 76), start=205, extent=130,
-                          style="arc", outline="#39D7E8", width=max(1, scale))
-        canvas.create_arc(*xy(12, 12, 76, 76), start=25, extent=130,
-                          style="arc", outline="#39D7E8", width=max(1, scale))
-
-        # Head silhouette, neck and shoulders.
-        canvas.create_oval(*xy(31, 20, 57, 49), outline="#8CECF3",
-                           width=max(1, 1.4 * scale))
-        canvas.create_arc(*xy(35, 27, 53, 45), start=205, extent=130,
-                          style="arc", outline="#39D7E8", width=max(1, scale))
-        canvas.create_line(*xy(35, 49, 35, 58, 26, 64),
-                           fill="#8CECF3", width=max(1, scale))
-        canvas.create_line(*xy(53, 49, 53, 58, 62, 64),
-                           fill="#8CECF3", width=max(1, scale))
-        canvas.create_arc(*xy(24, 52, 64, 78), start=20, extent=140,
-                          style="arc", outline="#8CECF3", width=max(1, 1.4 * scale))
-
-        # Symmetric scan lines and side markers.
-        canvas.create_line(*xy(17, 34, 27, 34), fill="#39D7E8", width=max(1, scale))
-        canvas.create_line(*xy(61, 34, 71, 34), fill="#39D7E8", width=max(1, scale))
-        canvas.create_line(*xy(18, 45, 27, 45), fill="#1B7890", width=max(1, scale))
-        canvas.create_line(*xy(61, 45, 70, 45), fill="#1B7890", width=max(1, scale))
-        canvas.create_line(*xy(44, 10, 44, 16), fill="#39D7E8", width=max(1, scale))
-        canvas.create_line(*xy(44, 72, 44, 78), fill="#39D7E8", width=max(1, scale))
+        width = max(1, scale)
+        # Orbital guide and rotating energy paths.
+        canvas.create_oval(*xy(8, 5, 80, 77), outline="#1b7340", width=width)
+        canvas.create_arc(
+            *xy(11, 8, 77, 74), start=205, extent=135,
+            style="arc", outline="#45ff9b", width=width,
+        )
+        canvas.create_arc(
+            *xy(11, 8, 77, 74), start=25, extent=135,
+            style="arc", outline="#45ff9b", width=width,
+        )
+        canvas.create_oval(
+            *xy(19, 18, 69, 68), outline="#b6ffd5", width=width
+        )
+        canvas.create_arc(
+            *xy(20, 20, 68, 66), start=200, extent=145,
+            style="arc", outline="#45ff9b", width=max(1, 1.4 * scale),
+        )
+        # The levitating ring platform sits below the glowing core.
+        canvas.create_oval(
+            *xy(12, 58, 76, 75), outline="#45ff9b",
+            width=max(1, 1.8 * scale),
+        )
+        canvas.create_oval(
+            *xy(20, 60, 68, 71), outline="#b6ffd5", width=width
+        )
+        # Nested circles create a simple glass-like emerald energy sphere.
+        for bounds, colour in (
+            ((28, 17, 60, 49), "#145335"),
+            ((31, 19, 57, 45), "#36cb78"),
+            ((34, 21, 54, 41), "#8dffbd"),
+            ((37, 23, 51, 37), "#eafff2"),
+        ):
+            canvas.create_oval(*xy(*bounds), fill=colour, outline="")
+        canvas.create_oval(*xy(37, 22, 42, 27), fill="#ffffff", outline="")
+        # Calibration ticks around the projection perimeter.
+        for index in range(16):
+            angle = math.tau * index / 16
+            x0, y0 = 44 + math.cos(angle) * 35, 41 + math.sin(angle) * 35
+            x1, y1 = 44 + math.cos(angle) * 38, 41 + math.sin(angle) * 38
+            canvas.create_line(
+                *xy(x0, y0, x1, y1),
+                fill="#b6ffd5" if index % 4 == 0 else "#1b7340",
+                width=width,
+            )
 
     def _setup_floating_orb(self):
         """Create a small, draggable orb and its matching quick-action surface."""
@@ -949,7 +968,7 @@ class AlfredDesktopApp:
         current = self.mode.get()
         for value, label in self._engine_buttons.items():
             if value == current:
-                label.configure(bg=self.ACCENT, fg="#00161d")
+                label.configure(bg=self.ACCENT, fg="#001a0e")
             else:
                 label.configure(bg=self.PANEL_LIGHT, fg=self.MUTED)
         if self.stage is not None:
@@ -1165,7 +1184,7 @@ class AlfredDesktopApp:
             bg=self.PANEL, fg=self.TEXT, insertbackground=self.TEXT,
             relief="flat", borderwidth=0, highlightthickness=0,
             padx=8, pady=6, font=F.b(12), spacing1=3, spacing3=6,
-            selectbackground="#1d5873", cursor="arrow",
+            selectbackground="#145335", cursor="arrow",
         )
         self.transcript.grid(row=0, column=0, sticky="nsew")
         scrollbar = tk.Canvas(
@@ -1359,7 +1378,7 @@ class AlfredDesktopApp:
         canvas.create_line(0, 4, width, 4, fill=self.BORDER)
         canvas.create_line(0, 4, min(110, width), 4, fill=self.ACCENT, width=2)
         for x in range(118, min(width, 220), 12):
-            canvas.create_line(x, 2, min(x + 5, width), 6, fill="#2b88a8")
+            canvas.create_line(x, 2, min(x + 5, width), 6, fill="#26764a")
 
     # ------------------------------------------------------------------
     # Chat rendering

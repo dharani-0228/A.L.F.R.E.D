@@ -1019,38 +1019,54 @@ class AlfredDesktopApp:
         shell.grid_rowconfigure(2, weight=1)
         shell.bind("<Configure>", self._shell_resized)
 
-        # Top terminal bar.
-        nav = tk.Frame(shell, bg=self.SIDEBAR, height=46)
+        # Top terminal bar, arranged like the supplied blue-dashboard reference.
+        nav = tk.Frame(shell, bg=self.SIDEBAR, height=54)
         nav.grid(row=0, column=0, sticky="ew")
         nav.pack_propagate(False)
+
         brand = tk.Frame(nav, bg=self.SIDEBAR)
-        brand.pack(side="left", padx=(16, 15), pady=7)
+        brand.pack(side="left", padx=(16, 12), pady=7)
         mark = tk.Canvas(
             brand, width=31, height=31, bg=self.SIDEBAR,
             highlightthickness=0, bd=0,
         )
-        mark.pack(side="left", padx=(0, 9))
+        mark.pack(side="left", padx=(0, 8))
         self._draw_brand_mark(mark, 31)
         tk.Label(
             brand, text="ALFRED", bg=self.SIDEBAR, fg=self.TEXT,
             font=F.d(14, True),
         ).pack(side="left")
         tk.Label(
-            nav, text="ONLINE  ·  PERSONAL WORLD CONTROLLER",
-            bg=self.SIDEBAR, fg=self.ACCENT, font=F.m(9),
-        ).pack(side="left", padx=(0, 14))
-        tk.Frame(nav, bg=self.BORDER, width=1, height=26).pack(
-            side="left", padx=(0, 7)
+            brand, text="ONLINE", bg=self.SIDEBAR,
+            fg=self.ACCENT, font=F.m(8),
+        ).pack(side="left", padx=(12, 8))
+        tk.Frame(brand, bg=self.BORDER, width=1, height=20).pack(
+            side="left", padx=(0, 8)
         )
+        tk.Label(
+            brand, text="CREATOR · DHARANI DHARAN K.S.",
+            bg=self.SIDEBAR, fg=self.MUTED, font=F.m(7),
+        ).pack(side="left")
 
-        for label, action in (
-            ("CHAT", self._new_chat),
-            ("SCREEN", self._screen_action),
-            ("MEMORY", self._memory_action),
-            ("FILES", self._find_file_action),
-            ("APPS", self._list_apps_action),
-        ):
-            self._nav_button(nav, label, action)
+        title = tk.Label(
+            nav, text="PERSONAL WORLD CONTROLLER  //  BLUE TERMINAL",
+            bg=self.PANEL, fg="#a8d8f4", font=F.m(9),
+            padx=18, pady=7,
+            highlightthickness=1, highlightbackground=self.BORDER,
+        )
+        title.place(relx=0.50, rely=0.50, anchor="center")
+
+        # Clock is packed first so it stays at the far right.
+        clock = tk.Frame(nav, bg=self.SIDEBAR)
+        clock.pack(side="right", padx=(0, 12))
+        tk.Label(
+            clock, textvariable=self.clock_text, bg=self.SIDEBAR,
+            fg=self.ACCENT, font=F.m(12),
+        ).pack(anchor="e")
+        tk.Label(
+            clock, textvariable=self.date_text, bg=self.SIDEBAR,
+            fg=self.MUTED, font=F.l(8),
+        ).pack(anchor="e")
 
         self._orb_button = tk.Button(
             nav, text="ORB", command=self._collapse_to_orb,
@@ -1060,16 +1076,35 @@ class AlfredDesktopApp:
             highlightthickness=1, highlightbackground=self.BORDER,
             font=F.l(9), cursor="hand2",
         )
-        self._orb_button.pack(side="right", padx=(8, 12))
+        self._orb_button.pack(side="right", padx=(7, 10))
 
-        self._exit_button = tk.Button(
-            nav, text="×", command=self._quit_app,
-            bg=self.SIDEBAR, fg=self.MUTED,
-            activebackground=self.PANEL_LIGHT, activeforeground=self.AMBER,
-            relief="flat", bd=0, padx=10, pady=4,
-            highlightthickness=0, font=F.l(17), cursor="hand2",
+        zoom_holder = tk.Frame(
+            nav, bg=self.PANEL, highlightthickness=1,
+            highlightbackground=self.BORDER,
         )
-        self._exit_button.pack(side="right", padx=(0, 8))
+        zoom_holder.pack(side="right", padx=(0, 8), pady=8)
+        def zoom_button(text, command, width=3):
+            button = tk.Button(
+                zoom_holder, text=text, command=command,
+                bg=self.PANEL, fg=self.MUTED,
+                activebackground=self.PANEL_LIGHT, activeforeground=self.ACCENT,
+                relief="flat", bd=0, width=width, padx=2, pady=3,
+                font=F.m(8), cursor="hand2",
+            )
+            button.pack(side="left")
+            return button
+
+        zoom_button("−", lambda: self._change_zoom(-0.1))
+        self._zoom_readout = tk.Label(
+            zoom_holder, text="100%", bg=self.PANEL,
+            fg=self.TEXT, font=F.m(8), width=5,
+        )
+        self._zoom_readout.pack(side="left", padx=2)
+        zoom_button("+", lambda: self._change_zoom(0.1))
+        zoom_button("FIT", lambda: self._set_zoom(1.0), width=4)
+
+        # AUTO / LOCAL / CLOUD selector lives in the header, not the chat panel.
+        self._build_engine_selector(nav)
 
         self._voice_header = tk.Frame(nav, bg=self.SIDEBAR)
         self._voice_icon = tk.Canvas(
@@ -1083,17 +1118,6 @@ class AlfredDesktopApp:
         )
         self._voice_label.pack(side="left")
         self._voice_header.pack_forget()
-
-        clock = tk.Frame(nav, bg=self.SIDEBAR)
-        clock.pack(side="right", padx=(0, 12))
-        tk.Label(
-            clock, textvariable=self.clock_text, bg=self.SIDEBAR,
-            fg=self.ACCENT, font=F.m(12),
-        ).pack(anchor="e")
-        tk.Label(
-            clock, textvariable=self.date_text, bg=self.SIDEBAR,
-            fg=self.MUTED, font=F.l(8),
-        ).pack(anchor="e")
 
         # Thin animated rail below the header.
         self._rail = tk.Canvas(
@@ -1220,7 +1244,6 @@ class AlfredDesktopApp:
         chat, chat_body = panel(centre, "ALFRED  /  COMMS LOG", row=2)
         chat.grid_columnconfigure(0, weight=1)
         chat.grid_rowconfigure(1, weight=1)
-        self._build_engine_selector(chat.winfo_children()[0])
         transcript_frame = tk.Frame(chat_body, bg=self.PANEL)
         transcript_frame.grid(row=0, column=0, sticky="nsew")
         transcript_frame.grid_columnconfigure(0, weight=1)
@@ -1835,6 +1858,9 @@ class AlfredDesktopApp:
     def _set_zoom(self, level):
         """Scale interface fonts while keeping the window layout compact."""
         self.zoom_level = max(0.8, min(1.8, round(level, 2)))
+        zoom_readout = getattr(self, "_zoom_readout", None)
+        if zoom_readout is not None:
+            zoom_readout.configure(text=f"{round(self.zoom_level * 100)}%")
         self._apply_zoom_to_tree(self.root)
         if hasattr(self, "transcript"):
             for tag in self.transcript.tag_names():

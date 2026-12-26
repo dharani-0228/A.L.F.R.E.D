@@ -309,7 +309,13 @@ class _CommandBackend:
             while not stop_event.is_set():
                 with self._lock:
                     during_speech = self._speech_active
-                    self._voice_state = "speaking" if during_speech else "listening"
+                    processing_request = self._voice_request_busy and not during_speech
+                    if during_speech:
+                        self._voice_state = "speaking"
+                    elif processing_request:
+                        self._voice_state = "processing"
+                    else:
+                        self._voice_state = "listening"
                 try:
                     phrase = listen_for_verified_command(
                         timeout=0.8 if during_speech else 3.0,

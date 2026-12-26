@@ -20,6 +20,19 @@ def test_web_ui_reuses_native_arc_reactor_visual():
     assert 'id="compact-controls"' not in html
 
 
+def test_web_ui_uses_hero_readout_instead_of_transcript_panel():
+    html = Path(web_ui._INDEX_HTML).read_text(encoding="utf-8")
+    script = Path(web_ui._ASSETS_DIR, "alfred.js").read_text(encoding="utf-8")
+
+    assert 'id="hero-readout"' in html
+    assert 'class="hero-readout"' in html
+    assert 'class="status-panel"' in html
+    assert 'id="transcript"' not in html
+    assert "transcript-panel" not in html
+    assert 'getElementById("hero-readout")' in script
+    assert 'getElementById("transcript")' not in script
+
+
 def test_web_launcher_uses_native_startup_bootstrap():
     project_root = Path(__file__).resolve().parents[1]
     launcher = (project_root / "run_web_gui.py").read_text(encoding="utf-8")

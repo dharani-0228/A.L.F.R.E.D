@@ -26,7 +26,7 @@ def test_web_ui_uses_hero_readout_instead_of_transcript_panel():
 
     assert 'id="hero-readout"' in html
     assert 'class="hero-readout"' in html
-    assert 'class="status-panel"' in html
+    assert 'class="panel status-panel"' in html
     assert 'id="transcript"' not in html
     assert "transcript-panel" not in html
     assert 'getElementById("hero-readout")' in script

@@ -164,12 +164,30 @@ def resolve_fonts(root=None) -> HudFonts:
 #   tighten rings contract slightly (listening)
 #   warm    0 = cyan, 1 = amber (alert)
 STATE_PARAMS = {
-    "boot":      dict(spin=3.4, scan=2.6, pulse=1.8, amp=0.10, wave=0.0, tighten=0.0, warm=0.0),
-    "idle":      dict(spin=0.30, scan=0.55, pulse=0.28, amp=0.045, wave=0.0, tighten=0.0, warm=0.0),
-    "listening": dict(spin=0.75, scan=0.90, pulse=1.30, amp=0.075, wave=0.30, tighten=1.0, warm=0.0),
-    "thinking":  dict(spin=2.20, scan=4.20, pulse=3.00, amp=0.090, wave=0.0, tighten=0.0, warm=0.0),
-    "speaking":  dict(spin=0.80, scan=1.20, pulse=1.00, amp=0.050, wave=1.0, tighten=0.0, warm=0.0),
-    "alert":     dict(spin=0.50, scan=0.80, pulse=2.40, amp=0.070, wave=0.0, tighten=0.0, warm=1.0),
+    "boot": dict(
+        spin=3.4, scan=2.6, pulse=1.8, amp=0.10, wave=0.0,
+        tighten=0.0, warm=0.0, orbit=0.45, platform=0.2, response=0.0,
+    ),
+    "idle": dict(
+        spin=0.30, scan=0.55, pulse=0.28, amp=0.045, wave=0.0,
+        tighten=0.0, warm=0.0, orbit=0.0, platform=0.0, response=0.0,
+    ),
+    "listening": dict(
+        spin=0.85, scan=0.90, pulse=1.30, amp=0.075, wave=0.0,
+        tighten=1.0, warm=0.0, orbit=0.25, platform=0.90, response=0.0,
+    ),
+    "thinking": dict(
+        spin=2.35, scan=4.20, pulse=3.00, amp=0.10, wave=0.0,
+        tighten=0.0, warm=0.0, orbit=1.0, platform=0.25, response=0.0,
+    ),
+    "speaking": dict(
+        spin=1.0, scan=1.20, pulse=1.45, amp=0.085, wave=1.0,
+        tighten=0.0, warm=0.0, orbit=0.25, platform=1.0, response=1.0,
+    ),
+    "alert": dict(
+        spin=0.60, scan=0.80, pulse=2.40, amp=0.07, wave=0.0,
+        tighten=0.0, warm=1.0, orbit=0.0, platform=0.0, response=0.55,
+    ),
 }
 
 # Layer radii as a fraction of the orb radius.

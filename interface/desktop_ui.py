@@ -1253,47 +1253,56 @@ class AlfredDesktopApp:
         self._configure_transcript_tags()
         self._hero_caption_job = None
 
-        # RIGHT: session count, live resource telemetry and recent activity.
+        # RIGHT: combine session, route and resource readings into one
+        # compact live-status card; recent events get the only other card.
         right = tk.Frame(body, bg=self.BACKGROUND)
         right.grid(row=0, column=2, sticky="nsew", padx=(7, 0))
         right.grid_columnconfigure(0, weight=1)
         right.grid_rowconfigure(0, weight=0)
-        right.grid_rowconfigure(1, weight=0)
-        right.grid_rowconfigure(2, weight=0)
-        right.grid_rowconfigure(3, weight=1)
+        right.grid_rowconfigure(1, weight=1)
 
-        session_panel, session_body = panel(right, "SESSION ACTIVITY", row=0, pady=(0, 7))
-        self._session_activity_label = tk.Label(
-            session_body, text="0", bg=self.PANEL, fg=self.TEXT,
-            font=F.m(22), anchor="w",
+        _status_panel, status_body = panel(
+            right, "SYSTEM STATUS", row=0, pady=(0, 7)
         )
-        self._session_activity_label.grid(row=0, column=0, sticky="w")
+        status_body.grid_columnconfigure(0, weight=1)
+
+        session_line = tk.Frame(status_body, bg=self.PANEL)
+        session_line.grid(row=0, column=0, sticky="ew", pady=(0, 7))
         tk.Label(
-            session_body, text="requests this session", bg=self.PANEL,
-            fg=self.MUTED, font=F.m(8), anchor="w",
-        ).grid(row=1, column=0, sticky="w")
+            session_line, text="SESSION REQUESTS", bg=self.PANEL,
+            fg=self.MUTED, font=F.l(8), anchor="w",
+        ).pack(side="left")
+        self._session_activity_label = tk.Label(
+            session_line, text="0", bg=self.PANEL, fg=self.TEXT,
+            font=F.m(15), anchor="e",
+        )
+        self._session_activity_label.pack(side="right")
 
-        _route_panel, route_body = panel(
-            right, "CURRENT ENGINE ROUTE", row=1, pady=(0, 7)
+        tk.Frame(status_body, bg=self.BORDER, height=1).grid(
+            row=1, column=0, sticky="ew", pady=(0, 6)
         )
+        tk.Label(
+            status_body, text="CURRENT ENGINE ROUTE", bg=self.PANEL,
+            fg=self.MUTED, font=F.l(8), anchor="w",
+        ).grid(row=2, column=0, sticky="w")
         self._route_status_label = tk.Label(
-            route_body, text="AWAITING", bg=self.PANEL, fg=self.TEXT,
-            font=F.m(16), anchor="w",
+            status_body, text="AWAITING", bg=self.PANEL, fg=self.TEXT,
+            font=F.m(14), anchor="w",
         )
-        self._route_status_label.grid(row=0, column=0, sticky="w")
+        self._route_status_label.grid(row=3, column=0, sticky="w", pady=(2, 0))
         self._route_description_label = tk.Label(
-            route_body, text="No request has been routed yet.",
+            status_body, text="No request routed yet.",
             bg=self.PANEL, fg=self.MUTED, font=F.m(8), anchor="w",
         )
-        self._route_description_label.grid(row=1, column=0, sticky="w", pady=(3, 0))
+        self._route_description_label.grid(row=4, column=0, sticky="w")
 
-        _telemetry_panel, telemetry_body = panel(
-            right, "SYSTEM TELEMETRY", row=2, pady=(0, 7)
+        tk.Frame(status_body, bg=self.BORDER, height=1).grid(
+            row=5, column=0, sticky="ew", pady=(7, 6)
         )
         self._metric_widgets = {}
         for index, name in enumerate(("CPU", "RAM", "DISK")):
-            row_frame = tk.Frame(telemetry_body, bg=self.PANEL)
-            row_frame.grid(row=index, column=0, sticky="ew", pady=3)
+            row_frame = tk.Frame(status_body, bg=self.PANEL)
+            row_frame.grid(row=6 + index, column=0, sticky="ew", pady=2)
             row_frame.grid_columnconfigure(1, weight=1)
             tk.Label(
                 row_frame, text=name, bg=self.PANEL, fg=self.MUTED,
@@ -1306,7 +1315,9 @@ class AlfredDesktopApp:
             value.grid(row=0, column=1, sticky="e")
             self._metric_widgets[name.lower()] = value
 
-        _activity_panel, activity_body = panel(right, "RECENT ACTIVITY", row=3)
+        _activity_panel, activity_body = panel(
+            right, "RECENT ACTIVITY", row=1
+        )
         self._recent_activity_widget = tk.Text(
             activity_body, wrap="word", state="disabled",
             bg=self.PANEL, fg="#88aeca", insertbackground=self.TEXT,
@@ -2167,7 +2178,7 @@ class AlfredDesktopApp:
                 if kind == "response":
                     # Text that already streamed live is not typed out again.
                     self._append_message(
-                        "ALFRED", message, "assistant", animate=not streamed)
+                        "ALFRED", message, "assistant", animate=False)
                     self._record_activity("RESPONSE", "ALFRED delivered a reply")
                 else:
                     self._append_message("SYSTEM  /  FAULT", message, "alert")

@@ -4,3 +4,7 @@ pytesseract>=0.3.13,<1
 pywinauto>=0.6.9,<1
 # Local reference-image matching for known screen icons
 opencv-python-headless>=4.10,<5
+# Real CPU/memory/disk readouts for the desktop UI's system health panel
+psutil>=5.9,<7
+# Web-rendered desktop interface (real glow/blur/animation, see run_web_gui.py)
+pywebview>=5,<6

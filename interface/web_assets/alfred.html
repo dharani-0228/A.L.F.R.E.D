@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>ALFRED</title>
+<style>
+  :root {
+    --bg: #060a10;
+    --panel: #0c141d;
+    --panel-light: #121d29;
+    --border: #1d2d3d;
+    --text: #e8f3fb;
+    --muted: #7892a6;
+    --accent: #3fa9ff;
+    --accent-dim: #184a73;
+    --danger: #ff6b6b;
+    --danger-dim: #5a2a20;
+    --mono: "Consolas", "SFMono-Regular", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", -apple-system, sans-serif;
+    overflow: hidden;
+  }
+  #app { display: grid; grid-template-columns: 220px 1fr 240px; grid-template-rows: 64px 1fr 64px; height: 100vh; }
+
+  header {
+    grid-column: 1 / 4; grid-row: 1;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 20px; border-bottom: 1px solid var(--border); background: var(--panel);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: 1px; }
+  .brand-ring {
+    width: 28px; height: 28px; border-radius: 50%;
+    border: 2px solid var(--accent);
+    box-shadow: 0 0 10px var(--accent), inset 0 0 6px var(--accent);
+  }
+  .status-pill {
+    font-family: var(--mono); font-size: 11px; color: var(--accent);
+    border: 1px solid var(--accent-dim); border-radius: 999px; padding: 4px 12px;
+    background: rgba(63, 169, 255, 0.08);
+  }
+  #clock { font-family: var(--mono); color: var(--muted); font-size: 12px; }
+
+  aside.left {
+    grid-column: 1; grid-row: 2; border-right: 1px solid var(--border);
+    background: var(--panel); padding: 16px; overflow-y: auto;
+  }
+  .section-label { font-size: 10px; letter-spacing: 2px; color: var(--muted); margin: 18px 0 10px; }
+  .nav-btn {
+    display: block; width: 100%; text-align: left; background: transparent; border: none;
+    color: var(--text); font-size: 12px; padding: 9px 10px; border-radius: 6px; cursor: pointer;
+    margin-bottom: 2px; transition: background .15s;
+  }
+  .nav-btn:hover { background: var(--panel-light); }
+
+  .gauge-row { display: flex; justify-content: space-between; gap: 8px; }
+  .gauge { text-align: center; }
+  .gauge svg { width: 56px; height: 56px; }
+  .gauge-ring-bg { fill: none; stroke: var(--border); stroke-width: 5; }
+  .gauge-ring { fill: none; stroke: var(--accent); stroke-width: 5; stroke-linecap: round;
+    transition: stroke-dashoffset .6s ease, stroke .4s; filter: drop-shadow(0 0 4px var(--accent)); }
+  .gauge-val { font-family: var(--mono); font-size: 11px; fill: var(--text); }
+  .gauge-label { font-size: 9px; color: var(--muted); letter-spacing: 1px; margin-top: 2px; }
+  #health-status { font-size: 10px; color: var(--muted); margin-top: 10px; }
+
+  main.center { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; align-items: center; padding: 10px 24px; overflow: hidden; }
+
+  #orb-wrap { position: relative; width: 200px; height: 200px; margin: 10px 0 6px; flex-shrink: 0; }
+  #orb-wrap svg { width: 100%; height: 100%; overflow: visible; }
+  .orb-core {
+    transition: r .5s ease, fill .5s ease;
+  }
+  .orb-glow { filter: blur(14px); opacity: .75; transition: fill .5s ease; }
+  .orb-ring { fill: none; stroke-width: 2; opacity: .8; transform-origin: 100px 100px; }
+  .orb-ring.r1 { animation: spin 7s linear infinite; }
+  .orb-ring.r2 { animation: spin-rev 11s linear infinite; }
+  @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @keyframes spin-rev { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+  @keyframes pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+
+  #orb-wrap.idle .orb-core { r: 26; }
+  #orb-wrap.idle .orb-ring { opacity: .35; }
+
+  #orb-wrap.thinking .orb-core { r: 22; animation: pulse 1.1s ease-in-out infinite; }
+  #orb-wrap.thinking .orb-ring { opacity: .9; }
+
+  #orb-wrap.responding .orb-core { r: 34; }
+  #orb-wrap.responding .orb-glow { opacity: 1; }
+
+  #orb-wrap.alert .orb-core, #orb-wrap.alert .orb-glow { fill: var(--danger) !important; }
+  #orb-wrap.alert .orb-ring { stroke: var(--danger) !important; animation: pulse .6s ease-in-out infinite; }
+
+  #orb-label { font-family: var(--mono); font-size: 10px; letter-spacing: 3px; color: var(--muted); margin-bottom: 8px; }
+
+  #transcript {
+    flex: 1; width: 100%; max-width: 760px; overflow-y: auto; padding: 10px 4px;
+    font-size: 13px; line-height: 1.5;
+  }
+  .msg { margin-bottom: 10px; }
+  .msg .who { font-family: var(--mono); font-size: 10px; letter-spacing: 1px; margin-right: 8px; }
+  .msg.user .who { color: var(--muted); }
+  .msg.assistant .who { color: var(--accent); }
+  .msg.system .who { color: var(--muted); font-style: italic; }
+  .msg .body { white-space: pre-wrap; }
+
+  #composer {
+    width: 100%; max-width: 760px; display: flex; gap: 8px; padding: 10px 0 16px;
+  }
+  #composer input {
+    flex: 1; background: var(--panel-light); border: 1px solid var(--border); border-radius: 8px;
+    color: var(--text); padding: 11px 14px; font-size: 13px; outline: none;
+  }
+  #composer input:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-dim); }
+  #composer button {
+    background: var(--accent); border: none; color: #04121f; font-weight: 700; letter-spacing: .5px;
+    border-radius: 8px; padding: 0 20px; cursor: pointer; font-size: 12px;
+  }
+  #composer button:disabled { opacity: .5; cursor: default; }
+
+  aside.right { grid-column: 3; grid-row: 2; border-left: 1px solid var(--border); background: var(--bg); padding: 18px 16px; overflow-y: auto; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
+  .card .title { font-size: 10px; letter-spacing: 1px; color: var(--muted); margin-bottom: 6px; }
+  .card .value { font-size: 20px; font-weight: 700; }
+  .card .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .log-line { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-bottom: 5px; }
+
+  footer {
+    grid-column: 1 / 4; grid-row: 3; border-top: 1px solid var(--border); background: var(--panel);
+    display: flex; align-items: center; padding: 0 20px; font-family: var(--mono); font-size: 11px; color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand"><div class="brand-ring"></div> ALFRED</div>
+    <div class="status-pill" id="mode-pill">AUTO · READY</div>
+    <div id="clock">--:--:--</div>
+  </header>
+
+  <aside class="left">
+    <div class="section-label">WORKSPACE</div>
+    <button class="nav-btn" onclick="quickAction('understand screen')">◧ Understand screen</button>
+    <button class="nav-btn" onclick="quickAction('memories')">◔ Recent memories</button>
+    <button class="nav-btn" onclick="prefill('open ')">↗ Open application</button>
+    <button class="nav-btn" onclick="prefill('find file ')">⌕ Find a file</button>
+    <button class="nav-btn" onclick="quickAction('list windows')">▦ Installed apps</button>
+
+    <div class="section-label">SYSTEM HEALTH</div>
+    <div class="gauge-row">
+      <div class="gauge"><svg viewBox="0 0 56 56"><circle class="gauge-ring-bg" cx="28" cy="28" r="23"/><circle id="gauge-cpu" class="gauge-ring" cx="28" cy="28" r="23" stroke-dasharray="144.5" stroke-dashoffset="144.5" transform="rotate(-90 28 28)"/><text class="gauge-val" x="28" y="32" text-anchor="middle">--</text></svg><div class="gauge-label">CPU</div></div>
+      <div class="gauge"><svg viewBox="0 0 56 56"><circle class="gauge-ring-bg" cx="28" cy="28" r="23"/><circle id="gauge-ram" class="gauge-ring" cx="28" cy="28" r="23" stroke-dasharray="144.5" stroke-dashoffset="144.5" transform="rotate(-90 28 28)"/><text class="gauge-val" x="28" y="32" text-anchor="middle">--</text></svg><div class="gauge-label">RAM</div></div>
+      <div class="gauge"><svg viewBox="0 0 56 56"><circle class="gauge-ring-bg" cx="28" cy="28" r="23"/><circle id="gauge-disk" class="gauge-ring" cx="28" cy="28" r="23" stroke-dasharray="144.5" stroke-dashoffset="144.5" transform="rotate(-90 28 28)"/><text class="gauge-val" x="28" y="32" text-anchor="middle">--</text></svg><div class="gauge-label">DISK</div></div>
+    </div>
+    <div id="health-status">reading system health…</div>
+  </aside>
+
+  <main class="center">
+    <div id="orb-label">READY</div>
+    <div id="orb-wrap" class="idle">
+      <svg viewBox="0 0 200 200">
+        <circle class="orb-ring r1" cx="100" cy="100" r="70" stroke="#3fa9ff"/>
+        <circle class="orb-ring r2" cx="100" cy="100" r="50" stroke="#184a73"/>
+        <circle class="orb-core orb-glow" cx="100" cy="100" r="26" fill="#3fa9ff"/>
+        <circle class="orb-core" cx="100" cy="100" r="26" fill="#3fa9ff"/>
+        <circle cx="100" cy="100" r="6" fill="#ffffff"/>
+      </svg>
+    </div>
+
+    <div id="transcript"></div>
+    <div id="composer">
+      <input id="input" type="text" placeholder="Ask ALFRED anything…" autocomplete="off" />
+      <button id="send-btn" onclick="sendMessage()">SEND</button>
+    </div>
+  </main>
+
+  <aside class="right">
+    <div class="card"><div class="title">SESSION ACTIVITY</div><div class="value">433</div><div class="sub">▲ actions today</div></div>
+    <div class="card"><div class="title">FILES INDEXED</div><div class="value">1,284</div><div class="sub">across 6 folders</div></div>
+    <div class="card">
+      <div class="title">TODAY</div>
+      <div class="log-line">09:40  Screen inspected</div>
+      <div class="log-line">09:41  File search · resume</div>
+      <div class="log-line">09:44  Opened VS Code</div>
+      <div class="log-line">09:52  Memory saved · 1</div>
+      <div class="log-line">10:08  Mode switched · auto</div>
+    </div>
+  </aside>
+
+  <footer id="status-bar">READY · LOCAL + CLOUD ROUTING</footer>
+</div>
+
+<script src="alfred.js"></script>
+</body>
+</html>

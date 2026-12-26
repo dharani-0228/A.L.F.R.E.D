@@ -44,6 +44,21 @@ def test_api_send_message_returns_shared_command_result(monkeypatch):
     assert api.get_runtime_status()["last_route"] == "COMMAND"
 
 
+def test_api_marks_missing_command_targets_as_alerts(monkeypatch):
+    monkeypatch.setattr(
+        web_ui,
+        "handle_command",
+        lambda message, mode: CommandResult("Target not found."),
+    )
+
+    api = web_ui.Api()
+    result = api.send_message("open missing application")
+
+    assert result["kind"] == "error"
+    assert "not found" in result["text"].casefold()
+    assert api.get_runtime_status()["recent_activity"][-1]["level"] == "error"
+
+
 def test_api_send_message_handles_mode_change():
     api = web_ui.Api()
     result = api.send_message("mode cloud")

@@ -65,8 +65,11 @@ class OrbCoreRenderer {
     this.rotArcs = 0;
     this.rotScan = 0;
     this.lastTime = 0;
+    this.lastFrameTime = 0;
     this.width = 88;
     this.height = 88;
+    this.voiceEnabled = false;
+    this.voiceState = "off";
     this.resizeObserver = typeof ResizeObserver !== "undefined"
       ? new ResizeObserver(() => this.resize())
       : null;
@@ -99,7 +102,17 @@ class OrbCoreRenderer {
     this.target = { ...ORB_STATE_PARAMS[selected] };
   }
 
+  setVoiceState(enabled, state) {
+    this.voiceEnabled = Boolean(enabled);
+    this.voiceState = state || "off";
+  }
+
   tick(timestamp) {
+    if (this.lastFrameTime && timestamp - this.lastFrameTime < 30) {
+      requestAnimationFrame((time) => this.tick(time));
+      return;
+    }
+    this.lastFrameTime = timestamp;
     const dt = this.lastTime
       ? Math.min(0.1, Math.max(0, (timestamp - this.lastTime) / 1000))
       : 1 / 30;
@@ -258,7 +271,56 @@ class OrbCoreRenderer {
     ctx.beginPath();
     ctx.arc(cx - coreRadius * 0.35, cy - coreRadius * 0.38, Math.max(0.8, radius * 0.018), 0, Math.PI * 2);
     ctx.fill();
-    ctx.restore();
+    // The native compact orb overlays a microphone badge only while voice mode is active.
+    if (this.voiceEnabled) {
+      const badgeSize = Math.max(18, radius * 0.58);
+      const badgeX = cx + radius * 0.68;
+      const badgeY = cy - radius * 0.66;
+      const badgeColor = this.voiceState === "processing"
+        ? "#ffb02e"
+        : this.voiceState === "speaking" ? "#b9f3ff" : "#3de6ff";
+      const badgeRadius = badgeSize * 0.5;
+      ctx.save();
+      ctx.shadowColor = badgeColor;
+      ctx.shadowBlur = 5;
+      ctx.fillStyle = "#061521";
+      ctx.strokeStyle = badgeColor;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(badgeX, badgeY, badgeRadius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = badgeColor;
+      ctx.fillStyle = badgeColor;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(
+        badgeX - badgeSize * 0.12,
+        badgeY - badgeSize * 0.31,
+        badgeSize * 0.24,
+        badgeSize * 0.47,
+        badgeSize * 0.12
+      );
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(
+        badgeX,
+        badgeY + badgeSize * 0.07,
+        badgeSize * 0.25,
+        Math.PI * 0.12,
+        Math.PI * 0.88
+      );
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(badgeX, badgeY + badgeSize * 0.32);
+      ctx.lineTo(badgeX, badgeY + badgeSize * 0.42);
+      ctx.moveTo(badgeX - badgeSize * 0.14, badgeY + badgeSize * 0.42);
+      ctx.lineTo(badgeX + badgeSize * 0.14, badgeY + badgeSize * 0.42);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 }
@@ -537,6 +599,9 @@ function applyVoiceState(state) {
         ? "Microphone active with local speaker verification. Click to stop."
         : "Microphone off. Click to start speaker-verified voice mode.";
   });
+  if (orbRenderer) {
+    orbRenderer.setVoiceState(enabled, state);
+  }
   const textLabel = document.getElementById("voice-label");
   if (textLabel) textLabel.textContent = label;
   document.getElementById("service-voice").textContent =

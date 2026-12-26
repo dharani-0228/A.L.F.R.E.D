@@ -185,20 +185,20 @@ COIL_COUNT = 10
 
 
 class OrbCore:
-    """An animated arc-reactor core drawn with native canvas items.
+    """State-reactive blue energy sphere drawn with native Tk canvas items.
 
-    Items are created once and then only re-configured on each frame, which
-    keeps the animation cheap enough for a plain Tk canvas. Call ``tick(dt)``
-    from a timer; call ``set_state`` whenever ALFRED's activity changes.
+    The floating orb stays lightweight: canvas objects are created once and
+    re-positioned during animation. Idle shows a quiet halo, thinking adds
+    intersecting orbital rings, speaking adds expanding response rings, and
+    alert blends the sphere to amber.
     """
 
     def __init__(self, canvas, cx, cy, radius, *, background, accent=None,
                  amber=None, compact=False, tag="orbcore", boot=False):
-        palette = PALETTE
         self.canvas = canvas
         self.bg = background
-        self.accent = accent or palette.accent
-        self.amber = amber or palette.amber
+        self.accent = accent or PALETTE.accent
+        self.amber = amber or PALETTE.amber
         self.compact = compact
         self.tag = tag
         self.state = "boot" if boot else "idle"
@@ -206,7 +206,9 @@ class OrbCore:
         self.target = dict(self.params)
         self.t = 0.0
         self.phase = 0.0
-        self.rot_ticks = self.rot_arcs = self.rot_scan = self.rot_coil = 0.0
+        self.rot_ticks = 0.0
+        self.rot_arcs = 0.0
+        self.rot_scan = 0.0
         self.appear = 0.0 if boot else 1.0
         self.boot_done = not boot
         self._ext_level = None
@@ -215,115 +217,102 @@ class OrbCore:
         self._last_palette_key = None
         self.build(cx, cy, radius)
 
-    # -- construction ------------------------------------------------------
     def build(self, cx, cy, radius):
-        """(Re)create every canvas item for the given centre and radius."""
+        """Create the sphere, dotted halo, orbit paths, and response rings."""
         self.canvas.delete(self.tag)
         self.cx, self.cy, self.R = cx, cy, radius
         c, R, bg, tag = self.canvas, radius, self.bg, (self.tag,)
-        compact = self.compact
         self._last_palette_key = None
 
-        # Outer halo, then a solid backing disc so the orb is opaque even when
-        # the window uses a colour key for transparency.
-        self._halo = []
-        for i in range(4):
-            r = R * (0.995 - 0.02 * i)
-            self._halo.append(c.create_oval(
-                cx - r, cy - r, cx + r, cy + r, outline=bg, width=1, tags=tag))
-        r = R * R_DISC
-        self._disc = c.create_oval(
-            cx - r, cy - r, cx + r, cy + r,
-            fill="#0a2238", outline="", tags=tag)
-
-        # Tick ring.
-        count = 24 if compact else 72
-        long_every = 4 if compact else 6
-        self._ticks = []
-        for i in range(count):
-            angle = math.tau * i / count
-            is_long = i % long_every == 0
-            item = c.create_line(
-                cx, cy, cx, cy, fill=bg,
-                width=2 if (is_long and not compact) else 1, tags=tag)
-            self._ticks.append((math.cos(angle), math.sin(angle), is_long, item))
-
-        # Segmented arc ring.
-        arc_width = max(2, round(R * 0.04))
-        self._arc_count = 2 if compact else 3
-        self._arc_extent = 110 if compact else 78
-        r = R * R_ARC
-        self._arcs = [
-            c.create_arc(cx - r, cy - r, cx + r, cy + r, start=0,
-                         extent=self._arc_extent, style="arc", outline=bg,
-                         width=arc_width, tags=tag)
-            for _ in range(self._arc_count)
-        ]
-        r = R * R_THIN
-        self._thin = c.create_oval(
-            cx - r, cy - r, cx + r, cy + r, outline=bg, width=1, tags=tag)
-
-        # Radar-style scanning arcs: a bright head with fading trails.
-        r = R * R_SCAN
-        scan_width = max(2, round(R * 0.03))
-        self._scan = [
-            c.create_arc(cx - r, cy - r, cx + r, cy + r, start=0, extent=30,
-                         style="arc", outline=bg, width=scan_width, tags=tag)
-            for _ in range(1 if compact else 4)
+        # A few soft halo outlines leave the rest of a transparent orb window clear.
+        self._halo = [
+            c.create_oval(
+                cx - R * (0.98 - i * 0.045),
+                cy - R * (0.98 - i * 0.045),
+                cx + R * (0.98 - i * 0.045),
+                cy + R * (0.98 - i * 0.045),
+                outline=bg, width=1, tags=tag,
+            )
+            for i in range(3)
         ]
 
-        # Radial waveform (speaking) and reactor coils.
+        # Fine dotted guide ring, like the idle/alert states in the reference.
+        self._dots = []
+        count = 28 if self.compact else 48
+        for index in range(count):
+            angle = math.tau * index / count
+            dot = c.create_oval(0, 0, 0, 0, fill=bg, outline="", tags=tag)
+            self._dots.append((angle, dot))
+
+        # Two intersecting elliptical paths are the thinking/acting signature.
+        self._orbits = [
+            c.create_line(
+                cx, cy, cx, cy, fill=bg, width=max(1, R * 0.025),
+                smooth=True, splinesteps=24, tags=tag,
+            )
+            for _ in range(2)
+        ]
+
+        # Responding produces the bright concentric pulse seen in the reference.
+        self._response_rings = [
+            c.create_oval(
+                cx, cy, cx, cy, outline=bg, width=max(1, R * 0.025), tags=tag
+            )
+            for _ in range(3)
+        ]
+
+        # A low, flattened energy platform comes alive while listening/speaking.
+        self._platform = [
+            c.create_oval(
+                cx, cy, cx, cy, outline=bg, width=max(1, R * 0.025), tags=tag
+            )
+            for _ in range(2)
+        ]
+
+        # The core is built from nested circles to imitate a luminous glass sphere.
+        self._core_ring = c.create_oval(
+            0, 0, 0, 0, outline=bg, width=max(1, R * 0.025), tags=tag
+        )
+        self._core = [
+            c.create_oval(0, 0, 0, 0, fill=bg, outline="", tags=tag)
+            for _ in range(9)
+        ]
+
+        # Full workspace can show a restrained audio waveform when speaking.
         self._wave = []
-        self._coils = []
-        if not compact:
-            for i in range(WAVE_BARS):
-                self._wave.append(c.create_line(
-                    cx, cy, cx, cy, fill=bg, width=2, state="hidden", tags=tag))
-            self._wave_visible = False
-            span, gap = 26.0, 360.0 / COIL_COUNT - 26.0
-            for i in range(COIL_COUNT):
-                start = i * (span + gap)
-                points = []
-                for k in range(5):
-                    a = math.radians(start + span * k / 4)
-                    points += [cx + R * R_COIL_OUT * math.cos(a),
-                               cy - R * R_COIL_OUT * math.sin(a)]
-                for k in range(4, -1, -1):
-                    a = math.radians(start + span * k / 4)
-                    points += [cx + R * R_COIL_IN * math.cos(a),
-                               cy - R * R_COIL_IN * math.sin(a)]
-                centre_angle = start + span / 2
-                self._coils.append((centre_angle, c.create_polygon(
-                    points, fill=bg, outline="", tags=tag)))
-
-        # Glowing core: nested discs from dark blue to white.
-        self._core_ring = c.create_oval(0, 0, 0, 0, outline=bg, width=1, tags=tag)
-        self._core = [c.create_oval(0, 0, 0, 0, fill=bg, outline="", tags=tag)
-                      for _ in range(7)]
+        if not self.compact:
+            self._wave = [
+                c.create_line(
+                    cx, cy, cx, cy, fill=bg, width=2,
+                    state="hidden", tags=tag,
+                )
+                for _ in range(WAVE_BARS)
+            ]
+        self._wave_visible = False
         self._place_core(1.0)
 
-    # -- public API --------------------------------------------------------
     def set_state(self, state):
+        """Ease to a new activity state; accept the UI's descriptive aliases."""
+        aliases = {"responding": "speaking", "acting": "thinking"}
+        state = aliases.get(state, state)
         if state not in STATE_PARAMS:
             raise ValueError(f"Unknown orb state: {state!r}")
         self.state = state
         self.target = dict(STATE_PARAMS[state])
 
     def set_level(self, level):
-        """Drive the waveform from a real audio level (0..1); None = simulated."""
+        """Drive the speaking waveform from a real audio level (0..1)."""
         self._ext_level = None if level is None else clamp01(float(level))
 
     def delete(self):
         self.canvas.delete(self.tag)
 
-    # -- animation ---------------------------------------------------------
     def tick(self, dt):
         dt = max(0.0, min(dt, 0.1))
         self.t += dt
         ease = 1 - math.exp(-dt * 5.0)
-        p = self.params
         for key, goal in self.target.items():
-            p[key] += (goal - p[key]) * ease
+            self.params[key] += (goal - self.params[key]) * ease
 
         if not self.boot_done:
             self.appear = min(1.0, self.appear + dt / 1.8)
@@ -332,122 +321,157 @@ class OrbCore:
                 if self.state == "boot":
                     self.set_state("idle")
 
-        self.phase += dt * p["pulse"] * math.tau
-        self.rot_ticks += dt * 9.0 * p["spin"]
-        self.rot_arcs -= dt * 38.0 * p["spin"]
-        self.rot_scan += dt * 75.0 * p["scan"]
-        self.rot_coil += dt * 45.0 * p["spin"]
+        self.phase += dt * self.params["pulse"] * math.tau
+        self.rot_ticks += dt * 9.0 * self.params["spin"]
+        self.rot_arcs += dt * 42.0 * self.params["spin"]
+        self.rot_scan += dt * 75.0 * self.params["scan"]
         self._render()
 
     def _layer(self, index):
-        """Fade-in factor (0..1) for a layer during the boot animation."""
         if self.appear >= 1.0:
             return 1.0
         return clamp01((self.appear - index * 0.12) / 0.32)
 
+    def _ellipse_points(self, rx, ry, angle, phase, segments=48):
+        """Return a rotated ellipse suitable for Tk Canvas smooth lines."""
+        points = []
+        ca, sa = math.cos(angle), math.sin(angle)
+        for index in range(segments + 1):
+            t = math.tau * index / segments + phase
+            x, y = rx * math.cos(t), ry * math.sin(t)
+            points.extend((
+                self.cx + x * ca - y * sa,
+                self.cy + x * sa + y * ca,
+            ))
+        return points
+
     def _render(self):
-        c, cx, cy, R, bg = self.canvas, self.cx, self.cy, self.R, self.bg
+        c, cx, cy, R = self.canvas, self.cx, self.cy, self.R
         p = self.params
         pulse = 0.5 + 0.5 * math.sin(self.phase)
-        glow = 0.80 + 0.20 * pulse
+        glow = 0.78 + 0.22 * pulse
         acc = mix(self.accent, self.amber, p["warm"])
+        palette_key = round(p["warm"], 2)
+        palette_changed = palette_key != self._last_palette_key
+        self._last_palette_key = palette_key
 
-        # Palette-dependent colours only change with the warm/cool blend.
-        key = round(p["warm"], 2)
-        palette_changed = key != self._last_palette_key
-        self._last_palette_key = key
+        # Halo and dotted guide ring.
+        halo_gain = self._layer(4)
+        for index, item in enumerate(self._halo):
+            opacity = (0.14, 0.24, 0.34)[index] * glow * halo_gain
+            c.itemconfigure(item, outline=mix(self.bg, acc, opacity))
+        dot_gain = self._layer(3)
+        dot_radius = max(0.55, R * (0.012 if self.compact else 0.009))
+        dot_color = mix(self.bg, acc, (0.34 + 0.26 * glow) * dot_gain)
+        if p["warm"] > 0.5:
+            dot_color = mix(self.bg, self.amber, 0.72 * dot_gain)
+        for angle, item in self._dots:
+            radius = R * (0.86 + 0.012 * math.sin(self.t * 1.4 + angle * 3))
+            x = cx + math.cos(angle) * radius
+            y = cy + math.sin(angle) * radius
+            c.coords(item, x - dot_radius, y - dot_radius,
+                     x + dot_radius, y + dot_radius)
+            c.itemconfigure(item, fill=dot_color)
 
-        # Halo.
-        halo_gain = self._layer(6)
-        for i, item in enumerate(self._halo):
-            c.itemconfigure(item, outline=mix(
-                bg, acc, (0.60 - 0.12 * i) * glow * halo_gain))
-
-        # Tick ring.
-        tick_gain = self._layer(5)
-        cr, sr = math.cos(math.radians(self.rot_ticks)), math.sin(math.radians(self.rot_ticks))
-        r_out = R * R_TICK_OUT
-        for c0, s0, is_long, item in self._ticks:
-            cs, sn = c0 * cr - s0 * sr, s0 * cr + c0 * sr
-            r_in = R * (R_TICK_LONG if is_long else R_TICK_SHORT)
-            c.coords(item, cx + r_in * cs, cy - r_in * sn,
-                     cx + r_out * cs, cy - r_out * sn)
-            if palette_changed or tick_gain < 1.0:
-                c.itemconfigure(item, fill=mix(
-                    bg, acc, (0.62 if is_long else 0.26) * tick_gain))
-
-        # Segmented arcs (counter-rotating), contracting when listening.
-        arc_gain = self._layer(4)
-        r = R * (R_ARC - 0.03 * p["tighten"] * (0.6 + 0.4 * pulse))
-        gap = 360.0 / self._arc_count
-        for i, item in enumerate(self._arcs):
-            c.coords(item, cx - r, cy - r, cx + r, cy + r)
-            c.itemconfigure(item, start=self.rot_arcs + i * gap,
-                            outline=mix(bg, acc, (0.65 + 0.35 * glow) * arc_gain))
-        if palette_changed or arc_gain < 1.0:
-            c.itemconfigure(self._thin, outline=mix(bg, acc, 0.20 * arc_gain))
-
-        # Scanning arcs: longer and brighter while thinking.
-        scan_gain = self._layer(3)
-        busy = clamp01((p["scan"] - 0.9) / 3.0)
-        head = 26 + 36 * busy
-        for i, item in enumerate(self._scan):
-            lag = i * (head + 6)
-            level = (1.0, 0.55, 0.3, 0.14)[i]
+        # Orbit loops appear during listening and become prominent while thinking.
+        orbit_gain = p["orbit"] * self._layer(2)
+        orbit_specs = (
+            (R * 0.83, R * 0.29, math.radians(-24), self.rot_arcs),
+            (R * 0.76, R * 0.25, math.radians(58), -self.rot_arcs * 0.78),
+        )
+        for index, (rx, ry, angle, phase) in enumerate(orbit_specs):
+            coords = self._ellipse_points(rx, ry, angle, phase)
+            c.coords(self._orbits[index], *coords)
+            alpha = orbit_gain * (0.90 if index == 0 else 0.66) * glow
+            color = mix(self.bg, acc, alpha)
             c.itemconfigure(
-                item, start=self.rot_scan - lag, extent=head,
-                outline=mix(bg, mix(acc, "#ffffff", 0.45 if i == 0 else 0.0),
-                            level * (0.6 + 0.4 * glow) * scan_gain))
+                self._orbits[index],
+                fill=color,
+                width=max(1, R * (0.028 if index == 0 else 0.019)),
+                state="normal" if orbit_gain > 0.015 else "hidden",
+            )
 
-        # Radial waveform.
-        if self._wave:
-            self._update_wave(acc=acc, gain=self._layer(2))
+        # Listening/speaking uses the flattened energy platform from the video.
+        platform_gain = p["platform"] * self._layer(2)
+        for index, item in enumerate(self._platform):
+            rx = R * (0.56 + index * 0.15)
+            ry = R * (0.105 + index * 0.035)
+            y = cy + R * (0.28 + index * 0.025)
+            c.coords(item, cx - rx, y - ry, cx + rx, y + ry)
+            c.itemconfigure(
+                item,
+                outline=mix(self.bg, acc, platform_gain * (0.85 - index * 0.18)),
+                width=max(1, R * (0.035 - index * 0.009)),
+                state="normal" if platform_gain > 0.015 else "hidden",
+            )
 
-        # Reactor coils: a highlight chases around the ring.
-        coil_gain = self._layer(1)
-        for centre, item in self._coils:
-            delta = math.radians(centre - self.rot_coil)
-            heat = max(0.0, math.cos(delta)) ** 3
-            c.itemconfigure(item, fill=mix(
-                bg, acc, (0.24 + 0.70 * heat * glow) * coil_gain))
+        # Responding expands and brightens concentric rings around the sphere.
+        response_gain = p["response"] * self._layer(1)
+        for index, item in enumerate(self._response_rings):
+            base = (0.56, 0.72, 0.88)[index]
+            radius = R * (base + 0.025 * math.sin(self.phase - index * 0.6))
+            c.coords(item, cx - radius, cy - radius, cx + radius, cy + radius)
+            c.itemconfigure(
+                item,
+                outline=mix(self.bg, acc, response_gain * (0.98 - index * 0.16) * glow),
+                width=max(1, R * (0.04 - index * 0.009)),
+                state="normal" if response_gain > 0.015 else "hidden",
+            )
 
-        # Core.
-        core_gain = self._layer(0)
+        # Core breathing and glass-like layered blue/amber light.
         scale = 1.0 + p["amp"] * (pulse - 0.5) * 2.0
-        scale *= 0.25 + 0.75 * core_gain
         self._place_core(scale)
-        ring_color = mix(bg, acc, 0.45 * glow * core_gain)
-        c.itemconfigure(self._core_ring, outline=ring_color)
-        dark = mix(bg, acc, 0.28)
-        for k, item in enumerate(self._core):
-            fraction = k / (len(self._core) - 1)
-            base = mix(dark, acc, min(1.0, fraction * 1.6))
-            base = mix(base, "#ffffff", max(0.0, fraction - 0.45) * 1.7)
-            c.itemconfigure(item, fill=mix(bg, base, 0.35 + 0.65 * glow * core_gain))
+        core_ring = mix(self.bg, acc, (0.38 + 0.22 * glow) * self._layer(0))
+        c.itemconfigure(
+            self._core_ring, outline=core_ring,
+            width=max(1, R * 0.025),
+        )
+        for index, item in enumerate(self._core):
+            fraction = index / (len(self._core) - 1)
+            base = mix("#071b38", acc, min(1.0, fraction * 1.35))
+            base = mix(base, "#ffffff", max(0.0, fraction - 0.46) * 1.75)
+            if p["warm"] > 0.5:
+                base = mix("#341a08", self.amber, min(1.0, fraction * 1.2))
+                base = mix(base, "#fff6d8", max(0.0, fraction - 0.48) * 1.8)
+            c.itemconfigure(item, fill=base)
+
+        if self._wave:
+            self._update_wave(acc=acc, gain=self._layer(0))
 
     def _place_core(self, scale):
         c, cx, cy, R = self.canvas, self.cx, self.cy, self.R
-        ring = R * (R_CORE + 0.035) * scale
-        c.coords(self._core_ring, cx - ring, cy - ring, cx + ring, cy + ring)
-        for k, item in enumerate(self._core):
-            r = R * R_CORE * (1 - k * 0.13) * scale
-            c.coords(item, cx - r, cy - r, cx + r, cy + r)
+        # Sphere is large and unmistakably luminous even in the 88px floating orb.
+        core_radius = R * 0.35 * scale
+        ring_radius = core_radius * 1.10
+        c.coords(
+            self._core_ring,
+            cx - ring_radius, cy - ring_radius,
+            cx + ring_radius, cy + ring_radius,
+        )
+        for index, item in enumerate(self._core):
+            factor = 1.0 - index * 0.105
+            radius = core_radius * factor
+            c.coords(item, cx - radius, cy - radius, cx + radius, cy + radius)
 
     def _update_wave(self, acc, gain):
-        c, cx, cy, R, bg = self.canvas, self.cx, self.cy, self.R, self.bg
+        c, cx, cy, R = self.canvas, self.cx, self.cy, self.R
         strength = self.params["wave"] * gain
         if self._ext_level is not None:
             base = self._ext_level
         else:
-            base = (0.45 + 0.55 * (0.5 + 0.5 * math.sin(self.t * 2.7))) * \
-                   (0.7 + 0.3 * math.sin(self.t * 1.3 + 1.0))
+            base = (0.45 + 0.55 * (0.5 + 0.5 * math.sin(self.t * 2.7))) * (
+                0.7 + 0.3 * math.sin(self.t * 1.3 + 1.0)
+            )
         half = WAVE_BARS // 2
-        for j in range(half + 1):
+        for index in range(half + 1):
             goal = strength * base * (
-                0.35 + 0.65 * abs(math.sin(self.t * 6.5 + j * 0.55
-                                           + 1.7 * math.sin(self.t * 1.9 + j * 0.3))))
+                0.35 + 0.65 * abs(math.sin(
+                    self.t * 6.5 + index * 0.55
+                    + 1.7 * math.sin(self.t * 1.9 + index * 0.3)
+                ))
+            )
             goal += strength * 0.15 * random.random()
-            self._bars[j] += (goal - self._bars[j]) * 0.45
+            self._bars[index] += (goal - self._bars[index]) * 0.45
         visible = strength > 0.02 or max(self._bars) > 0.02
         if visible != self._wave_visible:
             self._wave_visible = visible
@@ -455,17 +479,24 @@ class OrbCore:
                 c.itemconfigure(item, state="normal" if visible else "hidden")
         if not visible:
             return
-        r_in = R * R_WAVE_IN
-        reach = R * (R_WAVE_OUT - R_WAVE_IN)
-        for i, item in enumerate(self._wave):
-            level = self._bars[i if i <= half else WAVE_BARS - i]
-            angle = math.tau * i / WAVE_BARS
-            ca, sa = math.cos(angle), math.sin(angle)
-            r_out = r_in + 1.5 + level * reach
-            c.coords(item, cx + r_in * ca, cy - r_in * sa,
-                     cx + r_out * ca, cy - r_out * sa)
-            c.itemconfigure(item, fill=mix(bg, mix(acc, "#ffffff", level * 0.5),
-                                           0.35 + 0.65 * level))
+        inner = R * 0.43
+        reach = R * 0.20
+        for index, item in enumerate(self._wave):
+            level = self._bars[index if index <= half else WAVE_BARS - index]
+            angle = math.tau * index / WAVE_BARS
+            r_out = inner + 1.5 + level * reach
+            c.coords(
+                item,
+                cx + inner * math.cos(angle),
+                cy + inner * math.sin(angle),
+                cx + r_out * math.cos(angle),
+                cy + r_out * math.sin(angle),
+            )
+            c.itemconfigure(
+                item,
+                fill=mix(self.bg, mix(acc, "#ffffff", level * 0.5),
+                         0.35 + 0.65 * level),
+            )
 
 
 # --------------------------------------------------------------------------

@@ -68,30 +68,79 @@
 
   main.center { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; align-items: center; padding: 10px 24px; overflow: hidden; }
 
-  #orb-wrap { position: relative; width: 200px; height: 200px; margin: 10px 0 6px; flex-shrink: 0; }
+  #orb-wrap { position: relative; width: 220px; height: 220px; margin: 10px 0 6px; flex-shrink: 0; }
   #orb-wrap svg { width: 100%; height: 100%; overflow: visible; }
-  .orb-core {
-    transition: r .5s ease, fill .5s ease;
+  #orb-wrap .floor-glow {
+    fill: var(--accent); opacity: .18; filter: blur(18px);
+    transition: fill 1s ease;
   }
-  .orb-glow { filter: blur(14px); opacity: .75; transition: fill .5s ease; }
-  .orb-ring { fill: none; stroke-width: 2; opacity: .8; transform-origin: 100px 100px; }
-  .orb-ring.r1 { animation: spin 7s linear infinite; }
-  .orb-ring.r2 { animation: spin-rev 11s linear infinite; }
-  @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-  @keyframes spin-rev { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
-  @keyframes pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 
-  #orb-wrap.idle .orb-core { r: 26; }
-  #orb-wrap.idle .orb-ring { opacity: .35; }
+  /* Dotted halo ring - always present, most prominent at idle */
+  .halo-ring {
+    fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 2 7;
+    opacity: .4; transform-origin: 110px 110px; animation: halo-spin 40s linear infinite;
+    transition: opacity .6s ease, stroke 1s ease;
+  }
+  @keyframes halo-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
-  #orb-wrap.thinking .orb-core { r: 22; animation: pulse 1.1s ease-in-out infinite; }
-  #orb-wrap.thinking .orb-ring { opacity: .9; }
+  /* Orbiting intersecting rings - prominent during "thinking" */
+  .orbit {
+    fill: none; stroke: var(--accent); stroke-width: 1.6; opacity: 0;
+    transform-origin: 110px 110px; transition: opacity .5s ease, stroke 1s ease;
+  }
+  .orbit-a { animation: orbit-spin 3.2s linear infinite; }
+  .orbit-b { animation: orbit-spin-rev 4.6s linear infinite; }
+  @keyframes orbit-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @keyframes orbit-spin-rev { from { transform: rotate(360deg) rotate(90deg); } to { transform: rotate(0deg) rotate(90deg); } }
 
-  #orb-wrap.responding .orb-core { r: 34; }
-  #orb-wrap.responding .orb-glow { opacity: 1; }
+  /* Expanding concentric pulse rings - prominent during "responding" */
+  .pulse-ring {
+    fill: none; stroke: var(--accent); stroke-width: 2; opacity: 0;
+    transform-origin: 110px 110px; transition: stroke 1s ease;
+  }
 
-  #orb-wrap.alert .orb-core, #orb-wrap.alert .orb-glow { fill: var(--danger) !important; }
-  #orb-wrap.alert .orb-ring { stroke: var(--danger) !important; animation: pulse .6s ease-in-out infinite; }
+  .core-glow { filter: blur(16px); opacity: .7; transition: opacity .6s ease; }
+  .core-sphere, .core-glow { transition: r .6s ease; }
+  .core-highlight { fill: #ffffff; opacity: .55; filter: blur(1.5px); }
+
+  @keyframes soft-pulse { 0%, 100% { opacity: .6; transform: scale(1); } 50% { opacity: 1; transform: scale(1.04); } }
+  @keyframes fast-pulse { 0%, 100% { opacity: .7; transform: scale(1); } 50% { opacity: 1; transform: scale(1.1); } }
+  @keyframes expand-fade {
+    0% { r: 46; opacity: .85; }
+    100% { r: 100; opacity: 0; }
+  }
+  @keyframes alert-shake {
+    0%, 100% { transform: translateX(0); } 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); }
+  }
+
+  /* ---- Idle: calm sphere, slow pulse, dotted halo ---- */
+  #orb-wrap.idle .core-sphere, #orb-wrap.idle .core-glow { r: 42; }
+  #orb-wrap.idle .core-sphere { animation: soft-pulse 4s ease-in-out infinite; transform-origin: 110px 110px; }
+  #orb-wrap.idle .halo-ring { opacity: .55; }
+
+  /* ---- Thinking: core shrinks slightly, orbiting rings cross over it, rotate fast ---- */
+  #orb-wrap.thinking .core-sphere, #orb-wrap.thinking .core-glow { r: 34; }
+  #orb-wrap.thinking .core-sphere { animation: fast-pulse 1s ease-in-out infinite; transform-origin: 110px 110px; }
+  #orb-wrap.thinking .orbit { opacity: .85; }
+  #orb-wrap.thinking .orbit-a { animation-duration: 1.4s; }
+  #orb-wrap.thinking .orbit-b { animation-duration: 2s; }
+  #orb-wrap.thinking .halo-ring { opacity: .25; }
+
+  /* ---- Responding: brighter, bigger core with rings expanding outward ---- */
+  #orb-wrap.responding .core-sphere, #orb-wrap.responding .core-glow { r: 54; }
+  #orb-wrap.responding .core-glow { opacity: 1; }
+  #orb-wrap.responding .pulse-ring { animation: expand-fade 1.4s ease-out infinite; }
+  #orb-wrap.responding .pulse-ring.pulse-2 { animation-delay: .7s; }
+  #orb-wrap.responding .halo-ring { opacity: .5; }
+
+  /* ---- Alert: amber core + warning rings ---- */
+  #orb-wrap.alert .core-sphere, #orb-wrap.alert .core-glow { fill: url(#sphereGradientAmber) !important; r: 44; }
+  #orb-wrap.alert .floor-glow { fill: var(--danger); }
+  #orb-wrap.alert .halo-ring, #orb-wrap.alert .orbit, #orb-wrap.alert .pulse-ring { stroke: var(--danger) !important; }
+  #orb-wrap.alert .halo-ring { opacity: .7; animation: halo-spin 6s linear infinite; }
+  #orb-wrap.alert .pulse-ring { animation: expand-fade 1s ease-out infinite; opacity: .9; }
+  #orb-wrap.alert .pulse-ring.pulse-2 { animation-delay: .5s; }
+  #orb-wrap.alert svg { animation: alert-shake .3s ease-in-out 2; }
 
   #orb-label { font-family: var(--mono); font-size: 10px; letter-spacing: 3px; color: var(--muted); margin-bottom: 8px; }
 
@@ -161,12 +210,30 @@
   <main class="center">
     <div id="orb-label">READY</div>
     <div id="orb-wrap" class="idle">
-      <svg viewBox="0 0 200 200">
-        <circle class="orb-ring r1" cx="100" cy="100" r="70" stroke="#3fa9ff"/>
-        <circle class="orb-ring r2" cx="100" cy="100" r="50" stroke="#184a73"/>
-        <circle class="orb-core orb-glow" cx="100" cy="100" r="26" fill="#3fa9ff"/>
-        <circle class="orb-core" cx="100" cy="100" r="26" fill="#3fa9ff"/>
-        <circle cx="100" cy="100" r="6" fill="#ffffff"/>
+      <svg viewBox="0 0 220 220">
+        <defs>
+          <radialGradient id="sphereGradientBlue" cx="38%" cy="32%" r="70%">
+            <stop offset="0%" stop-color="#cdeeff"/>
+            <stop offset="35%" stop-color="#5fc1ff"/>
+            <stop offset="75%" stop-color="#1f6fb8"/>
+            <stop offset="100%" stop-color="#0c3454"/>
+          </radialGradient>
+          <radialGradient id="sphereGradientAmber" cx="38%" cy="32%" r="70%">
+            <stop offset="0%" stop-color="#fff3d6"/>
+            <stop offset="35%" stop-color="#ffc764"/>
+            <stop offset="75%" stop-color="#e2812a"/>
+            <stop offset="100%" stop-color="#5a2a10"/>
+          </radialGradient>
+        </defs>
+        <ellipse class="floor-glow" cx="110" cy="178" rx="60" ry="10"/>
+        <circle class="halo-ring" cx="110" cy="110" r="96"/>
+        <ellipse class="orbit orbit-a" cx="110" cy="110" rx="92" ry="36"/>
+        <ellipse class="orbit orbit-b" cx="110" cy="110" rx="36" ry="92"/>
+        <circle class="pulse-ring pulse-1" cx="110" cy="110" r="46"/>
+        <circle class="pulse-ring pulse-2" cx="110" cy="110" r="46"/>
+        <circle class="core-sphere core-glow" cx="110" cy="110" r="42" fill="url(#sphereGradientBlue)"/>
+        <circle class="core-sphere" cx="110" cy="110" r="42" fill="url(#sphereGradientBlue)"/>
+        <ellipse class="core-highlight" cx="96" cy="92" rx="14" ry="9"/>
       </svg>
     </div>
 

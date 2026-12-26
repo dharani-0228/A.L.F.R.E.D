@@ -346,7 +346,8 @@ def test_floating_orb_opens_compact_panel_and_reuses_workspace():
     assert app.workspace_open is True
     assert ("place_forget",) in app._orb_panel.calls
     assert ("place_forget",) in app._orb_canvas.calls
-    assert any(call[0] == "geometry" and call[1].startswith("1100x740") for call in app.root.calls)
+    assert ("overrideredirect", True) in app.root.calls
+    assert ("geometry", "1920x1080+0+0") in app.root.calls
     assert ("wm_attributes", "-topmost", False) in app.root.calls
 
     app.root.x, app.root.y = 200, 220

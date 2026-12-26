@@ -643,5 +643,15 @@ def launch():
         background_color="#000000",
     )
     _APP_WINDOW = window
-    # Force the renderer that supports transparent windows and mouse input.
-    webview.start(gui="edgechromium")
+    # Transparent Windows windows require the EdgeChromium/WinForms renderer.
+    try:
+        webview.start(gui="edgechromium")
+    except Exception as error:
+        logging.getLogger(__name__).exception(
+            "ALFRED Web UI could not start with the EdgeChromium renderer"
+        )
+        raise WebUIError(
+            "ALFRED Web UI could not start. Install Microsoft Edge WebView2 "
+            "Runtime, then run: python -m pip install --upgrade "
+            "-r requirements-desktop.txt. See logs\\alfred.log for details."
+        ) from error

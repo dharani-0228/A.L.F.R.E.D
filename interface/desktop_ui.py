@@ -348,7 +348,7 @@ class AlfredDesktopApp:
         """Update system log and recent activity from actual ALFRED events."""
         timestamp = datetime.datetime.now().strftime("%H:%M:%S")
         label = str(label)[:26]
-        detail = str(detail).replace("\\n", " ")[:120]
+        detail = str(detail).replace("\n", " ")[:120]
         self._activity_rows.append((timestamp, label, detail, level))
         self._activity_rows = self._activity_rows[-48:]
 
@@ -371,7 +371,7 @@ class AlfredDesktopApp:
                 if recent:
                     widget.insert("end", row_time + "  ", "recent_time")
                     widget.insert("end", row_label + "  ", "recent_label")
-                    widget.insert("end", row_detail + "\\n")
+                    widget.insert("end", row_detail + "\n")
                 else:
                     tag = "log_warn" if row_level in ("warn", "error") else "log_ok"
                     widget.insert("end", row_time + "  ", "log_time")

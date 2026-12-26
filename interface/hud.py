@@ -692,12 +692,15 @@ class HudStage:
     INFO = (("engine", "ENGINE"), ("route", "LAST ROUTE"),
             ("memory", "LONG-TERM MEMORY"), ("uptime", "UPTIME"))
 
-    def __init__(self, canvas, fonts, palette=PALETTE, boot=False):
+    def __init__(
+        self, canvas, fonts, palette=PALETTE, boot=False, show_side_panels=True
+    ):
         self.canvas = canvas
         self.fonts = fonts
         self.p = palette
         self.orb = None
         self._boot = boot
+        self.show_side_panels = bool(show_side_panels)
         self._values = {"cpu": None, "ram": None, "disk": None}
         self._info = {"engine": "AUTO", "route": "--",
                       "memory": "--", "uptime": "00:00:00"}
@@ -763,7 +766,7 @@ class HudStage:
             c.create_line(x + dx * b, y, x, y, x, y + dy * b, fill=p.accent, width=2)
 
         plate_w = cx - radius - 70 - 10
-        if plate_w >= 150:
+        if self.show_side_panels and plate_w >= 150:
             self._build_left(10, 8, 10 + plate_w, height - label_zone, cy, radius)
             self._build_right(width - 10 - plate_w, 8, width - 10,
                               height - label_zone, cy, radius)

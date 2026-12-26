@@ -31,12 +31,12 @@ setInterval(tickClock, 1000);
 
 
 const ORB_STATE_PARAMS = {
-  boot:      { spin: 3.4, scan: 2.6, pulse: 1.8, amp: 0.10, tighten: 0, warm: 0 },
-  idle:      { spin: 0.30, scan: 0.55, pulse: 0.28, amp: 0.045, tighten: 0, warm: 0 },
-  listening: { spin: 0.75, scan: 0.90, pulse: 1.30, amp: 0.075, tighten: 1, warm: 0 },
-  thinking:  { spin: 2.20, scan: 4.20, pulse: 3.00, amp: 0.090, tighten: 0, warm: 0 },
-  speaking:  { spin: 0.80, scan: 1.20, pulse: 1.00, amp: 0.050, tighten: 0, warm: 0 },
-  alert:     { spin: 0.50, scan: 0.80, pulse: 2.40, amp: 0.070, tighten: 0, warm: 1 }
+  boot:      { spin: 2.7, pulse: 1.4, amp: 0.09, orbit: 0.4, platform: 0.2, response: 0, warm: 0 },
+  idle:      { spin: 0.3, pulse: 0.28, amp: 0.045, orbit: 0, platform: 0, response: 0, warm: 0 },
+  listening: { spin: 0.85, pulse: 1.3, amp: 0.075, orbit: 0.25, platform: 0.9, response: 0, warm: 0 },
+  thinking:  { spin: 2.35, pulse: 3.0, amp: 0.10, orbit: 1, platform: 0.25, response: 0, warm: 0 },
+  speaking:  { spin: 1, pulse: 1.45, amp: 0.085, orbit: 0.25, platform: 1, response: 1, warm: 0 },
+  alert:     { spin: 0.6, pulse: 2.4, amp: 0.07, orbit: 0, platform: 0, response: 0.55, warm: 1 }
 };
 
 function blendHex(first, second, amount) {
@@ -61,9 +61,7 @@ class OrbCoreRenderer {
     this.target = { ...ORB_STATE_PARAMS.idle };
     this.t = 0;
     this.phase = 0;
-    this.rotTicks = 0;
-    this.rotArcs = 0;
-    this.rotScan = 0;
+    this.rotation = 0;
     this.lastTime = 0;
     this.lastFrameTime = 0;
     this.width = 88;
@@ -108,6 +106,7 @@ class OrbCoreRenderer {
   }
 
   tick(timestamp) {
+    // Native OrbCore runs at roughly 30 frames per second.
     if (this.lastFrameTime && timestamp - this.lastFrameTime < 30) {
       requestAnimationFrame((time) => this.tick(time));
       return;
@@ -123,11 +122,21 @@ class OrbCoreRenderer {
       this.params[key] += (this.target[key] - this.params[key]) * easing;
     });
     this.phase += dt * this.params.pulse * Math.PI * 2;
-    this.rotTicks += dt * 9 * this.params.spin;
-    this.rotArcs -= dt * 38 * this.params.spin;
-    this.rotScan += dt * 75 * this.params.scan;
+    this.rotation += dt * 42 * this.params.spin;
     this.draw();
     requestAnimationFrame((time) => this.tick(time));
+  }
+
+  drawEllipse(ctx, cx, cy, rx, ry, rotation, color, width, phase = 0) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rotation);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, phase, phase + Math.PI * 2);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+    ctx.restore();
   }
 
   draw() {
@@ -139,184 +148,182 @@ class OrbCoreRenderer {
     const radius = Math.max(8, Math.min(width, height) * 0.48);
     const p = this.params;
     const pulse = 0.5 + 0.5 * Math.sin(this.phase);
-    const glow = 0.8 + 0.2 * pulse;
+    const glow = 0.78 + 0.22 * pulse;
     const accent = blendHex("#3de6ff", "#ffb02e", p.warm);
-    const dark = "#050a12";
+    const orbitRotation = this.rotation * Math.PI / 180;
 
     ctx.clearRect(0, 0, width, height);
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
-    // The native orb's solid circular backing and soft outer halo.
-    const halo = ctx.createRadialGradient(cx, cy, radius * 0.18, cx, cy, radius);
-    halo.addColorStop(0, "rgba(13, 58, 82, 0.32)");
-    halo.addColorStop(0.72, "rgba(8, 34, 56, 0.18)");
-    halo.addColorStop(1, "rgba(5, 10, 18, 0)");
-    ctx.fillStyle = halo;
+    // Quiet circular halo and dotted guide ring.
+    const aura = ctx.createRadialGradient(cx, cy, radius * 0.12, cx, cy, radius);
+    aura.addColorStop(0, "rgba(25, 146, 232, 0.16)");
+    aura.addColorStop(0.68, "rgba(13, 87, 150, 0.08)");
+    aura.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = aura;
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
     ctx.fill();
 
-    const discRadius = radius * 0.93;
-    ctx.fillStyle = "#0a2238";
+    ctx.setLineDash([1.2, Math.max(2.4, radius * 0.09)]);
+    ctx.strokeStyle = blendHex("#050a12", accent, 0.48 * glow);
+    ctx.lineWidth = Math.max(0.8, radius * 0.018);
     ctx.beginPath();
-    ctx.arc(cx, cy, discRadius, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.arc(cx, cy, radius * 0.86, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
 
-    // Four subtle halo outlines.
-    for (let i = 0; i < 4; i += 1) {
-      const r = radius * (0.995 - 0.02 * i);
-      ctx.strokeStyle = blendHex(dark, accent, (0.6 - 0.12 * i) * glow);
-      ctx.globalAlpha = 0.9;
-      ctx.lineWidth = 0.75;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-
-    // 24 radial tick marks from the native compact OrbCore.
-    const tickRotation = this.rotTicks * Math.PI / 180;
-    for (let i = 0; i < 24; i += 1) {
-      const angle = Math.PI * 2 * i / 24 + tickRotation;
-      const longTick = i % 4 === 0;
-      const inner = radius * (longTick ? 0.82 : 0.86);
-      const outer = radius * 0.90;
-      ctx.strokeStyle = blendHex(dark, accent, longTick ? 0.72 : 0.32);
-      ctx.globalAlpha = glow;
-      ctx.lineWidth = longTick ? 1.45 : 0.85;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(angle) * inner, cy + Math.sin(angle) * inner);
-      ctx.lineTo(cx + Math.cos(angle) * outer, cy + Math.sin(angle) * outer);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-
-    // Counter-rotating segmented arc rings.
-    const arcRadius = radius * (0.77 - 0.03 * p.tighten * (0.6 + 0.4 * pulse));
-    ctx.lineWidth = Math.max(1.4, radius * 0.04);
-    ctx.shadowColor = accent;
-    ctx.shadowBlur = radius * 0.10;
+    // A few fine halo circles fade up during response and alerts.
     for (let i = 0; i < 2; i += 1) {
-      const start = (this.rotArcs + i * 180) * Math.PI / 180;
-      ctx.strokeStyle = blendHex(dark, accent, 0.68 + 0.25 * glow);
+      ctx.strokeStyle = blendHex(
+        "#050a12", accent,
+        p.response * (0.20 - i * 0.07) * glow
+      );
+      ctx.lineWidth = Math.max(0.8, radius * 0.014);
       ctx.beginPath();
-      ctx.arc(cx, cy, arcRadius, start, start + 110 * Math.PI / 180);
+      ctx.arc(cx, cy, radius * (0.96 - i * 0.045), 0, Math.PI * 2);
       ctx.stroke();
     }
-    ctx.shadowBlur = 0;
 
-    // Thin guide ring.
-    ctx.strokeStyle = blendHex(dark, accent, 0.2);
-    ctx.lineWidth = 0.8;
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius * 0.72, 0, Math.PI * 2);
-    ctx.stroke();
+    // Platform rings under the sphere animate during listening and speaking.
+    if (p.platform > 0.015) {
+      for (let i = 0; i < 2; i += 1) {
+        ctx.globalAlpha = p.platform * (0.86 - i * 0.20) * glow;
+        this.drawEllipse(
+          ctx,
+          cx,
+          cy + radius * (0.28 + i * 0.025),
+          radius * (0.56 + i * 0.15),
+          radius * (0.105 + i * 0.035),
+          0,
+          accent,
+          Math.max(1, radius * (0.035 - i * 0.009))
+        );
+      }
+      ctx.globalAlpha = 1;
+    }
 
-    // The moving radar scan arc has a brighter leading head.
-    const scanRadius = radius * 0.675;
-    const scanBusy = Math.max(0, Math.min(1, (p.scan - 0.9) / 3));
-    const scanHead = 26 + 36 * scanBusy;
-    ctx.lineWidth = Math.max(1.6, radius * 0.03);
-    ctx.shadowColor = accent;
-    ctx.shadowBlur = radius * 0.12;
-    ctx.strokeStyle = blendHex(dark, accent, 0.95);
-    ctx.beginPath();
-    const scanStart = this.rotScan * Math.PI / 180;
-    ctx.arc(cx, cy, scanRadius, scanStart, scanStart + scanHead * Math.PI / 180);
-    ctx.stroke();
-    ctx.shadowBlur = 0;
+    // Intersecting elliptical energy paths rotate around the orb while thinking.
+    if (p.orbit > 0.015) {
+      ctx.shadowColor = accent;
+      ctx.shadowBlur = radius * 0.08;
+      this.drawEllipse(
+        ctx, cx, cy, radius * 0.83, radius * 0.29,
+        -24 * Math.PI / 180 + orbitRotation,
+        blendHex("#050a12", accent, p.orbit * 0.92 * glow),
+        Math.max(1, radius * 0.028)
+      );
+      this.drawEllipse(
+        ctx, cx, cy, radius * 0.76, radius * 0.25,
+        58 * Math.PI / 180 - orbitRotation * 0.78,
+        blendHex("#050a12", accent, p.orbit * 0.68 * glow),
+        Math.max(1, radius * 0.019)
+      );
+      ctx.shadowBlur = 0;
+    }
 
-    // Nested luminous reactor core, matching the native OrbCore gradients.
-    const coreScale = 1 + p.amp * (pulse - 0.5) * 2;
-    const coreRadius = radius * 0.27 * coreScale;
+    // Concentric response rings brighten and breathe as ALFRED answers.
+    if (p.response > 0.015) {
+      ctx.shadowColor = accent;
+      ctx.shadowBlur = radius * 0.10;
+      [0.56, 0.72, 0.88].forEach((base, index) => {
+        const r = radius * (base + 0.025 * Math.sin(this.phase - index * 0.6));
+        ctx.globalAlpha = p.response * (0.98 - index * 0.16) * glow;
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = Math.max(1, radius * (0.04 - index * 0.009));
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.stroke();
+      });
+      ctx.globalAlpha = 1;
+      ctx.shadowBlur = 0;
+    }
+
+    // A large glass-like sphere with a luminous centre.
+    const coreRadius = radius * 0.35 * (1 + p.amp * (pulse - 0.5) * 2);
     ctx.save();
     ctx.shadowColor = accent;
-    ctx.shadowBlur = radius * 0.24;
-    const coreGradient = ctx.createRadialGradient(
-      cx - coreRadius * 0.34, cy - coreRadius * 0.38, coreRadius * 0.05,
-      cx, cy, coreRadius * 1.08
+    ctx.shadowBlur = radius * 0.24 * glow;
+    const core = ctx.createRadialGradient(
+      cx - coreRadius * 0.34,
+      cy - coreRadius * 0.38,
+      coreRadius * 0.04,
+      cx,
+      cy,
+      coreRadius * 1.08
     );
-    coreGradient.addColorStop(0, "#ffffff");
-    coreGradient.addColorStop(0.18, blendHex(accent, "#ffffff", 0.72));
-    coreGradient.addColorStop(0.48, accent);
-    coreGradient.addColorStop(0.82, blendHex("#0a2238", accent, 0.56));
-    coreGradient.addColorStop(1, "#061421");
-    ctx.fillStyle = coreGradient;
+    if (p.warm > 0.5) {
+      core.addColorStop(0, "#fff9df");
+      core.addColorStop(0.22, "#ffe6a1");
+      core.addColorStop(0.53, "#ffc14b");
+      core.addColorStop(0.86, "#b86a19");
+      core.addColorStop(1, "#381b08");
+    } else {
+      core.addColorStop(0, "#ffffff");
+      core.addColorStop(0.16, "#d8fbff");
+      core.addColorStop(0.34, "#8beaff");
+      core.addColorStop(0.60, "#21a5ff");
+      core.addColorStop(0.86, "#0755aa");
+      core.addColorStop(1, "#03152f");
+    }
+    ctx.fillStyle = core;
     ctx.beginPath();
     ctx.arc(cx, cy, coreRadius, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    for (let k = 1; k < 7; k += 1) {
-      const r = coreRadius * (1 - k * 0.13);
-      const ring = ctx.createRadialGradient(
-        cx - r * 0.33, cy - r * 0.38, 0, cx, cy, r
-      );
-      ring.addColorStop(0, "#ffffff");
-      ring.addColorStop(0.48, blendHex(accent, "#ffffff", 0.32));
-      ring.addColorStop(1, accent);
-      ctx.fillStyle = ring;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Small highlight dot for the glossy glass-like reactor surface.
-    ctx.globalAlpha = 0.78;
+    // Small white specular highlight.
+    ctx.globalAlpha = 0.82;
     ctx.fillStyle = "#ffffff";
     ctx.shadowColor = "#b9f3ff";
-    ctx.shadowBlur = radius * 0.08;
+    ctx.shadowBlur = radius * 0.10;
     ctx.beginPath();
-    ctx.arc(cx - coreRadius * 0.35, cy - coreRadius * 0.38, Math.max(0.8, radius * 0.018), 0, Math.PI * 2);
+    ctx.arc(
+      cx - coreRadius * 0.34,
+      cy - coreRadius * 0.38,
+      Math.max(1, radius * 0.045),
+      0,
+      Math.PI * 2
+    );
     ctx.fill();
-    // The native compact orb overlays a microphone badge only while voice mode is active.
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+
+    // The native app overlays a small microphone glyph only when voice is enabled.
     if (this.voiceEnabled) {
-      const badgeSize = Math.max(18, radius * 0.58);
-      const badgeX = cx + radius * 0.68;
-      const badgeY = cy - radius * 0.66;
-      const badgeColor = this.voiceState === "processing"
+      const size = Math.max(15, radius * 0.52);
+      const bx = cx + radius * 0.70;
+      const by = cy - radius * 0.68;
+      const micColor = this.voiceState === "processing"
         ? "#ffb02e"
         : this.voiceState === "speaking" ? "#b9f3ff" : "#3de6ff";
-      const badgeRadius = badgeSize * 0.5;
       ctx.save();
-      ctx.shadowColor = badgeColor;
+      ctx.shadowColor = micColor;
       ctx.shadowBlur = 5;
       ctx.fillStyle = "#061521";
-      ctx.strokeStyle = badgeColor;
+      ctx.strokeStyle = micColor;
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.arc(badgeX, badgeY, badgeRadius, 0, Math.PI * 2);
+      ctx.arc(bx, by, size * 0.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.shadowBlur = 0;
-      ctx.strokeStyle = badgeColor;
-      ctx.fillStyle = badgeColor;
+      ctx.strokeStyle = micColor;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.roundRect(
-        badgeX - badgeSize * 0.12,
-        badgeY - badgeSize * 0.31,
-        badgeSize * 0.24,
-        badgeSize * 0.47,
-        badgeSize * 0.12
-      );
+      ctx.roundRect(bx - size * 0.12, by - size * 0.31, size * 0.24, size * 0.47, size * 0.12);
+      ctx.fillStyle = micColor;
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(
-        badgeX,
-        badgeY + badgeSize * 0.07,
-        badgeSize * 0.25,
-        Math.PI * 0.12,
-        Math.PI * 0.88
-      );
+      ctx.arc(bx, by + size * 0.07, size * 0.25, Math.PI * 0.12, Math.PI * 0.88);
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(badgeX, badgeY + badgeSize * 0.32);
-      ctx.lineTo(badgeX, badgeY + badgeSize * 0.42);
-      ctx.moveTo(badgeX - badgeSize * 0.14, badgeY + badgeSize * 0.42);
-      ctx.lineTo(badgeX + badgeSize * 0.14, badgeY + badgeSize * 0.42);
+      ctx.moveTo(bx, by + size * 0.32);
+      ctx.lineTo(bx, by + size * 0.42);
+      ctx.moveTo(bx - size * 0.14, by + size * 0.42);
+      ctx.lineTo(bx + size * 0.14, by + size * 0.42);
       ctx.stroke();
       ctx.restore();
     }

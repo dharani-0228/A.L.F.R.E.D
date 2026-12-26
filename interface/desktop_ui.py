@@ -338,7 +338,56 @@ class AlfredDesktopApp:
         def fmt(value):
             return "--" if value is None else f"{value:.0f}%"
         self.panel_stats.set(f"CPU {fmt(cpu)}   ·   RAM {fmt(ram)}")
+        for key, value in (("cpu", cpu), ("ram", ram), ("disk", disk)):
+            widget = self._metric_widgets.get(key)
+            if widget is not None:
+                widget.configure(text=fmt(value))
         self.root.after(1000, self._slow_tick)
+
+    def _record_activity(self, label, detail, level="info"):
+        """Update system log and recent activity from actual ALFRED events."""
+        timestamp = datetime.datetime.now().strftime("%H:%M:%S")
+        label = str(label)[:26]
+        detail = str(detail).replace("\\n", " ")[:120]
+        self._activity_rows.append((timestamp, label, detail, level))
+        self._activity_rows = self._activity_rows[-48:]
+
+        if label == "INPUT":
+            self._session_actions += 1
+            if self._session_activity_label is not None:
+                self._session_activity_label.configure(
+                    text=str(self._session_actions)
+                )
+
+        for widget, recent in (
+            (self._system_log_widget, False),
+            (self._recent_activity_widget, True),
+        ):
+            if widget is None:
+                continue
+            widget.configure(state="normal")
+            widget.delete("1.0", "end")
+            for row_time, row_label, row_detail, row_level in self._activity_rows:
+                if recent:
+                    widget.insert("end", row_time + "  ", "recent_time")
+                    widget.insert("end", row_label + "  ", "recent_label")
+                    widget.insert("end", row_detail + "\\n")
+                else:
+                    tag = "log_warn" if row_level in ("warn", "error") else "log_ok"
+                    widget.insert("end", row_time + "  ", "log_time")
+                    widget.insert("end", row_label + "  ", tag)
+                    widget.insert("end", row_detail + "\\n")
+            widget.configure(state="disabled")
+            widget.see("end")
+
+    def _update_service_status(self, label, status, level="ok"):
+        """Display the real result of one startup subsystem check."""
+        key = str(label).upper()
+        widget = self._service_widgets.get(key)
+        if widget is None:
+            return
+        color = self.AMBER if level == "warn" else self.ACCENT
+        widget.configure(text=str(status), fg=color)
 
     def _start_background_diagnostics(self, local_retries=1):
         def work():
@@ -1100,7 +1149,7 @@ class AlfredDesktopApp:
         chat, chat_body = panel(centre, "ALFRED  /  COMMS LOG", row=1)
         chat.grid_columnconfigure(0, weight=1)
         chat.grid_rowconfigure(1, weight=1)
-        self._build_engine_selector(chat.header if hasattr(chat, "header") else chat_body)
+        self._build_engine_selector(chat.winfo_children()[0])
         transcript_frame = tk.Frame(chat_body, bg=self.PANEL)
         transcript_frame.grid(row=0, column=0, sticky="nsew")
         transcript_frame.grid_columnconfigure(0, weight=1)
@@ -1430,6 +1479,7 @@ class AlfredDesktopApp:
             return "break"
         self.input.delete(0, "end")
         self._append_message("YOU", message, "user")
+        self._record_activity("INPUT", message)
         if getattr(self, "_voice_enabled", False):
             self._voice_pause.set()
             self.messages.put(("voice_state", "processing"))
@@ -1907,6 +1957,7 @@ class AlfredDesktopApp:
                     if stop_event is not None:
                         stop_event.set()
                     self._append_message("VOICE INPUT", str(message), "alert")
+                    self._record_activity("VOICE FAULT", str(message), "error")
                     self.status.set("VOICE INPUT · CHECK MICROPHONE")
                     self._flash_alert()
                     continue
@@ -1951,6 +2002,7 @@ class AlfredDesktopApp:
                         self._set_voice_state("listening")
                         continue
                     self._append_message("YOU", str(message), "user")
+                    self._record_activity("INPUT", str(message))
                     self._sent_at = time.perf_counter()
                     self._set_busy(True)
                     threading.Thread(
@@ -1967,6 +2019,7 @@ class AlfredDesktopApp:
                     continue
                 if kind == "route":
                     self.stage.set_info(route=str(message).upper())
+                    self._record_activity("ROUTE", str(message).upper())
                     continue
                 if kind == "memory_count":
                     self._memory_count = message
@@ -1975,6 +2028,12 @@ class AlfredDesktopApp:
                 if kind == "diagnostics":
                     self._diagnostics = message
                     for _label, _status, _level, extra in message:
+                        self._update_service_status(_label, _status, _level)
+                        self._record_activity(
+                            "SERVICE",
+                            f"{_label}: {_status}",
+                            _level,
+                        )
                         if extra is not None:
                             self._memory_count = extra
                             self.stage.set_info(memory=self._memory_text())
@@ -1992,8 +2051,10 @@ class AlfredDesktopApp:
                     # Text that already streamed live is not typed out again.
                     self._append_message(
                         "ALFRED", message, "assistant", animate=not streamed)
+                    self._record_activity("RESPONSE", "ALFRED delivered a reply")
                 else:
                     self._append_message("SYSTEM  /  FAULT", message, "alert")
+                    self._record_activity("ALERT", str(message), "error")
                 self._set_busy(False)
                 pending_command = getattr(self, "_pending_voice_command", None)
                 self._barge_in_window = False

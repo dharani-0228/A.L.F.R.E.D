@@ -20,6 +20,11 @@ from core.command_processor import handle_command
 _ASSETS_DIR = os.path.join(os.path.dirname(__file__), "web_assets")
 _INDEX_HTML = os.path.join(_ASSETS_DIR, "alfred.html")
 
+# Keep the native pywebview window outside Api: pywebview recursively inspects
+# Api attributes to build the JavaScript bridge, and native window objects
+# contain Windows/.NET geometry objects that are not safe to inspect there.
+_APP_WINDOW = None
+
 
 class WebUIError(Exception):
     """Raised when the web interface can't start."""
@@ -488,7 +493,6 @@ class Api:
 
     def __init__(self):
         self._backend = _CommandBackend()
-        self.window = None
         self._window_mode = "orb"
         self._window_scale = 1.0
 
@@ -517,7 +521,8 @@ class Api:
 
     def _apply_window_geometry(self, mode: str):
         """Resize and position the same native window for orb or workspace use."""
-        if self.window is None:
+        window = _APP_WINDOW
+        if window is None:
             return {"kind": "error", "text": "The ALFRED window is not ready yet."}
 
         screen_width, screen_height = _screen_dimensions()
@@ -544,9 +549,9 @@ class Api:
             always_on_top = False
 
         try:
-            self.window.resize(width, height)
-            self.window.move(x, y)
-            self.window.on_top = always_on_top
+            window.resize(width, height)
+            window.move(x, y)
+            window.on_top = always_on_top
         except Exception as error:
             logging.getLogger(__name__).exception(
                 "Could not change ALFRED window geometry"
@@ -595,10 +600,12 @@ class Api:
 
     def close_window(self):
         """Stop voice and close the native pywebview window."""
+        global _APP_WINDOW
         self._backend.stop_voice()
         try:
-            if self.window is not None:
-                self.window.destroy()
+            if _APP_WINDOW is not None:
+                _APP_WINDOW.destroy()
+                _APP_WINDOW = None
             else:
                 webview = _get_webview()
                 for window in webview.windows:
@@ -611,6 +618,7 @@ class Api:
 
 def launch():
     """Start ALFRED as a compact floating orb; expand to the dashboard on demand."""
+    global _APP_WINDOW
     webview = _get_webview()
     api = Api()
     screen_width, screen_height = _screen_dimensions()
@@ -631,5 +639,5 @@ def launch():
         on_top=True,
         background_color="#020914",
     )
-    api.window = window
+    _APP_WINDOW = window
     webview.start()

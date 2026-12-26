@@ -75,6 +75,11 @@
   }
   .brand-name { font: 700 15px var(--mono); letter-spacing: 2px; }
   .brand-meta { color: var(--cyan); font: 11px var(--mono); margin-left: 4px; }
+  .brand-creator {
+    color: #547995; font: 8px var(--mono); letter-spacing: .55px;
+    border-left: 1px solid var(--line); margin-left: 7px; padding-left: 10px;
+    white-space: nowrap;
+  }
   .system-name {
     font: 11px var(--mono); color: #a8d8f4; letter-spacing: 1.4px;
     border: 1px solid var(--line); padding: 8px 18px; border-radius: 3px;
@@ -362,7 +367,7 @@
     .right-column { display: none; }
     .topbar { grid-column: 1 / 3; }
     .command-footer { grid-column: 1 / 3; }
-    .system-name { display: none; }
+    .system-name, .brand-creator { display: none; }
   }
   @media (max-height: 780px) {
     #app { grid-template-rows: 54px minmax(0, 1fr) 66px; min-height: 0; }
@@ -385,6 +390,7 @@
       <span class="brand-core" aria-hidden="true"></span>
       <span class="brand-name">ALFRED</span>
       <span class="brand-meta" id="connection-status">ONLINE</span>
+      <span class="brand-creator">CREATOR · DHARANI DHARAN K.S.</span>
     </div>
     <div class="system-name">PERSONAL WORLD CONTROLLER // BLUE TERMINAL</div>
     <div class="top-right">

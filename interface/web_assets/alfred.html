@@ -410,43 +410,43 @@
   }
   #compact-controls { display: none; }
 
-  /* The orb uses a transparent native window: draw only the orb and its controls. */
+  /* Orb mode is a genuinely transparent, icon-free floating surface. */
   html:has(body.orb-only),
-  body.orb-only {
-    overflow: hidden;
+  body.orb-only,
+  body.orb-only #app {
+    overflow: hidden !important;
     background: transparent !important;
     background-color: transparent !important;
     background-image: none !important;
+    box-shadow: none !important;
   }
   body.orb-only #app {
     display: block; width: 100vw; height: 100vh; min-height: 0;
-    overflow: hidden; background: transparent !important;
-    background-color: transparent !important; background-image: none !important;
   }
   body.orb-only .topbar,
   body.orb-only .left-column,
   body.orb-only .right-column,
   body.orb-only .command-footer,
   body.orb-only .state-track,
-  body.orb-only .transcript-panel { display: none !important; }
+  body.orb-only .transcript-panel,
+  body.orb-only .orb-label,
+  body.orb-only .orb-description,
+  body.orb-only #compact-controls { display: none !important; }
   body.orb-only main.center {
     position: absolute; inset: 0; width: 100%; height: 100%;
-    padding: 6px 7px 43px; display: flex; align-items: center;
+    margin: 0; padding: 0; display: flex; align-items: center;
     justify-content: center; border: 0; overflow: visible;
+    background: transparent !important;
   }
   body.orb-only .orb-zone {
     width: 100%; height: 100%; flex: 1 1 auto;
-    padding: 0; justify-content: center; overflow: visible;
+    margin: 0; padding: 0; justify-content: center; overflow: visible;
+    background: transparent !important;
   }
-  body.orb-only #orb-wrap { --orb-size: min(72vw, 164px); }
-  body.orb-only .orb-label {
-    margin-top: -5px; font-size: 9px; letter-spacing: 1.4px;
-  }
-  body.orb-only .orb-description { display: none; }
-  body.orb-only #compact-controls {
-    position: absolute; z-index: 20; bottom: 7px; left: 0; right: 0;
-    display: flex; justify-content: center; align-items: center; gap: 13px;
-    padding: 0 8px;
+  body.orb-only #orb-wrap {
+    --orb-size: 168px;
+    width: 168px; height: 168px; cursor: pointer;
+    -webkit-app-region: no-drag;
   }
   .compact-btn {
     display: inline-flex; align-items: center; justify-content: center;
@@ -553,7 +553,7 @@
     </div>
 
     <section class="orb-zone">
-      <div id="orb-wrap" class="idle pywebview-drag-region" role="img" aria-label="ALFRED energy orb, idle">
+      <div id="orb-wrap" class="idle" role="button" tabindex="0" aria-label="Open ALFRED workspace">
         <div class="orb-grid"></div>
         <div class="orb-aura"></div>
         <div class="orbit orbit-one"></div>
@@ -620,16 +620,6 @@
     <span id="status-bar">LOCAL + CLOUD ROUTING</span>
   </footer>
 
-  <div id="compact-controls" aria-label="Orb controls">
-    <button class="compact-btn" id="compact-mic-btn" onclick="toggleVoice()" title="Toggle microphone">
-      <svg class="mic-svg" viewBox="0 0 24 24" aria-hidden="true">
-        <rect x="9" y="2" width="6" height="12" rx="3"></rect>
-        <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"></path>
-      </svg>
-    </button>
-    <button class="compact-btn expand" onclick="setWindowMode('workspace')" title="Open ALFRED workspace">↗</button>
-    <button class="compact-btn close" onclick="closeAlfred()" title="Exit ALFRED">×</button>
-  </div>
 </div>
 <script src="alfred.js"></script>
 </body>

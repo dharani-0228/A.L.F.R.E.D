@@ -512,17 +512,166 @@ class Api:
             return {"closed": False, "error": str(error)}
 
 
+def _screen_dimensions() -> tuple[int, int]:
+    """Return the primary display dimensions, with a safe cross-platform fallback."""
+    try:
+        import ctypes
+
+        return (
+            int(ctypes.windll.user32.GetSystemMetrics(0)),
+            int(ctypes.windll.user32.GetSystemMetrics(1)),
+        )
+    except (AttributeError, OSError, TypeError, ValueError):
+        return 1366, 768
+
+
+class Api:
+    """The object pywebview exposes to JavaScript as window.pywebview.api."""
+
+    def __init__(self):
+        self._backend = _CommandBackend()
+        self.window = None
+        self._window_mode = "orb"
+        self._window_scale = 1.0
+
+    def send_message(self, message):
+        return self._backend.run(message)
+
+    def set_mode(self, mode):
+        return self._backend.set_mode(mode)
+
+    def start_voice(self):
+        return self._backend.start_voice()
+
+    def stop_voice(self):
+        return self._backend.stop_voice()
+
+    def get_runtime_status(self):
+        return self._backend.get_runtime_status()
+
+    def get_system_health(self):
+        from computer.system_stats import SystemStatsError, get_system_stats
+
+        try:
+            return get_system_stats()
+        except SystemStatsError as error:
+            return {"error": str(error)}
+
+    def _apply_window_geometry(self, mode: str):
+        """Resize and position the same native window for orb or workspace use."""
+        if self.window is None:
+            return {"kind": "error", "text": "The ALFRED window is not ready yet."}
+
+        screen_width, screen_height = _screen_dimensions()
+        if mode == "orb":
+            width, height = 220, 250
+            x = max(8, screen_width - width - 34)
+            y = max(35, min(90, screen_height - height - 20))
+            always_on_top = True
+        else:
+            available_width = max(640, screen_width - 48)
+            available_height = max(520, screen_height - 96)
+            base_width = min(1440, available_width)
+            base_height = min(900, available_height)
+            width = min(
+                available_width,
+                max(640, round(base_width * self._window_scale)),
+            )
+            height = min(
+                available_height,
+                max(520, round(base_height * self._window_scale)),
+            )
+            x = max(0, (screen_width - width) // 2)
+            y = max(0, (screen_height - height) // 2)
+            always_on_top = False
+
+        try:
+            self.window.resize(width, height)
+            self.window.move(x, y)
+            self.window.on_top = always_on_top
+        except Exception as error:
+            logging.getLogger(__name__).exception(
+                "Could not change ALFRED window geometry"
+            )
+            return {"kind": "error", "text": f"Window resize failed: {error}"}
+
+        self._window_mode = mode
+        return {
+            "kind": "window",
+            "mode": mode,
+            "width": width,
+            "height": height,
+            "scale": self._window_scale,
+        }
+
+    def set_window_mode(self, mode):
+        """Switch the existing window between compact orb and full workspace."""
+        selected = str(mode or "").casefold().strip()
+        if selected not in {"orb", "workspace"}:
+            return {
+                "kind": "error",
+                "text": "Choose either orb or workspace view.",
+            }
+        if selected == "workspace":
+            self._window_scale = 1.0
+        return self._apply_window_geometry(selected)
+
+    def set_window_scale(self, scale):
+        """Resize the workspace while keeping it centred and inside the display."""
+        try:
+            selected = float(scale)
+        except (TypeError, ValueError):
+            return {"kind": "error", "text": "Window scale must be a number."}
+        if not 0.75 <= selected <= 1.10:
+            return {
+                "kind": "error",
+                "text": "Window scale must be between 75% and 110%.",
+            }
+        if self._window_mode != "workspace":
+            return {
+                "kind": "error",
+                "text": "Open the workspace before changing its size.",
+            }
+        self._window_scale = selected
+        return self._apply_window_geometry("workspace")
+
+    def close_window(self):
+        """Stop voice and close the native pywebview window."""
+        self._backend.stop_voice()
+        try:
+            if self.window is not None:
+                self.window.destroy()
+            else:
+                webview = _get_webview()
+                for window in webview.windows:
+                    window.destroy()
+            return {"closed": True}
+        except Exception as error:
+            logging.getLogger(__name__).exception("Could not close ALFRED Web UI")
+            return {"closed": False, "error": str(error)}
+
+
 def launch():
-    """Open ALFRED's animated, web-rendered desktop workspace."""
+    """Start ALFRED as a compact floating orb; expand to the dashboard on demand."""
     webview = _get_webview()
     api = Api()
-    webview.create_window(
+    screen_width, screen_height = _screen_dimensions()
+    width, height = 220, 250
+    window = webview.create_window(
         "ALFRED",
         _INDEX_HTML,
         js_api=api,
-        width=1600,
-        height=960,
-        min_size=(1100, 720),
-        background_color="#030b16",
+        width=width,
+        height=height,
+        x=max(8, screen_width - width - 34),
+        y=max(35, min(90, screen_height - height - 20)),
+        min_size=(180, 180),
+        resizable=True,
+        frameless=True,
+        easy_drag=False,
+        shadow=True,
+        on_top=True,
+        background_color="#020914",
     )
+    api.window = window
     webview.start()

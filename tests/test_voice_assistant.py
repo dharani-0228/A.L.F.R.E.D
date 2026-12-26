@@ -1,4 +1,4 @@
-from threading import get_ident
+from threading import Event, get_ident
 import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -59,9 +59,45 @@ def test_voice_capture_uses_low_latency_listening_defaults():
     assert voice_assistant.LISTEN_TIMEOUT == 3
     assert voice_assistant.PHRASE_TIME_LIMIT == 12
     assert voice_assistant.AMBIENT_CALIBRATION_SECONDS == 1.0
-    assert voice_assistant._recognizer.pause_threshold == 0.75
-    assert voice_assistant._recognizer.non_speaking_duration == 0.35
+    assert voice_assistant._recognizer.pause_threshold == 0.58
+    assert voice_assistant._recognizer.non_speaking_duration == 0.30
     assert voice_assistant._recognizer.operation_timeout == 8
+
+
+def test_microphone_calibration_caps_a_noisy_threshold(monkeypatch):
+    recognizer = MagicMock()
+    recognizer.energy_threshold = 2500
+    recognizer.adjust_for_ambient_noise.side_effect = (
+        lambda _source, duration: setattr(recognizer, "energy_threshold", 2500)
+    )
+    monkeypatch.setattr(voice_assistant, "_recognizer", recognizer)
+    monkeypatch.setattr(voice_assistant, "_microphone_calibrated", False)
+    monkeypatch.setattr(
+        voice_assistant, "_audio_device_inventory",
+        lambda: {"inputs": [{"index": 4, "name": "Laptop Microphone"}], "outputs": []},
+    )
+    monkeypatch.setattr(
+        voice_assistant, "_microphone_device_candidates", lambda _inventory: [4]
+    )
+    monkeypatch.setattr(
+        voice_assistant.sr, "Microphone", lambda **kwargs: FakeMicrophone()
+    )
+
+    result = voice_assistant.calibrate_microphone()
+
+    assert result["device_index"] == 4
+    assert result["energy_threshold"] == 900
+    assert voice_assistant._microphone_calibrated is True
+
+
+def test_online_mode_still_warms_local_transcription_first(monkeypatch):
+    monkeypatch.setattr(voice_assistant, "SPEECH_RECOGNITION_MODE", "online")
+    expected = {"model": "small", "device": "cuda", "compute_type": "float16", "mode": "online"}
+    monkeypatch.setattr(
+        voice_assistant, "_warmup_cached_offline_model", lambda: expected
+    )
+
+    assert voice_assistant.warmup_offline_recognition() == expected
 
 
 def test_listen_reports_no_speech(monkeypatch):
@@ -99,11 +135,15 @@ def test_listen_uses_windows_default_microphone(monkeypatch):
 
 def test_speech_engine_is_created_and_used_on_one_worker_thread(monkeypatch):
     monkeypatch.setattr(voice_assistant, "default_speaker_name", lambda: None)
+    monkeypatch.setattr(voice_assistant, "_speaker_device_candidates", lambda _inventory=None: [])
     engine = MagicMock()
     engine.getProperty.side_effect = lambda name: [] if name == "voices" else None
+    engine.isBusy.side_effect = [True, True, False, True, True, False]
     calls = []
     engine.say.side_effect = lambda text: calls.append(("say", text, get_ident()))
-    engine.runAndWait.side_effect = lambda: calls.append(("play", None, get_ident()))
+    engine.startLoop.side_effect = lambda external: calls.append(("start", external, get_ident()))
+    engine.iterate.side_effect = lambda: calls.append(("iterate", None, get_ident()))
+    engine.endLoop.side_effect = lambda: calls.append(("end", None, get_ident()))
 
     monkeypatch.setattr(
         voice_assistant.pyttsx3, "init",
@@ -121,9 +161,27 @@ def test_speech_engine_is_created_and_used_on_one_worker_thread(monkeypatch):
     assert [item[1] for item in calls if item[0] == "say"] == [
         "Hello ALFRED", "I am listening."
     ]
+    assert sum(item[0] == "start" for item in calls) == 2
+    assert sum(item[0] == "end" for item in calls) == 2
     thread_ids = {item[2] for item in calls}
     assert len(thread_ids) == 1
     assert get_ident() not in thread_ids
+
+
+def test_speech_engine_can_be_interrupted_on_its_worker_thread():
+    interrupt_event = Event()
+    engine = MagicMock()
+    engine.isBusy.side_effect = [True, True]
+    engine.iterate.side_effect = interrupt_event.set
+
+    interrupted = voice_assistant._speak_engine_interruptibly(
+        engine, "A long response", interrupt_event
+    )
+
+    assert interrupted is True
+    engine.stop.assert_called_once()
+    engine.startLoop.assert_called_once_with(False)
+    engine.endLoop.assert_called_once()
 
 
 def test_speak_uses_the_persistent_local_worker(monkeypatch):
@@ -513,6 +571,28 @@ def test_auto_mode_falls_back_to_offline_recognition_when_google_is_unavailable(
     recognizer.recognize_google.assert_called_once()
 
 
+def test_verified_audio_return_uses_the_boosted_signal(monkeypatch):
+    audio = sr.AudioData(bytes([244, 1]) * 160, 16000, 2)
+    recognizer = MagicMock()
+    recognizer.listen.return_value = audio
+    monkeypatch.setattr(voice_assistant, "SPEECH_RECOGNITION_MODE", "offline")
+    monkeypatch.setattr(voice_assistant, "_recognizer", recognizer)
+    monkeypatch.setattr(voice_assistant, "_microphone_calibrated", True)
+    monkeypatch.setattr(
+        voice_assistant.sr, "Microphone", lambda **kwargs: FakeMicrophone()
+    )
+    monkeypatch.setattr(
+        voice_assistant, "_recognize_offline", lambda _audio: "open calculator"
+    )
+
+    transcript, verification_audio = voice_assistant.listen(
+        include_audio=True, local_only=True
+    )
+
+    assert transcript == "open calculator"
+    assert verification_audio.get_raw_data() != audio.get_raw_data()
+
+
 def test_offline_mode_never_sends_audio_to_google(monkeypatch):
     recognizer = MagicMock()
     recognizer.listen.return_value = sr.AudioData(bytes(320), 16000, 2)
@@ -596,9 +676,10 @@ def test_offline_warmup_uses_cached_model_without_network(monkeypatch):
     info = voice_assistant.warmup_offline_recognition()
 
     assert info["device"] == "cpu"
-    assert calls[0]["beam_size"] == 1
+    assert calls[0]["beam_size"] == 5
     assert calls[0]["vad_filter"] is True
-    assert calls[0]["vad_parameters"]["threshold"] == 0.5
+    assert calls[0]["vad_parameters"]["threshold"] == 0.38
+    assert calls[0]["vad_parameters"]["speech_pad_ms"] == 180
     assert calls[0]["without_timestamps"] is True
 
 
@@ -697,6 +778,7 @@ def test_speech_output_refreshes_engine_when_windows_default_speaker_changes(mon
     second_engine = MagicMock()
     first_engine.getProperty.return_value = []
     second_engine.getProperty.return_value = []
+    second_engine.isBusy.side_effect = [True, False]
     engines = iter((first_engine, second_engine))
     speakers = iter(("Laptop speakers", "JBL Tune Beam 2"))
     clock = iter((0.0, 3.0))
@@ -711,6 +793,11 @@ def test_speech_output_refreshes_engine_when_windows_default_speaker_changes(mon
     monkeypatch.setattr(
         voice_assistant.time, "monotonic", lambda: next(clock)
     )
+    monkeypatch.setattr(
+        voice_assistant, "_audio_device_inventory",
+        lambda: {"inputs": [], "outputs": [], "default_input": None, "default_output": None},
+    )
+    monkeypatch.setattr(voice_assistant, "_speaker_device_candidates", lambda _inventory=None: [])
 
     worker = voice_assistant.SpeechOutput(startup_timeout=3)
     try:
@@ -720,7 +807,8 @@ def test_speech_output_refreshes_engine_when_windows_default_speaker_changes(mon
 
     first_engine.stop.assert_called_once()
     second_engine.say.assert_called_once_with("Audio output should follow Windows.")
-    second_engine.runAndWait.assert_called_once()
+    second_engine.startLoop.assert_called_once_with(False)
+    second_engine.endLoop.assert_called_once()
 
 
 
@@ -732,6 +820,12 @@ def test_speech_worker_logs_playback_without_logging_spoken_content(monkeypatch,
     monkeypatch.setattr(voice_assistant, "default_speaker_name", lambda: "Test speaker")
     engine = MagicMock()
     engine.getProperty.side_effect = lambda name: [] if name == "voices" else None
+    engine.isBusy.side_effect = [True, False]
+    monkeypatch.setattr(
+        voice_assistant, "_audio_device_inventory",
+        lambda: {"inputs": [], "outputs": [], "default_input": None, "default_output": None},
+    )
+    monkeypatch.setattr(voice_assistant, "_speaker_device_candidates", lambda _inventory=None: [])
     monkeypatch.setattr(
         voice_assistant.pyttsx3, "init",
         lambda driverName=None: engine,

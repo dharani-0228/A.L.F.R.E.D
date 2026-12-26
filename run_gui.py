@@ -3,7 +3,7 @@
 Run from the project folder with: python run_gui.py
 The terminal interface remains available through: python main.py
 """
-import core.storage  # Configure ALFRED-owned data paths before other services load.
+import core.storage  # noqa: F401  # Configure ALFRED-owned paths before other imports.
 
 from ai_engine.ollama_startup import start_background_warmup
 from core.logging_config import configure_logging

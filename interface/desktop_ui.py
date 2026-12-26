@@ -179,6 +179,9 @@ class AlfredDesktopApp:
         self._voice_pause = threading.Event()
         self._voice_thread = None
         self._voice_state = "off"
+        self._speech_active = False
+        self._barge_in_window = False
+        self._pending_voice_command = None
         self._closing = False
         self.zoom_level = 1.0
         self._zoom_fonts = {}
@@ -1305,6 +1308,12 @@ class AlfredDesktopApp:
                 started_at = time.perf_counter()
                 try:
                     from interface.voice_assistant import speak
+                    self._speech_active = True
+                    self._barge_in_window = bool(getattr(self, "_voice_enabled", False))
+                    # Keep the verified listener active while TTS is playing.
+                    # A matching live voice command can then interrupt playback.
+                    if getattr(self, "_voice_enabled", False):
+                        self._voice_pause.clear()
                     self.messages.put(("voice_state", "speaking"))
                     logging.getLogger(__name__).info(
                         "GUI speech request started (source=%s, characters=%d)",
@@ -1321,9 +1330,13 @@ class AlfredDesktopApp:
                         "GUI speech request failed (source=%s)", source
                     )
                 finally:
-                    # Keep the microphone paused until playback succeeds or
-                    # fails, then resume it so ALFRED cannot hear its own voice.
-                    if getattr(self, "_voice_enabled", False):
+                    self._speech_active = False
+                    # Do not reopen capture yet when a verified barge-in command
+                    # is waiting to replace the response that was interrupted.
+                    if (
+                        getattr(self, "_voice_enabled", False)
+                        and getattr(self, "_pending_voice_command", None) is None
+                    ):
                         self._voice_pause.clear()
                         self.messages.put(("voice_state", "listening"))
 
@@ -1414,7 +1427,12 @@ class AlfredDesktopApp:
                     stop_event.wait(0.1)
                     continue
                 try:
-                    phrase = listen_for_verified_command(feedback=False)
+                    during_speech = bool(getattr(self, "_barge_in_window", False))
+                    phrase = listen_for_verified_command(
+                        timeout=0.8 if during_speech else 3.0,
+                        phrase_time_limit=6.0 if during_speech else 12.0,
+                        feedback=False,
+                    )
                 except VoiceInputError as error:
                     reason = str(error).casefold()
                     if (
@@ -1729,6 +1747,27 @@ class AlfredDesktopApp:
                         self._quit_app()
                         return
                     if self.busy:
+                        if (
+                            getattr(self, "_speech_active", False)
+                            or getattr(self, "_barge_in_window", False)
+                        ):
+                            # Barge-in: keep this verified command, stop the
+                            # current spoken reply, then execute it next.
+                            self._pending_voice_command = str(message)
+                            self._voice_pause.set()
+                            self._append_message("YOU", str(message), "user")
+                            self._append_message(
+                                "VOICE", "Interrupting the current reply for your new command.",
+                                "system",
+                            )
+                            try:
+                                from interface.voice_assistant import interrupt_speech
+                                interrupt_speech()
+                            except Exception:
+                                logging.getLogger(__name__).exception(
+                                    "Could not interrupt local speech output"
+                                )
+                            continue
                         self._append_message(
                             "VOICE", "I skipped that phrase because another request is still running.",
                             "system",
@@ -1781,12 +1820,27 @@ class AlfredDesktopApp:
                 else:
                     self._append_message("SYSTEM  /  FAULT", message, "alert")
                 self._set_busy(False)
+                pending_command = getattr(self, "_pending_voice_command", None)
+                self._barge_in_window = False
                 if getattr(self, "_voice_enabled", False):
-                    # Resume only after spoken playback completes, so ALFRED
-                    # never transcribes its own reply.
-                    self._voice_pause.clear()
-                    self._set_voice_state("listening")
-                    self.status.set("VOICE MODE · LISTENING")
+                    if pending_command is not None:
+                        # Keep capture paused while the replacement command is run.
+                        self._voice_pause.set()
+                        self._set_voice_state("processing")
+                        self.status.set("VOICE MODE · PROCESSING")
+                    else:
+                        self._voice_pause.clear()
+                        self._set_voice_state("listening")
+                        self.status.set("VOICE MODE · LISTENING")
+                if pending_command is not None:
+                    self._pending_voice_command = None
+                    self._sent_at = time.perf_counter()
+                    self._set_busy(True)
+                    threading.Thread(
+                        target=self._process_message,
+                        args=(str(pending_command), self.mode.get(), True),
+                        daemon=True,
+                    ).start()
                 if kind != "response":
                     self._flash_alert()
         except queue.Empty:

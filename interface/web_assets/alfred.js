@@ -402,20 +402,30 @@ function setCoreState(state) {
     selected === "idle" ? "LOCAL + CLOUD ROUTING" : selected.toUpperCase();
 }
 
+const messageHistory = [];
+
 function appendMessage(who, message, role) {
-  const transcript = document.getElementById("transcript");
-  const row = document.createElement("div");
-  row.className = "msg " + role;
-  const name = document.createElement("span");
-  name.className = "who";
-  name.textContent = who;
-  const body = document.createElement("span");
-  body.className = "body";
-  body.textContent = message;
-  row.appendChild(name);
-  row.appendChild(body);
-  transcript.appendChild(row);
-  transcript.scrollTop = transcript.scrollHeight;
+  // Keep bounded session history, but do not render a transcript card below
+  // the hero orb. The slim readout carries the latest command or reply.
+  messageHistory.push({
+    who: String(who || "SYSTEM"),
+    message: String(message || ""),
+    role: String(role || "system"),
+    timestamp: Date.now()
+  });
+  if (messageHistory.length > 80) messageHistory.shift();
+
+  const readout = document.getElementById("hero-readout");
+  if (!readout) return;
+  const clean = String(message || "").replace(/\\s+/g, " ").trim();
+  const prefix = String(who || "SYSTEM").toUpperCase();
+  const limit = 100;
+  const clipped = clean.length > limit
+    ? clean.slice(0, limit - 1).trimEnd() + "…"
+    : clean;
+  readout.textContent = prefix + "  //  " + clipped;
+  readout.title = clean;
+  readout.dataset.role = role || "system";
 }
 
 function addLog(item) {
@@ -527,7 +537,7 @@ function resetAfterResponse() {
     } else {
       setCoreState("idle");
     }
-  }, 1900);
+  }, 4200);
 }
 
 function applyMode(mode) {

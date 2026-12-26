@@ -65,7 +65,7 @@
   .brand-core {
     position: relative; width: 21px; height: 21px; border-radius: 50%;
     background: radial-gradient(circle at 35% 30%, #fff 0 6%, #b6ffd5 16%, #36cb78 48%, #145335 78%);
-    box-shadow: 0 0 10px var(--cyan), 0 0 24px rgba(32, 156, 255, .45);
+    box-shadow: 0 0 10px var(--cyan), 0 0 24px rgba(69, 255, 155, .45);
   }
   .brand-core::after {
     content: ""; position: absolute; inset: -5px; border: 1px solid var(--cyan);
@@ -100,7 +100,7 @@
   .mode-btn:hover { color: var(--text); }
   .mode-btn.active {
     color: #001a0e; background: var(--cyan);
-    box-shadow: 0 0 12px rgba(85, 217, 255, .28);
+    box-shadow: 0 0 12px rgba(69, 255, 155, .28);
   }
 
   aside { min-height: 0; overflow: hidden; background: rgba(3, 15, 28, .72); }
@@ -176,12 +176,12 @@
     --orb-size: min(43vh, 390px);
     position: relative; width: var(--orb-size); height: var(--orb-size);
     max-width: 100%; flex: 0 0 auto; display: grid; place-items: center;
-    isolation: isolate; --active: var(--cyan); --active-glow: rgba(39, 173, 255, .45);
+    isolation: isolate; --active: var(--cyan); --active-glow: rgba(69, 255, 155, .45);
     transition: filter .3s;
   }
   #orb-wrap::before {
     content: ""; position: absolute; inset: 7%; border-radius: 50%;
-    background: radial-gradient(circle, rgba(18, 136, 219, .16), rgba(8, 58, 108, .07) 46%, transparent 72%);
+    background: radial-gradient(circle, rgba(69, 255, 155, .16), rgba(8, 58, 28, .07) 46%, transparent 72%);
     filter: blur(19px); z-index: -3;
   }
   .orb-grid {
@@ -221,7 +221,7 @@
   .orb-core::after {
     content: ""; position: absolute; width: 13%; height: 13%; left: 29%; top: 24%;
     border-radius: 50%; background: rgba(255,255,255,.95);
-    filter: blur(5px); box-shadow: 0 0 23px 10px rgba(202, 248, 255, .62);
+    filter: blur(5px); box-shadow: 0 0 23px 10px rgba(182, 255, 213, .62);
   }
   .orbit {
     position: absolute; width: 89%; height: 31%; border: 2px solid var(--active);
@@ -233,7 +233,7 @@
   .orbit-one { transform: rotate(-22deg) skewX(-13deg); animation: orbit-one 8s linear infinite; }
   .orbit-two {
     width: 77%; height: 27%; transform: rotate(57deg) skewX(14deg);
-    border-top-color: rgba(85, 217, 255, .2); border-bottom-color: var(--active);
+    border-top-color: rgba(69, 255, 155, .2); border-bottom-color: var(--active);
     animation: orbit-two 11s linear infinite;
   }
   .orbit-three {
@@ -403,7 +403,7 @@
   }
   #voice-btn.active, #compact-mic-btn.active {
     color: #001a0e; background: var(--cyan); border-color: var(--cyan);
-    box-shadow: 0 0 16px rgba(85,217,255,.35);
+    box-shadow: 0 0 16px rgba(69,255,155,.35);
   }
   #voice-btn.error, #compact-mic-btn.error {
     color: var(--amber); border-color: var(--amber);
@@ -458,7 +458,7 @@
   .compact-btn {
     display: inline-flex; align-items: center; justify-content: center;
     width: 31px; height: 31px; border-radius: 50%; cursor: pointer;
-    border: 1px solid #1c603c; background: rgba(4, 22, 39, .92);
+    border: 1px solid #1c603c; background: rgba(4, 22, 12, .92);
     color: #b6ffd5; font: 17px var(--mono);
     box-shadow: 0 0 9px rgba(26, 139, 205, .12);
   }
@@ -466,7 +466,7 @@
   .compact-btn .mic-svg { width: 15px; height: 15px; }
   .compact-btn.active {
     color: #001a0e; background: var(--cyan); border-color: var(--cyan);
-    box-shadow: 0 0 15px rgba(85,217,255,.4);
+    box-shadow: 0 0 15px rgba(69,255,155,.4);
   }
   .compact-btn.error { color: var(--amber); border-color: var(--amber); }
   .compact-btn.expand { width: 36px; height: 36px; font-size: 20px; }

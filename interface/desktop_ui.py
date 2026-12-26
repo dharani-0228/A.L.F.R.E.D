@@ -206,6 +206,13 @@ class AlfredDesktopApp:
         self._memory_count = None
         self.orb = None
         self.stage = None
+        self._system_log_widget = None
+        self._recent_activity_widget = None
+        self._service_widgets = {}
+        self._metric_widgets = {}
+        self._session_activity_label = None
+        self._session_actions = 0
+        self._activity_rows = []
 
         root.title("ALFRED — Personal AI")
         root.geometry("88x88+80+120")
@@ -910,44 +917,60 @@ class AlfredDesktopApp:
             self._mode_changed()
 
     def _build_layout(self):
-        """Workspace: HUD navigation bar, orb stage, comms log and composer."""
+        """Build the blue-terminal workspace around the live energy orb."""
         tk, F = self.tk, self.fonts
         self.root.grid_columnconfigure(0, weight=1)
         self.root.grid_rowconfigure(0, weight=1)
+
         shell = tk.Frame(self.root, bg=self.BACKGROUND)
         shell.grid(row=0, column=0, sticky="nsew")
         shell.grid_columnconfigure(0, weight=1)
-        shell.grid_rowconfigure(3, weight=1)
+        shell.grid_rowconfigure(2, weight=1)
         shell.bind("<Configure>", self._shell_resized)
 
-        # Navigation bar.
-        nav = tk.Frame(shell, bg=self.SIDEBAR)
+        # Top terminal bar.
+        nav = tk.Frame(shell, bg=self.SIDEBAR, height=54)
         nav.grid(row=0, column=0, sticky="ew")
+        nav.pack_propagate(False)
         brand = tk.Frame(nav, bg=self.SIDEBAR)
-        brand.pack(side="left", padx=(20, 20), pady=8)
-        mark = tk.Canvas(brand, width=34, height=34, bg=self.SIDEBAR,
-                         highlightthickness=0)
-        mark.pack(side="left", padx=(0, 10))
-        self._draw_brand_mark(mark, 34)
-        tk.Label(brand, text="ALFRED", bg=self.SIDEBAR, fg=self.TEXT,
-                 font=F.d(14, True)).pack(side="left")
-        tk.Frame(nav, bg=self.BORDER, width=1, height=26).pack(side="left", padx=(0, 6))
-        self._nav_button(nav, "New chat", self._new_chat)
-        self._nav_button(nav, "Screen", self._screen_action)
-        self._nav_button(nav, "Memory", self._memory_action)
-        self._nav_button(nav, "Files", self._find_file_action)
-        self._nav_button(nav, "Apps", self._list_apps_action)
-        orb_button = tk.Button(
-            nav, text="ORB", command=self._collapse_to_orb, bg=self.SIDEBAR,
-            fg=self.ACCENT, activebackground=self.PANEL_LIGHT,
-            activeforeground=self.TEXT, relief="flat", bd=0, padx=14, pady=6,
-            highlightthickness=1, highlightbackground=self.BORDER,
-            font=F.l(10), cursor="hand2")
-        orb_button.pack(side="right", padx=16)
-        self._orb_button = orb_button
+        brand.pack(side="left", padx=(16, 15), pady=7)
+        mark = tk.Canvas(
+            brand, width=31, height=31, bg=self.SIDEBAR,
+            highlightthickness=0, bd=0,
+        )
+        mark.pack(side="left", padx=(0, 9))
+        self._draw_brand_mark(mark, 31)
+        tk.Label(
+            brand, text="ALFRED", bg=self.SIDEBAR, fg=self.TEXT,
+            font=F.d(14, True),
+        ).pack(side="left")
+        tk.Label(
+            nav, text="ONLINE  ·  PERSONAL WORLD CONTROLLER",
+            bg=self.SIDEBAR, fg=self.ACCENT, font=F.m(9),
+        ).pack(side="left", padx=(0, 14))
+        tk.Frame(nav, bg=self.BORDER, width=1, height=26).pack(
+            side="left", padx=(0, 7)
+        )
 
-        # This indicator remains visible in the full workspace, where the
-        # compact floating-orb canvas is intentionally hidden.
+        for label, action in (
+            ("CHAT", self._new_chat),
+            ("SCREEN", self._screen_action),
+            ("MEMORY", self._memory_action),
+            ("FILES", self._find_file_action),
+            ("APPS", self._list_apps_action),
+        ):
+            self._nav_button(nav, label, action)
+
+        self._orb_button = tk.Button(
+            nav, text="ORB", command=self._collapse_to_orb,
+            bg=self.SIDEBAR, fg=self.ACCENT,
+            activebackground=self.PANEL_LIGHT, activeforeground=self.TEXT,
+            relief="flat", bd=0, padx=12, pady=5,
+            highlightthickness=1, highlightbackground=self.BORDER,
+            font=F.l(9), cursor="hand2",
+        )
+        self._orb_button.pack(side="right", padx=12)
+
         self._voice_header = tk.Frame(nav, bg=self.SIDEBAR)
         self._voice_icon = tk.Canvas(
             self._voice_header, width=26, height=26, bg=self.SIDEBAR,
@@ -955,110 +978,262 @@ class AlfredDesktopApp:
         )
         self._voice_icon.pack(side="left", padx=(0, 5))
         self._voice_label = tk.Label(
-            self._voice_header, text="VOICE · LISTENING", bg=self.SIDEBAR,
-            fg=self.ACCENT, font=F.l(9),
+            self._voice_header, text="VOICE · LISTENING",
+            bg=self.SIDEBAR, fg=self.ACCENT, font=F.l(9),
         )
         self._voice_label.pack(side="left")
         self._voice_header.pack_forget()
 
         clock = tk.Frame(nav, bg=self.SIDEBAR)
-        clock.pack(side="right", padx=(0, 6))
-        tk.Label(clock, textvariable=self.clock_text, bg=self.SIDEBAR,
-                 fg=self.ACCENT, font=F.m(14)).pack(anchor="e")
-        tk.Label(clock, textvariable=self.date_text, bg=self.SIDEBAR,
-                 fg=self.MUTED, font=F.l(8)).pack(anchor="e")
+        clock.pack(side="right", padx=(0, 12))
+        tk.Label(
+            clock, textvariable=self.clock_text, bg=self.SIDEBAR,
+            fg=self.ACCENT, font=F.m(12),
+        ).pack(anchor="e")
+        tk.Label(
+            clock, textvariable=self.date_text, bg=self.SIDEBAR,
+            fg=self.MUTED, font=F.l(8),
+        ).pack(anchor="e")
 
-        # Animated rail under the navigation bar.
-        self._rail = tk.Canvas(shell, height=7, bg=self.BACKGROUND,
-                               highlightthickness=0)
+        # Thin animated rail below the header.
+        self._rail = tk.Canvas(
+            shell, height=6, bg=self.BACKGROUND,
+            highlightthickness=0, bd=0,
+        )
         self._rail.grid(row=1, column=0, sticky="ew")
         self._rail_sweep = None
         self._rail.bind("<Configure>", self._rail_resized)
 
-        # Orb stage.
-        self._stage_canvas = tk.Canvas(shell, height=236, bg=self.BACKGROUND,
-                                       highlightthickness=0)
-        self._stage_canvas.grid(row=2, column=0, sticky="ew", padx=18, pady=(8, 8))
+        # Three-column dashboard body.
+        body = tk.Frame(shell, bg=self.BACKGROUND)
+        body.grid(row=2, column=0, sticky="nsew", padx=12, pady=(8, 6))
+        body.grid_columnconfigure(0, weight=2, minsize=205)
+        body.grid_columnconfigure(1, weight=5, minsize=390)
+        body.grid_columnconfigure(2, weight=2, minsize=210)
+        body.grid_rowconfigure(0, weight=1)
+
+        def panel(parent, title, *, row=0, column=0, sticky="nsew",
+                  padx=0, pady=0):
+            outer = tk.Frame(
+                parent, bg=self.PANEL, highlightthickness=1,
+                highlightbackground=self.BORDER, bd=0,
+            )
+            outer.grid(row=row, column=column, sticky=sticky, padx=padx, pady=pady)
+            outer.grid_columnconfigure(0, weight=1)
+            outer.grid_rowconfigure(1, weight=1)
+            header = tk.Frame(outer, bg=self.PANEL_LIGHT, height=31)
+            header.grid(row=0, column=0, sticky="ew")
+            header.pack_propagate(False)
+            tk.Label(
+                header, text=title, bg=self.PANEL_LIGHT,
+                fg=self.ACCENT, font=F.l(10), anchor="w",
+            ).pack(side="left", padx=10)
+            content_frame = tk.Frame(outer, bg=self.PANEL)
+            content_frame.grid(row=1, column=0, sticky="nsew", padx=8, pady=7)
+            content_frame.grid_columnconfigure(0, weight=1)
+            content_frame.grid_rowconfigure(0, weight=1)
+            return outer, content_frame
+
+        # LEFT: live system log and subsystem status.
+        left = tk.Frame(body, bg=self.BACKGROUND)
+        left.grid(row=0, column=0, sticky="nsew", padx=(0, 7))
+        left.grid_columnconfigure(0, weight=1)
+        left.grid_rowconfigure(0, weight=3)
+        left.grid_rowconfigure(1, weight=2)
+
+        _log_panel, log_body = panel(
+            left, "SYSTEM LOG", row=0, sticky="nsew", pady=(0, 7)
+        )
+        self._system_log_widget = tk.Text(
+            log_body, wrap="word", state="disabled",
+            bg=self.PANEL, fg="#88aeca", insertbackground=self.TEXT,
+            relief="flat", bd=0, highlightthickness=0,
+            font=F.m(9), padx=3, pady=2, spacing1=2, spacing3=4,
+        )
+        self._system_log_widget.grid(row=0, column=0, sticky="nsew")
+        self._system_log_widget.tag_configure("log_time", foreground="#547d9d")
+        self._system_log_widget.tag_configure("log_ok", foreground=self.ACCENT)
+        self._system_log_widget.tag_configure("log_warn", foreground=self.AMBER)
+
+        _service_panel, service_body = panel(
+            left, "CORE SERVICES", row=1, sticky="nsew"
+        )
+        services = (
+            ("LOCAL ENGINE", "CHECKING"),
+            ("CLOUD ENGINE", "CHECKING"),
+            ("SCREEN VISION", "CHECKING"),
+            ("MEMORY LINK", "CHECKING"),
+            ("PRIVACY GUARD", "LOCAL"),
+        )
+        self._service_widgets = {}
+        for index, (name, value) in enumerate(services):
+            row_frame = tk.Frame(service_body, bg=self.PANEL)
+            row_frame.grid(row=index, column=0, sticky="ew", pady=4)
+            row_frame.grid_columnconfigure(0, weight=1)
+            tk.Label(
+                row_frame, text=name, bg=self.PANEL, fg=self.MUTED,
+                font=F.l(8), anchor="w",
+            ).grid(row=0, column=0, sticky="w")
+            value_label = tk.Label(
+                row_frame, text=value, bg=self.PANEL, fg=self.ACCENT,
+                font=F.m(8), anchor="e",
+            )
+            value_label.grid(row=0, column=1, sticky="e")
+            self._service_widgets[name] = value_label
+
+        # CENTRE: animated sphere first, then conversation/results.
+        centre = tk.Frame(body, bg=self.BACKGROUND)
+        centre.grid(row=0, column=1, sticky="nsew", padx=7)
+        centre.grid_columnconfigure(0, weight=1)
+        centre.grid_rowconfigure(0, weight=3)
+        centre.grid_rowconfigure(1, weight=2)
+
+        self._stage_canvas = tk.Canvas(
+            centre, height=275, bg=self.BACKGROUND,
+            highlightthickness=0, bd=0,
+        )
+        self._stage_canvas.grid(row=0, column=0, sticky="nsew", pady=(0, 5))
         self.stage = HudStage(self._stage_canvas, F, PALETTE, boot=True)
         self._stage_canvas.bind("<Configure>", self._stage_resized)
         self.stage.set_info(engine=self.mode.get().upper())
 
-        # Comms log.
-        chat = HudFrame(tk, shell, PALETTE, title="// COMMS LOG", title_font=F.l(10))
-        chat.grid(row=3, column=0, sticky="nsew", padx=18, pady=(0, 8))
-        self._build_engine_selector(chat.header)
-        transcript_frame = tk.Frame(chat.body, bg=self.PANEL)
-        transcript_frame.pack(fill="both", expand=True, padx=14, pady=(8, 10))
+        chat, chat_body = panel(centre, "ALFRED  /  COMMS LOG", row=1)
+        chat.grid_columnconfigure(0, weight=1)
+        chat.grid_rowconfigure(1, weight=1)
+        self._build_engine_selector(chat.header if hasattr(chat, "header") else chat_body)
+        transcript_frame = tk.Frame(chat_body, bg=self.PANEL)
+        transcript_frame.grid(row=0, column=0, sticky="nsew")
         transcript_frame.grid_columnconfigure(0, weight=1)
         transcript_frame.grid_rowconfigure(0, weight=1)
         self.transcript = tk.Text(
-            transcript_frame, wrap="word", state="disabled", bg=self.PANEL,
-            fg=self.TEXT, insertbackground=self.TEXT, relief="flat",
-            borderwidth=0, highlightthickness=0, padx=8, pady=6,
-            font=F.b(13), spacing1=3, spacing3=6, selectbackground="#1d5873",
-            cursor="arrow")
+            transcript_frame, wrap="word", state="disabled",
+            bg=self.PANEL, fg=self.TEXT, insertbackground=self.TEXT,
+            relief="flat", borderwidth=0, highlightthickness=0,
+            padx=8, pady=6, font=F.b(12), spacing1=3, spacing3=6,
+            selectbackground="#1d5873", cursor="arrow",
+        )
         self.transcript.grid(row=0, column=0, sticky="nsew")
-        # A thin canvas scrollbar avoids Windows' bright system arrows.
-        scrollbar = tk.Canvas(transcript_frame, width=8, bg=self.PANEL,
-                              highlightthickness=0, bd=0)
-        scrollbar.grid(row=0, column=1, sticky="ns", padx=(5, 0))
+        scrollbar = tk.Canvas(
+            transcript_frame, width=7, bg=self.PANEL,
+            highlightthickness=0, bd=0,
+        )
+        scrollbar.grid(row=0, column=1, sticky="ns", padx=(4, 0))
 
         def draw_scroll(first, last):
             scrollbar.delete("all")
-            h = max(1, scrollbar.winfo_height())
+            height = max(1, scrollbar.winfo_height())
             if float(last) - float(first) < 0.999:
-                scrollbar.create_line(4, float(first) * h + 2, 4, float(last) * h - 2,
-                                      fill=self.ACCENT_DARK, width=3, capstyle="round")
+                scrollbar.create_line(
+                    3, float(first) * height + 2, 3,
+                    float(last) * height - 2,
+                    fill=self.ACCENT_DARK, width=3, capstyle="round",
+                )
 
         def scroll_click(event):
-            h = max(1, scrollbar.winfo_height())
-            self.transcript.yview_moveto(max(0, min(1, event.y / h)))
+            height = max(1, scrollbar.winfo_height())
+            self.transcript.yview_moveto(max(0, min(1, event.y / height)))
 
         scrollbar.bind("<Button-1>", scroll_click)
         scrollbar.bind("<B1-Motion>", scroll_click)
         self.transcript.configure(yscrollcommand=draw_scroll)
         self._configure_transcript_tags()
 
-        # Composer.
-        composer_shell = HudFrame(tk, shell, PALETTE, chamfer=10, pad=7,
-                                  plate=self.SIDEBAR)
-        composer_shell.outer.configure(height=108)
-        composer_shell.grid(row=4, column=0, sticky="ew", padx=18, pady=(0, 4))
-        top = tk.Frame(composer_shell.body, bg=self.SIDEBAR)
-        top.pack(fill="x", padx=12, pady=(8, 0))
-        tk.Label(top, textvariable=self.compose_text, bg=self.SIDEBAR,
-                 fg=self.MUTED, font=F.l(9)).pack(side="left")
-        tk.Label(top, text="ENTER TO SEND", bg=self.SIDEBAR, fg=self.BORDER,
-                 font=F.l(9)).pack(side="right")
-        row = tk.Frame(composer_shell.body, bg=self.SIDEBAR)
-        row.pack(fill="x", padx=12, pady=(5, 8))
-        row.grid_columnconfigure(1, weight=1)
-        tk.Label(row, text="»", bg=self.SIDEBAR, fg=self.ACCENT,
-                 font=F.l(20)).grid(row=0, column=0, padx=(0, 8))
+        # RIGHT: session count, live resource telemetry and recent activity.
+        right = tk.Frame(body, bg=self.BACKGROUND)
+        right.grid(row=0, column=2, sticky="nsew", padx=(7, 0))
+        right.grid_columnconfigure(0, weight=1)
+        right.grid_rowconfigure(0, weight=0)
+        right.grid_rowconfigure(1, weight=0)
+        right.grid_rowconfigure(2, weight=1)
+
+        session_panel, session_body = panel(right, "SESSION ACTIVITY", row=0, pady=(0, 7))
+        self._session_activity_label = tk.Label(
+            session_body, text="0", bg=self.PANEL, fg=self.TEXT,
+            font=F.m(22), anchor="w",
+        )
+        self._session_activity_label.grid(row=0, column=0, sticky="w")
+        tk.Label(
+            session_body, text="requests this session", bg=self.PANEL,
+            fg=self.MUTED, font=F.m(8), anchor="w",
+        ).grid(row=1, column=0, sticky="w")
+
+        _telemetry_panel, telemetry_body = panel(
+            right, "SYSTEM TELEMETRY", row=1, pady=(0, 7)
+        )
+        self._metric_widgets = {}
+        for index, name in enumerate(("CPU", "RAM", "DISK")):
+            row_frame = tk.Frame(telemetry_body, bg=self.PANEL)
+            row_frame.grid(row=index, column=0, sticky="ew", pady=3)
+            row_frame.grid_columnconfigure(1, weight=1)
+            tk.Label(
+                row_frame, text=name, bg=self.PANEL, fg=self.MUTED,
+                font=F.l(8), width=6, anchor="w",
+            ).grid(row=0, column=0, sticky="w")
+            value = tk.Label(
+                row_frame, text="--", bg=self.PANEL, fg=self.ACCENT,
+                font=F.m(9), anchor="e",
+            )
+            value.grid(row=0, column=1, sticky="e")
+            self._metric_widgets[name.lower()] = value
+
+        _activity_panel, activity_body = panel(right, "RECENT ACTIVITY", row=2)
+        self._recent_activity_widget = tk.Text(
+            activity_body, wrap="word", state="disabled",
+            bg=self.PANEL, fg="#88aeca", insertbackground=self.TEXT,
+            relief="flat", bd=0, highlightthickness=0,
+            font=F.m(8), padx=2, pady=2, spacing1=2, spacing3=5,
+        )
+        self._recent_activity_widget.grid(row=0, column=0, sticky="nsew")
+        self._recent_activity_widget.tag_configure("recent_time", foreground="#547d9d")
+        self._recent_activity_widget.tag_configure("recent_label", foreground=self.ACCENT)
+
+        # Bottom command bar spans all three columns.
+        composer_shell = tk.Frame(
+            shell, bg=self.SIDEBAR, highlightthickness=1,
+            highlightbackground=self.BORDER, bd=0,
+        )
+        composer_shell.grid(row=3, column=0, sticky="ew", padx=12, pady=(0, 5))
+        composer_shell.grid_columnconfigure(1, weight=1)
+        tk.Label(
+            composer_shell, text="»", bg=self.SIDEBAR, fg=self.ACCENT,
+            font=F.l(20),
+        ).grid(row=0, column=0, padx=(12, 8), pady=9)
         self.input = tk.Entry(
-            row, bg=self.PANEL_LIGHT, fg=self.TEXT, insertbackground=self.ACCENT,
-            relief="flat", bd=0, font=F.m(13), highlightthickness=1,
-            highlightbackground=self.BORDER, highlightcolor=self.ACCENT)
-        self.input.grid(row=0, column=1, sticky="ew", ipady=8, padx=(0, 10))
+            composer_shell, bg=self.PANEL_LIGHT, fg=self.TEXT,
+            insertbackground=self.ACCENT, relief="flat", bd=0,
+            font=F.m(11), highlightthickness=1,
+            highlightbackground=self.BORDER, highlightcolor=self.ACCENT,
+        )
+        self.input.grid(row=0, column=1, sticky="ew", ipady=9, pady=8)
         self.input.bind("<Return>", self._send_message)
         self.input.bind("<KeyRelease>", self._input_activity)
+        self.compose_text.set("ASK ALFRED ABOUT FILES, APPS OR YOUR SCREEN")
         self.send_button = tk.Button(
-            row, text="SEND  »", command=self._send_message, bg=self.ACCENT,
-            fg="#00161d", activebackground=PALETTE.accent_soft,
+            composer_shell, text="SEND  »", command=self._send_message,
+            bg=self.ACCENT, fg="#00161d", activebackground=PALETTE.accent_soft,
             activeforeground="#00161d", disabledforeground="#2d6a79",
-            relief="flat", bd=0, highlightthickness=0, font=F.l(12),
-            padx=20, pady=6, cursor="hand2")
-        self.send_button.grid(row=0, column=2)
+            relief="flat", bd=0, highlightthickness=0, font=F.l(10),
+            padx=18, pady=7, cursor="hand2",
+        )
+        self.send_button.grid(row=0, column=2, padx=8, pady=8)
 
-        # Status bar.
+        # Footer status mirrors the actual engine/voice state.
         status_bar = tk.Frame(shell, bg=self.BACKGROUND)
-        status_bar.grid(row=5, column=0, sticky="ew", padx=22, pady=(0, 6))
-        tk.Label(status_bar, textvariable=self.status, bg=self.BACKGROUND,
-                 fg=self.MUTED, font=F.m(9)).pack(side="left")
-        tk.Label(status_bar, text="ALFRED  ·  DHARANI DHARAN K.S.",
-                 bg=self.BACKGROUND, fg=self.BORDER, font=F.l(9)).pack(side="right")
-        tk.Label(status_bar, textvariable=self.latency_text, bg=self.BACKGROUND,
-                 fg=self.MUTED, font=F.m(9)).pack(side="right", padx=18)
+        status_bar.grid(row=4, column=0, sticky="ew", padx=15, pady=(0, 4))
+        tk.Label(
+            status_bar, textvariable=self.status, bg=self.BACKGROUND,
+            fg=self.MUTED, font=F.m(8),
+        ).pack(side="left")
+        tk.Label(
+            status_bar, text="ALFRED  ·  DHARANI DHARAN K.S.",
+            bg=self.BACKGROUND, fg=self.BORDER, font=F.l(8),
+        ).pack(side="right")
+        tk.Label(
+            status_bar, textvariable=self.latency_text, bg=self.BACKGROUND,
+            fg=self.MUTED, font=F.m(8),
+        ).pack(side="right", padx=14)
+
+        self._record_activity("SYSTEM", "Blue terminal workspace initialised", "info")
 
     def _configure_transcript_tags(self):
         t, F = self.transcript, self.fonts

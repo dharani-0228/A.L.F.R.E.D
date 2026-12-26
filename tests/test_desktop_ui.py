@@ -147,6 +147,33 @@ def test_inspect_window_requires_a_title_or_active_window_command():
     assert "exact window title" in app._handle_command("inspect window").lower()
 
 
+def test_clicking_floating_orb_opens_the_full_workspace():
+    app = object.__new__(AlfredDesktopApp)
+    calls = []
+    app._orb_drag_start = (20, 30, 40, 50)
+    app._orb_drag_moved = False
+    app._open_full_workspace = lambda action=None: calls.append(action)
+
+    app._orb_release(None)
+
+    assert calls == ["type"]
+    assert app._orb_drag_start is None
+    assert app._orb_drag_moved is False
+
+
+def test_dragging_floating_orb_does_not_open_the_workspace():
+    app = object.__new__(AlfredDesktopApp)
+    calls = []
+    app._orb_drag_start = (20, 30, 40, 50)
+    app._orb_drag_moved = True
+    app._open_full_workspace = lambda action=None: calls.append(action)
+
+    app._orb_release(None)
+
+    assert calls == []
+    assert app._orb_drag_start is None
+
+
 def test_orb_drag_keeps_the_borderless_window_on_screen():
     class FakeRoot:
         def __init__(self):

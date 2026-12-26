@@ -92,6 +92,47 @@ def test_orb_animates_every_state_inside_its_radius(compact):
             assert math.hypot(x - 150, y - 150) <= 100 + 0.01
 
 
+def test_idle_orb_has_dotted_halo_without_thinking_orbits():
+    canvas, orb = make_orb(compact=True)
+    run(orb, 0.5)
+
+    assert len(orb._dots) == 28
+    assert all(canvas.options[item].get("state") == "hidden" for item in orb._orbits)
+    assert all(canvas.options[item].get("state") == "hidden" for item in orb._response_rings)
+
+
+def test_thinking_orb_uses_two_intersecting_orbital_rings():
+    canvas, orb = make_orb(compact=True)
+    orb.set_state("thinking")
+    run(orb, 1.0)
+
+    assert all(canvas.options[item].get("state") == "normal" for item in orb._orbits)
+    assert all(canvas.options[item].get("state") == "hidden" for item in orb._response_rings)
+
+
+def test_responding_orb_uses_concentric_pulse_rings_and_platform():
+    canvas, orb = make_orb(compact=True)
+    orb.set_state("responding")
+    run(orb, 1.0)
+
+    assert orb.state == "speaking"
+    assert all(
+        canvas.options[item].get("state") == "normal"
+        for item in orb._response_rings
+    )
+    assert all(canvas.options[item].get("state") == "normal" for item in orb._platform)
+
+
+def test_alert_orb_changes_core_and_dotted_halo_to_amber():
+    canvas, orb = make_orb(compact=True)
+    orb.set_state("alert")
+    run(orb, 1.0)
+
+    assert orb.params["warm"] == pytest.approx(1.0, abs=0.05)
+    assert canvas.options[orb._dots[0][1]]["fill"] != orb.accent
+    assert canvas.options[orb._dots[0][1]]["fill"] != orb.bg
+
+
 def test_orb_rejects_unknown_state():
     _canvas, orb = make_orb()
     with pytest.raises(ValueError):

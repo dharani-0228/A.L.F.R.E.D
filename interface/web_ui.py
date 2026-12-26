@@ -527,7 +527,7 @@ class Api:
 
         screen_width, screen_height = _screen_dimensions()
         if mode == "orb":
-            width, height = 220, 250
+            width, height = 190, 190
             x = max(8, screen_width - width - 34)
             y = max(35, min(90, screen_height - height - 20))
             always_on_top = True

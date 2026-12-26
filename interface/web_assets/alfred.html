@@ -22,10 +22,8 @@
     --amber: #ffc75e;
     --red: #ff7d7d;
     --active: var(--cyan);
-    --active-glow: rgba(39, 173, 255, .45);
-    --mono: "Consolas", "Cascadia Code", "SFMono-Regular", monospace;
-    --active: var(--cyan);
     --active-glow: rgba(49, 185, 255, .42);
+    --mono: "Consolas", "Cascadia Code", "SFMono-Regular", monospace;
   }
   * { box-sizing: border-box; }
   html, body { width: 100%; height: 100%; margin: 0; }
@@ -42,10 +40,10 @@
   #app {
     width: 100vw;
     height: 100vh;
-    min-height: 700px;
+    min-height: 0;
     display: grid;
     grid-template-columns: minmax(238px, 285px) minmax(430px, 1fr) minmax(238px, 292px);
-    grid-template-rows: 62px minmax(0, 1fr) 76px;
+    grid-template-rows: 58px minmax(0, 1fr) 68px;
     background-image:
       linear-gradient(rgba(40, 118, 170, .035) 1px, transparent 1px),
       linear-gradient(90deg, rgba(40, 118, 170, .035) 1px, transparent 1px);
@@ -381,12 +379,125 @@
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
   }
+
+  /* Floating orb is the initial application mode. */
+  .window-tools {
+    display: flex; align-items: center; gap: 4px; padding: 3px;
+    border: 1px solid var(--line); border-radius: 4px; background: #03101e;
+  }
+  .window-btn {
+    border: 0; border-radius: 2px; min-width: 29px; height: 25px;
+    padding: 0 7px; cursor: pointer; background: transparent;
+    color: var(--muted); font: 9px var(--mono); letter-spacing: .5px;
+  }
+  .window-btn:hover { color: var(--cyan); background: #0b2940; }
+  .window-btn.primary { color: #00131e; background: var(--cyan); }
+  .window-btn.close { color: var(--amber); font-size: 17px; min-width: 26px; }
+  .window-scale-label {
+    min-width: 34px; text-align: center; color: #a8cce5; font: 9px var(--mono);
+  }
+  .voice-control { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+  .mic-svg {
+    width: 16px; height: 16px; fill: none; stroke: currentColor;
+    stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+  }
+  #voice-btn.active, #compact-mic-btn.active {
+    color: #00131e; background: var(--cyan); border-color: var(--cyan);
+    box-shadow: 0 0 16px rgba(85,217,255,.35);
+  }
+  #voice-btn.error, #compact-mic-btn.error {
+    color: var(--amber); border-color: var(--amber);
+  }
+  #compact-controls { display: none; }
+
+  body.orb-only {
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 50% 42%, rgba(14, 70, 116, .68), rgba(3, 15, 30, .96) 68%),
+      #020914;
+  }
+  body.orb-only #app {
+    display: block; width: 100vw; height: 100vh; min-height: 0;
+    overflow: hidden; background: none;
+  }
+  body.orb-only .topbar,
+  body.orb-only .left-column,
+  body.orb-only .right-column,
+  body.orb-only .command-footer,
+  body.orb-only .state-track,
+  body.orb-only .transcript-panel { display: none !important; }
+  body.orb-only main.center {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    padding: 6px 7px 43px; display: flex; align-items: center;
+    justify-content: center; border: 0; overflow: visible;
+  }
+  body.orb-only .orb-zone {
+    width: 100%; height: 100%; flex: 1 1 auto;
+    padding: 0; justify-content: center; overflow: visible;
+  }
+  body.orb-only #orb-wrap { --orb-size: min(72vw, 164px); }
+  body.orb-only .orb-label {
+    margin-top: -5px; font-size: 9px; letter-spacing: 1.4px;
+  }
+  body.orb-only .orb-description { display: none; }
+  body.orb-only #compact-controls {
+    position: absolute; z-index: 20; bottom: 7px; left: 0; right: 0;
+    display: flex; justify-content: center; align-items: center; gap: 13px;
+    padding: 0 8px;
+  }
+  .compact-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 31px; height: 31px; border-radius: 50%; cursor: pointer;
+    border: 1px solid #28658b; background: rgba(4, 22, 39, .92);
+    color: #80cde9; font: 17px var(--mono);
+    box-shadow: 0 0 9px rgba(26, 139, 205, .12);
+  }
+  .compact-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+  .compact-btn .mic-svg { width: 15px; height: 15px; }
+  .compact-btn.active {
+    color: #00131e; background: var(--cyan); border-color: var(--cyan);
+    box-shadow: 0 0 15px rgba(85,217,255,.4);
+  }
+  .compact-btn.error { color: var(--amber); border-color: var(--amber); }
+  .compact-btn.expand { width: 36px; height: 36px; font-size: 20px; }
+  .compact-btn.close { color: var(--amber); }
+
+  body.workspace-mode #app {
+    min-height: 0; grid-template-rows: 58px minmax(0, 1fr) 68px;
+  }
+  body.workspace-mode #orb-wrap { --orb-size: min(36vh, 330px); }
+  body.workspace-mode .brand { cursor: move; }
+  body.workspace-mode .transcript-panel { min-height: 78px; max-height: 150px; }
+  @media (max-height: 760px) {
+    body.workspace-mode #app { grid-template-rows: 52px minmax(0, 1fr) 62px; }
+    body.workspace-mode main.center { padding-top: 7px; padding-bottom: 4px; }
+    body.workspace-mode #orb-wrap { --orb-size: min(31vh, 250px); }
+    body.workspace-mode .left-column, body.workspace-mode .right-column {
+      padding-top: 9px; padding-bottom: 8px;
+    }
+    body.workspace-mode .command-footer { padding-top: 6px; padding-bottom: 6px; }
+    body.workspace-mode #input { height: 43px; }
+  }
+  @media (max-width: 1120px) {
+    body.workspace-mode #app { grid-template-columns: 210px minmax(0, 1fr) 225px; }
+    body.workspace-mode .topbar { gap: 9px; padding: 0 11px; }
+    body.workspace-mode .top-right { gap: 8px; }
+    body.workspace-mode .system-name { display: none; }
+    body.workspace-mode .brand-creator { display: none; }
+    body.workspace-mode .window-btn { min-width: 25px; padding: 0 5px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    body.orb-only *, body.orb-only *::before, body.orb-only *::after {
+      animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+    }
+  }
+
 </style>
 </head>
-<body>
+<body class="orb-only">
 <div id="app">
   <header class="topbar">
-    <div class="brand">
+    <div class="brand pywebview-drag-region">
       <span class="brand-core" aria-hidden="true"></span>
       <span class="brand-name">ALFRED</span>
       <span class="brand-meta" id="connection-status">ONLINE</span>
@@ -398,6 +509,14 @@
         <button class="mode-btn active" data-mode="auto" onclick="selectMode('auto')">AUTO</button>
         <button class="mode-btn" data-mode="local" onclick="selectMode('local')">LOCAL</button>
         <button class="mode-btn" data-mode="cloud" onclick="selectMode('cloud')">CLOUD</button>
+      </div>
+      <div class="window-tools" aria-label="Window controls">
+        <button class="window-btn primary" onclick="setWindowMode('orb')" title="Collapse to floating orb">ORB</button>
+        <button class="window-btn size-step" onclick="adjustWindowScale(-0.1)" title="Make workspace smaller">−</button>
+        <span class="window-scale-label" id="window-scale-label">100%</span>
+        <button class="window-btn size-step" onclick="adjustWindowScale(0.1)" title="Make workspace larger">+</button>
+        <button class="window-btn" onclick="fitWorkspace()" title="Fit workspace to screen">FIT</button>
+        <button class="window-btn close" onclick="closeAlfred()" title="Exit ALFRED">×</button>
       </div>
       <div class="clock"><span id="clock">--:--:--</span><small id="date">-- --- ----</small></div>
     </div>
@@ -431,7 +550,7 @@
     </div>
 
     <section class="orb-zone">
-      <div id="orb-wrap" class="idle" role="img" aria-label="ALFRED energy orb, idle">
+      <div id="orb-wrap" class="idle pywebview-drag-region" role="img" aria-label="ALFRED energy orb, idle">
         <div class="orb-grid"></div>
         <div class="orb-aura"></div>
         <div class="orbit orbit-one"></div>
@@ -487,10 +606,27 @@
   <footer class="command-footer">
     <span class="prompt-mark">&gt;_</span>
     <input id="input" type="text" placeholder="Ask ALFRED about files, apps, your screen, or anything else…" autocomplete="off" aria-label="Command for ALFRED" />
-    <button class="action-btn" id="voice-btn" onclick="toggleVoice()" title="Toggle speaker-verified voice input">◉ MIC OFF</button>
+    <button class="action-btn voice-control" id="voice-btn" onclick="toggleVoice()" title="Toggle speaker-verified voice input">
+      <svg class="mic-svg" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="9" y="2" width="6" height="12" rx="3"></rect>
+        <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"></path>
+      </svg>
+      <span id="voice-label">MIC OFF</span>
+    </button>
     <button class="action-btn" id="send-btn" onclick="sendMessage()">SEND</button>
     <span id="status-bar">LOCAL + CLOUD ROUTING</span>
   </footer>
+
+  <div id="compact-controls" aria-label="Orb controls">
+    <button class="compact-btn" id="compact-mic-btn" onclick="toggleVoice()" title="Toggle microphone">
+      <svg class="mic-svg" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="9" y="2" width="6" height="12" rx="3"></rect>
+        <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"></path>
+      </svg>
+    </button>
+    <button class="compact-btn expand" onclick="setWindowMode('workspace')" title="Open ALFRED workspace">↗</button>
+    <button class="compact-btn close" onclick="closeAlfred()" title="Exit ALFRED">×</button>
+  </div>
 </div>
 <script src="alfred.js"></script>
 </body>

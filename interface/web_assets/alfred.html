@@ -169,11 +169,11 @@
     box-shadow: 0 0 8px var(--active), 0 0 17px var(--active-glow);
   }
   .orb-zone {
-    width: min(100%, 640px); flex: 0 0 auto; display: flex; flex-direction: column;
+    width: min(100%, 820px); flex: 1 1 auto; display: flex; flex-direction: column;
     align-items: center; justify-content: center; min-height: 0; padding: 4px 0 8px;
   }
   #orb-wrap {
-    --orb-size: min(43vh, 390px);
+    --orb-size: min(54vh, 500px);
     position: relative; width: var(--orb-size); height: var(--orb-size);
     max-width: 100%; flex: 0 0 auto; display: grid; place-items: center;
     isolation: isolate; --active: var(--cyan); --active-glow: rgba(74, 197, 255, .45);
@@ -275,26 +275,26 @@
   }
   #orb-wrap.alert .orbit, #orb-wrap.alert .orb-grid { border-color: var(--amber); }
 
-  .transcript-panel {
-    width: min(100%, 760px); min-height: 105px; max-height: 170px; flex: 1 1 auto;
-    margin: 3px 0 4px; padding: 11px 15px; overflow-y: auto;
+  .hero-readout {
+    width: min(100%, 760px); flex: 0 0 auto; min-height: 28px; max-height: 42px;
+    margin: 6px auto 5px; padding: 8px 14px; overflow: hidden;
     border-top: 1px solid rgba(35, 110, 158, .34);
     border-bottom: 1px solid rgba(35, 110, 158, .34);
-    background: linear-gradient(90deg, transparent, rgba(4, 22, 38, .7), transparent);
+    background: linear-gradient(90deg, transparent, rgba(4, 22, 38, .48), transparent);
+    color: #a8d8f4; font: 11px var(--mono); letter-spacing: .35px;
+    text-align: center; text-overflow: ellipsis; white-space: nowrap;
   }
-  .msg { margin: 0 0 9px; font-size: 12px; line-height: 1.5; }
-  .msg .who { display: inline-block; min-width: 78px; font: 10px var(--mono); letter-spacing: .8px; }
-  .msg.user .who { color: #a8eac2; }
-  .msg.assistant .who { color: var(--cyan); }
-  .msg.system .who { color: var(--amber); }
-  .msg .body { white-space: pre-wrap; overflow-wrap: anywhere; color: #e5f5ff; }
-
-  .metric-card { padding: 12px 13px 13px; }
+  .status-panel { flex: 0 0 auto; padding-bottom: 9px; }
+  .status-content { padding: 10px 13px 8px; }
+  .status-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .metric-label { color: var(--muted); font: 10px var(--mono); letter-spacing: 1px; }
-  .metric-value { margin-top: 7px; font: 700 25px var(--mono); color: #e5f5ff; }
-  .metric-sub { margin-top: 4px; color: #80c99a; font: 10px var(--mono); }
+  .metric-value { margin-top: 4px; font: 700 22px var(--mono); color: #e5f5ff; }
+  .metric-value.route-value { font-size: 18px; }
+  .metric-sub { margin-top: 3px; color: #74b7df; font: 10px var(--mono); }
   .metric-sub .up { color: var(--cyan); }
-  .telemetry-panel { padding-bottom: 9px; }
+  .status-divider { height: 1px; margin: 8px 0; background: rgba(35, 110, 158, .34); }
+  .telemetry-head { margin: 0 -13px; padding: 0 13px 7px; }
+  .status-panel .gauge-row { padding-top: 7px; }
   .gauge-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; padding: 13px 8px 4px; }
   .gauge { min-width: 0; text-align: center; }
   .gauge svg { width: 62px; height: 62px; max-width: 100%; overflow: visible; }
@@ -370,9 +370,9 @@
   @media (max-height: 780px) {
     #app { grid-template-rows: 54px minmax(0, 1fr) 66px; min-height: 0; }
     .left-column, .right-column { padding-top: 10px; }
-    #orb-wrap { --orb-size: min(36vh, 310px); }
+    #orb-wrap { --orb-size: min(40vh, 360px); }
     main.center { padding-top: 10px; }
-    .transcript-panel { max-height: 125px; min-height: 72px; }
+    .hero-readout { margin-top: 3px; }
     .command-footer { padding-top: 7px; padding-bottom: 7px; }
     #input { height: 44px; }
   }
@@ -428,7 +428,7 @@
   body.orb-only .right-column,
   body.orb-only .command-footer,
   body.orb-only .state-track,
-  body.orb-only .transcript-panel,
+  body.orb-only .hero-readout,
   body.orb-only .orb-label,
   body.orb-only .orb-description,
   body.orb-only #compact-controls { display: none !important; }
@@ -453,7 +453,7 @@
     overflow: visible; pointer-events: none;
   }
   body.workspace-mode #orb-wrap {
-    --orb-size: min(36vh, 330px);
+    --orb-size: min(52vh, 490px);
   }
   .compact-btn {
     display: inline-flex; align-items: center; justify-content: center;
@@ -477,11 +477,11 @@
   }
   body.workspace-mode #orb-wrap { --orb-size: min(36vh, 330px); }
   body.workspace-mode .brand { cursor: move; }
-  body.workspace-mode .transcript-panel { min-height: 78px; max-height: 150px; }
+  body.workspace-mode .hero-readout { min-height: 26px; max-height: 40px; }
   @media (max-height: 760px) {
     body.workspace-mode #app { grid-template-rows: 52px minmax(0, 1fr) 62px; }
     body.workspace-mode main.center { padding-top: 7px; padding-bottom: 4px; }
-    body.workspace-mode #orb-wrap { --orb-size: min(31vh, 250px); }
+    body.workspace-mode #orb-wrap { --orb-size: min(40vh, 350px); }
     body.workspace-mode .left-column, body.workspace-mode .right-column {
       padding-top: 9px; padding-bottom: 8px;
     }
@@ -567,39 +567,44 @@
       <div class="orb-description" id="orb-description">No active command. Calm, steady glow.</div>
     </section>
 
-    <section class="transcript-panel" id="transcript" aria-live="polite" aria-label="Conversation">
-      <div class="msg system"><span class="who">SYSTEM</span><span class="body">ALFRED interface initialised. Awaiting your command.</span></div>
-    </section>
+    <div class="hero-readout" id="hero-readout" aria-live="polite">
+      ALFRED  //  AWAITING YOUR COMMAND
+    </div>
   </main>
 
   <aside class="right-column">
-    <section class="panel metric-card">
-      <div class="metric-label">SESSION ACTIVITY</div>
-      <div class="metric-value" id="activity-count">0</div>
-      <div class="metric-sub"><span class="up">◆</span> requests this session</div>
-    </section>
-    <section class="panel metric-card">
-      <div class="metric-label">CURRENT ENGINE ROUTE</div>
-      <div class="metric-value" id="route-value" style="font-size:20px">AWAITING</div>
-      <div class="metric-sub" id="route-caption">No request has been routed yet</div>
-    </section>
-    <section class="panel telemetry-panel">
-      <div class="panel-head"><span>SYSTEM TELEMETRY</span><span class="meta">LIVE</span></div>
-      <div class="gauge-row">
-        <div class="gauge">
-          <svg viewBox="0 0 62 62"><circle class="gauge-bg" cx="31" cy="31" r="24"/><circle id="gauge-cpu" class="gauge-ring" cx="31" cy="31" r="24" stroke-dasharray="150.8" stroke-dashoffset="150.8" transform="rotate(-90 31 31)"/><text class="gauge-val" x="31" y="34" text-anchor="middle">--</text></svg>
-          <div class="gauge-name">CPU</div>
+    <section class="panel status-panel">
+      <div class="panel-head"><span>SYSTEM STATUS</span><span class="meta">LIVE</span></div>
+      <div class="status-content">
+        <div class="status-row">
+          <div>
+            <div class="metric-label">SESSION ACTIVITY</div>
+            <div class="metric-sub"><span class="up">◆</span> requests this session</div>
+          </div>
+          <div class="metric-value" id="activity-count">0</div>
         </div>
-        <div class="gauge">
-          <svg viewBox="0 0 62 62"><circle class="gauge-bg" cx="31" cy="31" r="24"/><circle id="gauge-ram" class="gauge-ring" cx="31" cy="31" r="24" stroke-dasharray="150.8" stroke-dashoffset="150.8" transform="rotate(-90 31 31)"/><text class="gauge-val" x="31" y="34" text-anchor="middle">--</text></svg>
-          <div class="gauge-name">RAM</div>
+        <div class="status-divider"></div>
+        <div class="metric-label">CURRENT ENGINE ROUTE</div>
+        <div class="metric-value route-value" id="route-value">AWAITING</div>
+        <div class="metric-sub" id="route-caption">No request has been routed yet</div>
+        <div class="status-divider"></div>
+        <div class="panel-head telemetry-head"><span>SYSTEM TELEMETRY</span><span class="meta">LIVE</span></div>
+        <div class="gauge-row">
+          <div class="gauge">
+            <svg viewBox="0 0 62 62"><circle class="gauge-bg" cx="31" cy="31" r="24"/><circle id="gauge-cpu" class="gauge-ring" cx="31" cy="31" r="24" stroke-dasharray="150.8" stroke-dashoffset="150.8" transform="rotate(-90 31 31)"/><text class="gauge-val" x="31" y="34" text-anchor="middle">--</text></svg>
+            <div class="gauge-name">CPU</div>
+          </div>
+          <div class="gauge">
+            <svg viewBox="0 0 62 62"><circle class="gauge-bg" cx="31" cy="31" r="24"/><circle id="gauge-ram" class="gauge-ring" cx="31" cy="31" r="24" stroke-dasharray="150.8" stroke-dashoffset="150.8" transform="rotate(-90 31 31)"/><text class="gauge-val" x="31" y="34" text-anchor="middle">--</text></svg>
+            <div class="gauge-name">RAM</div>
+          </div>
+          <div class="gauge">
+            <svg viewBox="0 0 62 62"><circle class="gauge-bg" cx="31" cy="31" r="24"/><circle id="gauge-disk" class="gauge-ring" cx="31" cy="31" r="24" stroke-dasharray="150.8" stroke-dashoffset="150.8" transform="rotate(-90 31 31)"/><text class="gauge-val" x="31" y="34" text-anchor="middle">--</text></svg>
+            <div class="gauge-name">DISK</div>
+          </div>
         </div>
-        <div class="gauge">
-          <svg viewBox="0 0 62 62"><circle class="gauge-bg" cx="31" cy="31" r="24"/><circle id="gauge-disk" class="gauge-ring" cx="31" cy="31" r="24" stroke-dasharray="150.8" stroke-dashoffset="150.8" transform="rotate(-90 31 31)"/><text class="gauge-val" x="31" y="34" text-anchor="middle">--</text></svg>
-          <div class="gauge-name">DISK</div>
-        </div>
+        <div id="health-status">Connecting to system telemetry…</div>
       </div>
-      <div id="health-status">Connecting to system telemetry…</div>
     </section>
     <section class="panel activity-panel">
       <div class="panel-head"><span>RECENT ACTIVITY</span><span class="meta">THIS SESSION</span></div>

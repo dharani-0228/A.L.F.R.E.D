@@ -651,7 +651,7 @@ class HudStage:
         label_zone = 24
         cx = width / 2
         cy = (height - label_zone) / 2 + 4
-        radius = max(40, min((height - label_zone) / 2 - 6, 118))
+        radius = max(40, min((height - label_zone) / 2 - 6, 168))
 
         # Faint grid and rulers give the stage depth.
         for x in range(0, width, 48):

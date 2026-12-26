@@ -401,7 +401,9 @@ class OrbCore:
             coords = self._ellipse_points(rx, ry, angle, phase)
             c.coords(self._orbits[index], *coords)
             alpha = orbit_gain * (0.90 if index == 0 else 0.66) * glow
-            color = mix(self.bg, acc, alpha)
+            color = (
+                mix(self.bg, acc, alpha) if orbit_gain > 0.015 else acc
+            )
             c.itemconfigure(
                 self._orbits[index],
                 fill=color,

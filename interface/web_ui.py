@@ -635,9 +635,13 @@ def launch():
         resizable=True,
         frameless=True,
         easy_drag=False,
-        shadow=True,
+        # EdgeChromium supports transparent frameless windows on Windows.
+        # This removes the rectangular webview surface behind the orb.
+        shadow=False,
         on_top=True,
+        transparent=True,
         background_color="#020914",
     )
     _APP_WINDOW = window
-    webview.start()
+    # Force the renderer that supports transparent windows and mouse input.
+    webview.start(gui="edgechromium")

@@ -183,7 +183,7 @@ def test_api_switches_between_compact_orb_and_workspace(monkeypatch):
     monkeypatch.setattr(web_ui, "_screen_dimensions", lambda: (1920, 1080))
     api = web_ui.Api()
     window = FakeWindow()
-    api.window = window
+    monkeypatch.setattr(web_ui, "_APP_WINDOW", window)
 
     workspace = api.set_window_mode("workspace")
     assert workspace == {
@@ -212,14 +212,15 @@ def test_api_resizes_workspace_within_display(monkeypatch):
 
     monkeypatch.setattr(web_ui, "_screen_dimensions", lambda: (1366, 768))
     api = web_ui.Api()
-    api.window = FakeWindow()
+    window = FakeWindow()
+    monkeypatch.setattr(web_ui, "_APP_WINDOW", window)
     api.set_window_mode("workspace")
 
     result = api.set_window_scale(0.8)
 
     assert result["scale"] == 0.8
-    assert api.window.size == (1054, 538)
-    assert api.window.position == (156, 115)
+    assert window.size == (1054, 538)
+    assert window.position == (156, 115)
 
 
 def test_api_rejects_invalid_window_scale():
@@ -228,6 +229,12 @@ def test_api_rejects_invalid_window_scale():
     result = api.set_window_scale(1.4)
 
     assert result["kind"] == "error"
+
+
+def test_api_does_not_expose_native_window_object():
+    api = web_ui.Api()
+
+    assert not hasattr(api, "window")
 
 
 def test_launch_requires_pywebview(monkeypatch):
@@ -265,6 +272,7 @@ def test_launch_creates_window_and_starts(monkeypatch):
             calls["started"] = True
 
     monkeypatch.setitem(sys.modules, "webview", FakeWebview())
+    monkeypatch.setattr(web_ui, "_APP_WINDOW", None)
 
     web_ui.launch()
 
@@ -275,5 +283,6 @@ def test_launch_creates_window_and_starts(monkeypatch):
     assert calls["create_window"][2]["height"] == 250
     assert calls["create_window"][2]["frameless"] is True
     assert calls["create_window"][2]["on_top"] is True
-    assert calls["create_window"][2]["js_api"].window is not None
+    assert isinstance(web_ui._APP_WINDOW, FakeWindow)
+    assert not hasattr(calls["create_window"][2]["js_api"], "window")
     assert calls["started"] is True

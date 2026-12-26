@@ -568,7 +568,7 @@ class AlfredDesktopApp:
         enabled = bool(getattr(self, "_voice_enabled", False))
         state = getattr(self, "_voice_state", "listening")
         color = self.AMBER if state == "processing" else (
-            "#b9f3ff" if state == "speaking" else self.ACCENT
+            PALETTE.accent_soft if state == "speaking" else self.ACCENT
         )
 
         # The small orb remains recognisable while collapsed.
@@ -577,7 +577,7 @@ class AlfredDesktopApp:
             canvas.delete("voice_indicator")
             if enabled:
                 draw_microphone_symbol(
-                    canvas, 61, 3, 25, color, "#061521", "voice_indicator"
+                    canvas, 61, 3, 25, color, self.PANEL, "voice_indicator"
                 )
 
         # The main workspace hides the orb canvas, so expose the same state
@@ -819,25 +819,20 @@ class AlfredDesktopApp:
         self.workspace_open = True
         self._orb_panel.place_forget()
         self._orb_canvas.place_forget()
-        self.root.overrideredirect(False)
+        # Keep the same native window borderless and fill the display, as in
+        # the reference command-centre interface. The header owns ORB and EXIT.
+        self.root.overrideredirect(True)
         self.root.wm_attributes("-topmost", False)
-        # The orb uses a transparent colour key on Windows. Disable it for
-        # the normal workspace so dark panels are not cut out of the window.
         self._set_orb_transparency(False)
-        self.root.minsize(
-            min(850, max(1, self.root.winfo_screenwidth() - 24)),
-            min(580, max(1, self.root.winfo_screenheight() - 48)),
-        )
         screen_width = self.root.winfo_screenwidth()
         screen_height = self.root.winfo_screenheight()
-        width = min(1100, max(1, screen_width - 48))
-        height = min(740, max(1, screen_height - 72))
-        self._set_window_geometry(width, height)
+        self.root.minsize(
+            min(850, max(1, screen_width)),
+            min(580, max(1, screen_height)),
+        )
+        self.root.geometry(f"{screen_width}x{screen_height}+0+0")
         self.root.lift()
         self.root.focus_force()
-        self._style_titlebar()
-        # Windows rebuilds the frame after overrideredirect(False); style it again.
-        self.root.after(300, self._style_titlebar)
         if action == "desktop":
             callback = self._screen_action
         elif action == "files":
@@ -902,7 +897,7 @@ class AlfredDesktopApp:
                      style="arc", outline=self.ACCENT, width=2)
         c.create_arc(mid - r, mid - r, mid + r, mid + r, start=210, extent=95,
                      style="arc", outline=self.ACCENT, width=2)
-        for k, shade in ((0.46, "#0f4f6e"), (0.32, "#1b9cc0"), (0.18, "#e9fdff")):
+        for k, shade in ((0.46, "#126037"), (0.32, "#36cb78"), (0.18, "#d7ffeb")):
             rr = r * k * 1.6 / 1.6
             c.create_oval(mid - rr, mid - rr, mid + rr, mid + rr, fill=shade, outline="")
 
@@ -978,7 +973,7 @@ class AlfredDesktopApp:
         shell.bind("<Configure>", self._shell_resized)
 
         # Top terminal bar.
-        nav = tk.Frame(shell, bg=self.SIDEBAR, height=54)
+        nav = tk.Frame(shell, bg=self.SIDEBAR, height=46)
         nav.grid(row=0, column=0, sticky="ew")
         nav.pack_propagate(False)
         brand = tk.Frame(nav, bg=self.SIDEBAR)
@@ -1018,7 +1013,16 @@ class AlfredDesktopApp:
             highlightthickness=1, highlightbackground=self.BORDER,
             font=F.l(9), cursor="hand2",
         )
-        self._orb_button.pack(side="right", padx=12)
+        self._orb_button.pack(side="right", padx=(8, 12))
+
+        self._exit_button = tk.Button(
+            nav, text="×", command=self._quit_app,
+            bg=self.SIDEBAR, fg=self.MUTED,
+            activebackground=self.PANEL_LIGHT, activeforeground=self.AMBER,
+            relief="flat", bd=0, padx=10, pady=4,
+            highlightthickness=0, font=F.l(17), cursor="hand2",
+        )
+        self._exit_button.pack(side="right", padx=(0, 8))
 
         self._voice_header = tk.Frame(nav, bg=self.SIDEBAR)
         self._voice_icon = tk.Canvas(
@@ -1056,9 +1060,9 @@ class AlfredDesktopApp:
         # Three-column dashboard body.
         body = tk.Frame(shell, bg=self.BACKGROUND)
         body.grid(row=2, column=0, sticky="nsew", padx=12, pady=(8, 6))
-        body.grid_columnconfigure(0, weight=1, minsize=175)
-        body.grid_columnconfigure(1, weight=4, minsize=450)
-        body.grid_columnconfigure(2, weight=1, minsize=175)
+        body.grid_columnconfigure(0, weight=2, minsize=220)
+        body.grid_columnconfigure(1, weight=5, minsize=500)
+        body.grid_columnconfigure(2, weight=2, minsize=220)
         body.grid_rowconfigure(0, weight=1)
 
         def panel(parent, title, *, row=0, column=0, sticky="nsew",
@@ -1095,12 +1099,12 @@ class AlfredDesktopApp:
         )
         self._system_log_widget = tk.Text(
             log_body, wrap="word", state="disabled",
-            bg=self.PANEL, fg="#88aeca", insertbackground=self.TEXT,
+            bg=self.PANEL, fg="#91caa8", insertbackground=self.TEXT,
             relief="flat", bd=0, highlightthickness=0,
             font=F.m(9), padx=3, pady=2, spacing1=2, spacing3=4,
         )
         self._system_log_widget.grid(row=0, column=0, sticky="nsew")
-        self._system_log_widget.tag_configure("log_time", foreground="#547d9d")
+        self._system_log_widget.tag_configure("log_time", foreground=self.MUTED)
         self._system_log_widget.tag_configure("log_ok", foreground=self.ACCENT)
         self._system_log_widget.tag_configure("log_warn", foreground=self.AMBER)
 
@@ -1134,15 +1138,17 @@ class AlfredDesktopApp:
         centre = tk.Frame(body, bg=self.BACKGROUND)
         centre.grid(row=0, column=1, sticky="nsew", padx=7)
         centre.grid_columnconfigure(0, weight=1)
-        centre.grid_rowconfigure(0, weight=2, minsize=290)
-        centre.grid_rowconfigure(1, weight=3, minsize=220)
+        centre.grid_rowconfigure(0, weight=3, minsize=390)
+        centre.grid_rowconfigure(1, weight=2, minsize=210)
 
         self._stage_canvas = tk.Canvas(
-            centre, height=350, bg=self.BACKGROUND,
+            centre, height=470, bg=self.BACKGROUND,
             highlightthickness=0, bd=0,
         )
         self._stage_canvas.grid(row=0, column=0, sticky="nsew", pady=(0, 5))
-        self.stage = HudStage(self._stage_canvas, F, PALETTE, boot=True)
+        self.stage = HudStage(
+            self._stage_canvas, F, PALETTE, boot=True, show_side_panels=False
+        )
         self._stage_canvas.bind("<Configure>", self._stage_resized)
         self.stage.set_info(engine=self.mode.get().upper())
 
@@ -1228,12 +1234,12 @@ class AlfredDesktopApp:
         _activity_panel, activity_body = panel(right, "RECENT ACTIVITY", row=2)
         self._recent_activity_widget = tk.Text(
             activity_body, wrap="word", state="disabled",
-            bg=self.PANEL, fg="#88aeca", insertbackground=self.TEXT,
+            bg=self.PANEL, fg="#91caa8", insertbackground=self.TEXT,
             relief="flat", bd=0, highlightthickness=0,
             font=F.m(8), padx=2, pady=2, spacing1=2, spacing3=5,
         )
         self._recent_activity_widget.grid(row=0, column=0, sticky="nsew")
-        self._recent_activity_widget.tag_configure("recent_time", foreground="#547d9d")
+        self._recent_activity_widget.tag_configure("recent_time", foreground=self.MUTED)
         self._recent_activity_widget.tag_configure("recent_label", foreground=self.ACCENT)
 
         # Bottom command bar spans all three columns.
@@ -1256,11 +1262,11 @@ class AlfredDesktopApp:
         self.input.grid(row=0, column=1, sticky="ew", ipady=9, pady=8)
         self.input.bind("<Return>", self._send_message)
         self.input.bind("<KeyRelease>", self._input_activity)
-        self.compose_text.set("ASK ALFRED ABOUT FILES, APPS OR YOUR SCREEN")
+        self.compose_text.set("VOICE / COMMAND LINK  ·  SPEAK OR TYPE TO ALFRED")
         self.send_button = tk.Button(
             composer_shell, text="SEND  »", command=self._send_message,
-            bg=self.ACCENT, fg="#00161d", activebackground=PALETTE.accent_soft,
-            activeforeground="#00161d", disabledforeground="#2d6a79",
+            bg=self.ACCENT, fg="#001a0e", activebackground=PALETTE.accent_soft,
+            activeforeground="#001a0e", disabledforeground="#367b55",
             relief="flat", bd=0, highlightthickness=0, font=F.l(10),
             padx=18, pady=7, cursor="hand2",
         )
@@ -1282,19 +1288,19 @@ class AlfredDesktopApp:
             fg=self.MUTED, font=F.m(8),
         ).pack(side="right", padx=14)
 
-        self._record_activity("SYSTEM", "Blue terminal workspace initialised", "info")
+        self._record_activity("SYSTEM", "Green holographic command centre initialised", "info")
 
     def _configure_transcript_tags(self):
         t, F = self.transcript, self.fonts
         t.tag_configure("assistant_name", foreground=self.ACCENT, font=F.l(11),
                         spacing1=12, spacing3=2)
-        t.tag_configure("user_name", foreground="#9fc6d8", font=F.l(11),
+        t.tag_configure("user_name", foreground="#a8eac2", font=F.l(11),
                         spacing1=12, spacing3=2)
         t.tag_configure("alert_name", foreground=self.AMBER, font=F.l(11),
                         spacing1=12, spacing3=2)
         t.tag_configure("assistant_body", foreground=self.TEXT, font=F.b(13),
                         lmargin1=14, lmargin2=14, spacing3=8)
-        t.tag_configure("user_body", foreground="#b4d3e0", font=F.b(13),
+        t.tag_configure("user_body", foreground="#b8e9cb", font=F.b(13),
                         lmargin1=14, lmargin2=14, spacing3=10)
         t.tag_configure("system_body", foreground=self.MUTED, font=F.m(10),
                         lmargin1=14, lmargin2=14, spacing3=8)
@@ -1310,9 +1316,9 @@ class AlfredDesktopApp:
                         spacing1=8, spacing3=4)
         t.tag_configure("inline_bold", font=F.l(13))
         t.tag_configure("inline_italic", font=(F.body, 13, "italic"))
-        t.tag_configure("inline_code", foreground="#b9f3ff",
+        t.tag_configure("inline_code", foreground="#c7ffdf",
                         background=self.PANEL_LIGHT, font=F.m(11))
-        t.tag_configure("code_block", foreground="#bfeaf7", background="#06101b",
+        t.tag_configure("code_block", foreground="#c7ffdf", background="#03160d",
                         font=F.m(11), lmargin1=22, lmargin2=22, rmargin=10,
                         spacing1=3, spacing3=5)
         t.tag_configure("list_marker", foreground=self.ACCENT, font=F.l(13))
@@ -1322,7 +1328,7 @@ class AlfredDesktopApp:
 
     def _shell_resized(self, event):
         """Shrink the orb stage on short windows so the chat keeps its space."""
-        wanted = 280 if event.height < 650 else 350
+        wanted = 390 if event.height < 700 else 470
         try:
             if int(float(self._stage_canvas.cget("height"))) != wanted:
                 self._stage_canvas.configure(height=wanted)

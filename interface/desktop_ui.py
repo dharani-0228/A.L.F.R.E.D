@@ -482,36 +482,36 @@ class AlfredDesktopApp:
 
         width = max(1, scale)
         # Orbital guide and rotating energy paths.
-        canvas.create_oval(*xy(8, 5, 80, 77), outline="#1b7340", width=width)
+        canvas.create_oval(*xy(8, 5, 80, 77), outline="#1B7890", width=width)
         canvas.create_arc(
             *xy(11, 8, 77, 74), start=205, extent=135,
-            style="arc", outline="#45ff9b", width=width,
+            style="arc", outline="#39D7E8", width=width,
         )
         canvas.create_arc(
             *xy(11, 8, 77, 74), start=25, extent=135,
-            style="arc", outline="#45ff9b", width=width,
+            style="arc", outline="#39D7E8", width=width,
         )
         canvas.create_oval(
-            *xy(19, 18, 69, 68), outline="#b6ffd5", width=width
+            *xy(19, 18, 69, 68), outline="#8CECF3", width=width
         )
         canvas.create_arc(
             *xy(20, 20, 68, 66), start=200, extent=145,
-            style="arc", outline="#45ff9b", width=max(1, 1.4 * scale),
+            style="arc", outline="#39D7E8", width=max(1, 1.4 * scale),
         )
         # The levitating ring platform sits below the glowing core.
         canvas.create_oval(
-            *xy(12, 58, 76, 75), outline="#45ff9b",
+            *xy(12, 58, 76, 75), outline="#39D7E8",
             width=max(1, 1.8 * scale),
         )
         canvas.create_oval(
-            *xy(20, 60, 68, 71), outline="#b6ffd5", width=width
+            *xy(20, 60, 68, 71), outline="#8CECF3", width=width
         )
         # Nested circles create a simple glass-like emerald energy sphere.
         for bounds, colour in (
-            ((28, 17, 60, 49), "#145335"),
-            ((31, 19, 57, 45), "#36cb78"),
-            ((34, 21, 54, 41), "#8dffbd"),
-            ((37, 23, 51, 37), "#eafff2"),
+            ((28, 17, 60, 49), "#0d3a52"),
+            ((31, 19, 57, 45), "#258eff"),
+            ((34, 21, 54, 41), "#8be7ff"),
+            ((37, 23, 51, 37), "#e9fdff"),
         ):
             canvas.create_oval(*xy(*bounds), fill=colour, outline="")
         canvas.create_oval(*xy(37, 22, 42, 27), fill="#ffffff", outline="")
@@ -522,7 +522,7 @@ class AlfredDesktopApp:
             x1, y1 = 44 + math.cos(angle) * 38, 41 + math.sin(angle) * 38
             canvas.create_line(
                 *xy(x0, y0, x1, y1),
-                fill="#b6ffd5" if index % 4 == 0 else "#1b7340",
+                fill="#8CECF3" if index % 4 == 0 else "#1B7890",
                 width=width,
             )
 
@@ -916,7 +916,7 @@ class AlfredDesktopApp:
                      style="arc", outline=self.ACCENT, width=2)
         c.create_arc(mid - r, mid - r, mid + r, mid + r, start=210, extent=95,
                      style="arc", outline=self.ACCENT, width=2)
-        for k, shade in ((0.46, "#126037"), (0.32, "#36cb78"), (0.18, "#d7ffeb")):
+        for k, shade in ((0.46, "#0f4f6e"), (0.32, "#258eff"), (0.18, "#e9fdff")):
             rr = r * k * 1.6 / 1.6
             c.create_oval(mid - rr, mid - rr, mid + rr, mid + rr, fill=shade, outline="")
 
@@ -968,7 +968,7 @@ class AlfredDesktopApp:
         current = self.mode.get()
         for value, label in self._engine_buttons.items():
             if value == current:
-                label.configure(bg=self.ACCENT, fg="#001a0e")
+                label.configure(bg=self.ACCENT, fg="#00161d")
             else:
                 label.configure(bg=self.PANEL_LIGHT, fg=self.MUTED)
         if self.stage is not None:
@@ -1118,7 +1118,7 @@ class AlfredDesktopApp:
         )
         self._system_log_widget = tk.Text(
             log_body, wrap="word", state="disabled",
-            bg=self.PANEL, fg="#91caa8", insertbackground=self.TEXT,
+            bg=self.PANEL, fg="#88aeca", insertbackground=self.TEXT,
             relief="flat", bd=0, highlightthickness=0,
             font=F.m(9), padx=3, pady=2, spacing1=2, spacing3=4,
         )
@@ -1184,7 +1184,7 @@ class AlfredDesktopApp:
             bg=self.PANEL, fg=self.TEXT, insertbackground=self.TEXT,
             relief="flat", borderwidth=0, highlightthickness=0,
             padx=8, pady=6, font=F.b(12), spacing1=3, spacing3=6,
-            selectbackground="#145335", cursor="arrow",
+            selectbackground="#0d3a52", cursor="arrow",
         )
         self.transcript.grid(row=0, column=0, sticky="nsew")
         scrollbar = tk.Canvas(
@@ -1253,7 +1253,7 @@ class AlfredDesktopApp:
         _activity_panel, activity_body = panel(right, "RECENT ACTIVITY", row=2)
         self._recent_activity_widget = tk.Text(
             activity_body, wrap="word", state="disabled",
-            bg=self.PANEL, fg="#91caa8", insertbackground=self.TEXT,
+            bg=self.PANEL, fg="#88aeca", insertbackground=self.TEXT,
             relief="flat", bd=0, highlightthickness=0,
             font=F.m(8), padx=2, pady=2, spacing1=2, spacing3=5,
         )
@@ -1284,8 +1284,8 @@ class AlfredDesktopApp:
         self.compose_text.set("VOICE / COMMAND LINK  ·  SPEAK OR TYPE TO ALFRED")
         self.send_button = tk.Button(
             composer_shell, text="SEND  »", command=self._send_message,
-            bg=self.ACCENT, fg="#001a0e", activebackground=PALETTE.accent_soft,
-            activeforeground="#001a0e", disabledforeground="#367b55",
+            bg=self.ACCENT, fg="#00161d", activebackground=PALETTE.accent_soft,
+            activeforeground="#00161d", disabledforeground="#2d6a79",
             relief="flat", bd=0, highlightthickness=0, font=F.l(10),
             padx=18, pady=7, cursor="hand2",
         )
@@ -1313,13 +1313,13 @@ class AlfredDesktopApp:
         t, F = self.transcript, self.fonts
         t.tag_configure("assistant_name", foreground=self.ACCENT, font=F.l(11),
                         spacing1=12, spacing3=2)
-        t.tag_configure("user_name", foreground="#a8eac2", font=F.l(11),
+        t.tag_configure("user_name", foreground="#9fc6d8", font=F.l(11),
                         spacing1=12, spacing3=2)
         t.tag_configure("alert_name", foreground=self.AMBER, font=F.l(11),
                         spacing1=12, spacing3=2)
         t.tag_configure("assistant_body", foreground=self.TEXT, font=F.b(13),
                         lmargin1=14, lmargin2=14, spacing3=8)
-        t.tag_configure("user_body", foreground="#b8e9cb", font=F.b(13),
+        t.tag_configure("user_body", foreground="#b4d3e0", font=F.b(13),
                         lmargin1=14, lmargin2=14, spacing3=10)
         t.tag_configure("system_body", foreground=self.MUTED, font=F.m(10),
                         lmargin1=14, lmargin2=14, spacing3=8)
@@ -1335,9 +1335,9 @@ class AlfredDesktopApp:
                         spacing1=8, spacing3=4)
         t.tag_configure("inline_bold", font=F.l(13))
         t.tag_configure("inline_italic", font=(F.body, 13, "italic"))
-        t.tag_configure("inline_code", foreground="#c7ffdf",
+        t.tag_configure("inline_code", foreground="#b9f3ff",
                         background=self.PANEL_LIGHT, font=F.m(11))
-        t.tag_configure("code_block", foreground="#c7ffdf", background="#03160d",
+        t.tag_configure("code_block", foreground="#b9f3ff", background="#06101b",
                         font=F.m(11), lmargin1=22, lmargin2=22, rmargin=10,
                         spacing1=3, spacing3=5)
         t.tag_configure("list_marker", foreground=self.ACCENT, font=F.l(13))
@@ -1378,7 +1378,7 @@ class AlfredDesktopApp:
         canvas.create_line(0, 4, width, 4, fill=self.BORDER)
         canvas.create_line(0, 4, min(110, width), 4, fill=self.ACCENT, width=2)
         for x in range(118, min(width, 220), 12):
-            canvas.create_line(x, 2, min(x + 5, width), 6, fill="#26764a")
+            canvas.create_line(x, 2, min(x + 5, width), 6, fill="#2b88a8")
 
     # ------------------------------------------------------------------
     # Chat rendering

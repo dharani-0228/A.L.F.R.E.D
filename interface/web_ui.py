@@ -140,7 +140,12 @@ class _CommandBackend:
                     }
 
                 if command.action == "voice_on":
-                    return self.start_voice()
+                    voice_result = self.start_voice()
+                    return self._finish(
+                        voice_result.get("text", "Voice mode requested."),
+                        "voice",
+                        kind=voice_result.get("kind", "response"),
+                    )
                 if command.action == "voice_off":
                     self.stop_voice()
                     return self._finish(

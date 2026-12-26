@@ -410,15 +410,18 @@
   }
   #compact-controls { display: none; }
 
+  /* The orb uses a transparent native window: draw only the orb and its controls. */
+  html:has(body.orb-only),
   body.orb-only {
     overflow: hidden;
-    background:
-      radial-gradient(circle at 50% 42%, rgba(14, 70, 116, .68), rgba(3, 15, 30, .96) 68%),
-      #020914;
+    background: transparent !important;
+    background-color: transparent !important;
+    background-image: none !important;
   }
   body.orb-only #app {
     display: block; width: 100vw; height: 100vh; min-height: 0;
-    overflow: hidden; background: none;
+    overflow: hidden; background: transparent !important;
+    background-color: transparent !important; background-image: none !important;
   }
   body.orb-only .topbar,
   body.orb-only .left-column,

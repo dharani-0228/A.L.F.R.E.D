@@ -268,8 +268,9 @@ def test_launch_creates_window_and_starts(monkeypatch):
             self.windows.append(window)
             return window
 
-        def start(self):
+        def start(self, **kwargs):
             calls["started"] = True
+            calls["start_kwargs"] = kwargs
 
     monkeypatch.setitem(sys.modules, "webview", FakeWebview())
     monkeypatch.setattr(web_ui, "_APP_WINDOW", None)
@@ -283,6 +284,9 @@ def test_launch_creates_window_and_starts(monkeypatch):
     assert calls["create_window"][2]["height"] == 250
     assert calls["create_window"][2]["frameless"] is True
     assert calls["create_window"][2]["on_top"] is True
+    assert calls["create_window"][2]["transparent"] is True
+    assert calls["create_window"][2]["shadow"] is False
     assert isinstance(web_ui._APP_WINDOW, FakeWindow)
     assert not hasattr(calls["create_window"][2]["js_api"], "window")
     assert calls["started"] is True
+    assert calls["start_kwargs"] == {"gui": "edgechromium"}

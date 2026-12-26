@@ -1056,9 +1056,9 @@ class AlfredDesktopApp:
         # Three-column dashboard body.
         body = tk.Frame(shell, bg=self.BACKGROUND)
         body.grid(row=2, column=0, sticky="nsew", padx=12, pady=(8, 6))
-        body.grid_columnconfigure(0, weight=2, minsize=205)
-        body.grid_columnconfigure(1, weight=5, minsize=390)
-        body.grid_columnconfigure(2, weight=2, minsize=210)
+        body.grid_columnconfigure(0, weight=1, minsize=175)
+        body.grid_columnconfigure(1, weight=4, minsize=450)
+        body.grid_columnconfigure(2, weight=1, minsize=175)
         body.grid_rowconfigure(0, weight=1)
 
         def panel(parent, title, *, row=0, column=0, sticky="nsew",
@@ -1134,11 +1134,11 @@ class AlfredDesktopApp:
         centre = tk.Frame(body, bg=self.BACKGROUND)
         centre.grid(row=0, column=1, sticky="nsew", padx=7)
         centre.grid_columnconfigure(0, weight=1)
-        centre.grid_rowconfigure(0, weight=3)
-        centre.grid_rowconfigure(1, weight=2)
+        centre.grid_rowconfigure(0, weight=2, minsize=290)
+        centre.grid_rowconfigure(1, weight=3, minsize=220)
 
         self._stage_canvas = tk.Canvas(
-            centre, height=275, bg=self.BACKGROUND,
+            centre, height=350, bg=self.BACKGROUND,
             highlightthickness=0, bd=0,
         )
         self._stage_canvas.grid(row=0, column=0, sticky="nsew", pady=(0, 5))
@@ -1322,7 +1322,7 @@ class AlfredDesktopApp:
 
     def _shell_resized(self, event):
         """Shrink the orb stage on short windows so the chat keeps its space."""
-        wanted = 150 if event.height < 650 else 236
+        wanted = 280 if event.height < 650 else 350
         try:
             if int(float(self._stage_canvas.cget("height"))) != wanted:
                 self._stage_canvas.configure(height=wanted)

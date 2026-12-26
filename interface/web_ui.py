@@ -470,48 +470,6 @@ class _CommandBackend:
             }
 
 
-class Api:
-    """The object pywebview exposes to JavaScript as window.pywebview.api."""
-
-    def __init__(self):
-        self._backend = _CommandBackend()
-
-    def send_message(self, message):
-        return self._backend.run(message)
-
-    def set_mode(self, mode):
-        return self._backend.set_mode(mode)
-
-    def start_voice(self):
-        return self._backend.start_voice()
-
-    def stop_voice(self):
-        return self._backend.stop_voice()
-
-    def get_runtime_status(self):
-        return self._backend.get_runtime_status()
-
-    def get_system_health(self):
-        from computer.system_stats import SystemStatsError, get_system_stats
-
-        try:
-            return get_system_stats()
-        except SystemStatsError as error:
-            return {"error": str(error)}
-
-    def close_window(self):
-        """Stop voice and close the native pywebview window."""
-        self._backend.stop_voice()
-        try:
-            webview = _get_webview()
-            for window in webview.windows:
-                window.destroy()
-            return {"closed": True}
-        except Exception as error:
-            logging.getLogger(__name__).exception("Could not close ALFRED Web UI")
-            return {"closed": False, "error": str(error)}
-
-
 def _screen_dimensions() -> tuple[int, int]:
     """Return the primary display dimensions, with a safe cross-platform fallback."""
     try:

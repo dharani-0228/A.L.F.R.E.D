@@ -417,7 +417,7 @@ function appendMessage(who, message, role) {
 
   const readout = document.getElementById("hero-readout");
   if (!readout) return;
-  const clean = String(message || "").replace(/\\s+/g, " ").trim();
+  const clean = String(message || "").replace(/\s+/g, " ").trim();
   const prefix = String(who || "SYSTEM").toUpperCase();
   const limit = 100;
   const clipped = clean.length > limit

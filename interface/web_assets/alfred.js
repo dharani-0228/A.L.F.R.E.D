@@ -31,12 +31,12 @@ setInterval(tickClock, 1000);
 
 
 const ORB_STATE_PARAMS = {
-  boot:      { spin: 2.7, pulse: 1.4, amp: 0.09, orbit: 0.7, platform: 0.75, response: 0, warm: 0 },
-  idle:      { spin: 0.42, pulse: 0.42, amp: 0.055, orbit: 0.52, platform: 0.82, response: 0, warm: 0 },
-  listening: { spin: 0.95, pulse: 1.3, amp: 0.075, orbit: 0.7, platform: 1, response: 0, warm: 0 },
-  thinking:  { spin: 2.35, pulse: 3.0, amp: 0.10, orbit: 1, platform: 0.88, response: 0, warm: 0 },
-  speaking:  { spin: 1.15, pulse: 1.65, amp: 0.09, orbit: 0.72, platform: 1, response: 1, warm: 0 },
-  alert:     { spin: 0.6, pulse: 2.4, amp: 0.07, orbit: 0.38, platform: 0.58, response: 0.55, warm: 1 }
+  boot:      { spin: 2.4, pulse: 1.2, amp: 0.08, orbit: 0.25, platform: 0, response: 0, warm: 0 },
+  idle:      { spin: 0.3, pulse: 0.28, amp: 0.045, orbit: 0, platform: 0, response: 0, warm: 0 },
+  listening: { spin: 0.55, pulse: 0.95, amp: 0.06, orbit: 0.08, platform: 0, response: 0, warm: 0 },
+  thinking:  { spin: 2.35, pulse: 2.8, amp: 0.09, orbit: 1, platform: 0, response: 0, warm: 0 },
+  speaking:  { spin: 0.85, pulse: 1.55, amp: 0.085, orbit: 0.16, platform: 0, response: 1, warm: 0 },
+  alert:     { spin: 0.55, pulse: 2.2, amp: 0.07, orbit: 0, platform: 0, response: 0.55, warm: 1 }
 };
 
 function blendHex(first, second, amount) {
@@ -149,7 +149,7 @@ class OrbCoreRenderer {
     const p = this.params;
     const pulse = 0.5 + 0.5 * Math.sin(this.phase);
     const glow = 0.78 + 0.22 * pulse;
-    const accent = blendHex("#45ff9b", "#ffb02e", p.warm);
+    const accent = blendHex("#3de6ff", "#ffb02e", p.warm);
     const orbitRotation = this.rotation * Math.PI / 180;
 
     ctx.clearRect(0, 0, width, height);
@@ -168,7 +168,7 @@ class OrbCoreRenderer {
     ctx.fill();
 
     ctx.setLineDash([1.2, Math.max(2.4, radius * 0.09)]);
-    ctx.strokeStyle = blendHex("#020b07", accent, 0.48 * glow);
+    ctx.strokeStyle = blendHex("#050a12", accent, 0.48 * glow);
     ctx.lineWidth = Math.max(0.8, radius * 0.018);
     ctx.beginPath();
     ctx.arc(cx, cy, radius * 0.86, 0, Math.PI * 2);
@@ -212,7 +212,7 @@ class OrbCoreRenderer {
         const py = cy + radius * 0.35 + Math.sin(angle) * radius * 0.135;
         const dx = Math.cos(angle) * Math.max(1.2, radius * 0.018);
         const dy = Math.sin(angle) * Math.max(1, radius * 0.014);
-        ctx.strokeStyle = blendHex("#020b07", accent, p.platform * (0.45 + 0.55 * pulse));
+        ctx.strokeStyle = blendHex("#050a12", accent, p.platform * (0.45 + 0.55 * pulse));
         ctx.lineWidth = Math.max(1, radius * 0.012);
         ctx.beginPath();
         ctx.moveTo(px - dx, py - dy);
@@ -229,13 +229,13 @@ class OrbCoreRenderer {
       this.drawEllipse(
         ctx, cx, cy, radius * 0.83, radius * 0.29,
         -24 * Math.PI / 180 + orbitRotation,
-        blendHex("#020b07", accent, p.orbit * 0.92 * glow),
+        blendHex("#050a12", accent, p.orbit * 0.92 * glow),
         Math.max(1, radius * 0.028)
       );
       this.drawEllipse(
         ctx, cx, cy, radius * 0.76, radius * 0.25,
         58 * Math.PI / 180 - orbitRotation * 0.78,
-        blendHex("#020b07", accent, p.orbit * 0.68 * glow),
+        blendHex("#050a12", accent, p.orbit * 0.68 * glow),
         Math.max(1, radius * 0.019)
       );
       ctx.shadowBlur = 0;
@@ -258,9 +258,9 @@ class OrbCoreRenderer {
       ctx.shadowBlur = 0;
     }
 
-    // Large emerald plasma sphere, raised slightly above the platform.
-    const coreRadius = radius * 0.46 * (1 + p.amp * (pulse - 0.5) * 2);
-    const coreCy = cy - radius * 0.12;
+    // Blue holographic sphere centred inside the dotted outer halo.
+    const coreRadius = radius * 0.60 * (1 + p.amp * (pulse - 0.5) * 2);
+    const coreCy = cy;
     ctx.save();
     ctx.shadowColor = accent;
     ctx.shadowBlur = radius * 0.30 * glow;
@@ -280,37 +280,54 @@ class OrbCoreRenderer {
       core.addColorStop(1, "#381b08");
     } else {
       core.addColorStop(0, "#ffffff");
-      core.addColorStop(0.16, "#dffff0");
-      core.addColorStop(0.34, "#9dffc7");
-      core.addColorStop(0.60, "#45ff9b");
-      core.addColorStop(0.86, "#16934c");
-      core.addColorStop(1, "#032414");
+      core.addColorStop(0.16, "#d7faff");
+      core.addColorStop(0.34, "#8be7ff");
+      core.addColorStop(0.60, "#258eff");
+      core.addColorStop(0.86, "#0756b7");
+      core.addColorStop(1, "#03152f");
     }
     ctx.fillStyle = core;
     ctx.beginPath();
     ctx.arc(cx, coreCy, coreRadius, 0, Math.PI * 2);
     ctx.fill();
 
-    // Fine latitude and longitude bands add the holographic globe texture.
+    // A dotted latitude/longitude mesh produces the spherical idle structure.
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, coreCy, coreRadius * 0.99, 0, Math.PI * 2);
     ctx.clip();
-    ctx.strokeStyle = "rgba(205, 255, 225, .28)";
-    ctx.lineWidth = Math.max(0.7, radius * 0.009);
-    this.drawEllipse(ctx, cx, coreCy, coreRadius * 0.96, coreRadius * 0.30,
-      0, "rgba(215, 255, 230, .38)", Math.max(0.8, radius * 0.010), this.rotation * 0.004);
-    this.drawEllipse(ctx, cx, coreCy, coreRadius * 0.90, coreRadius * 0.27,
-      0.72, "rgba(105, 255, 170, .32)", Math.max(0.8, radius * 0.009), -this.rotation * 0.003);
-    this.drawEllipse(ctx, cx, coreCy, coreRadius * 0.34, coreRadius * 0.96,
-      -0.31, "rgba(205, 255, 225, .24)", Math.max(0.8, radius * 0.009), this.rotation * 0.002);
+    const latitudeSteps = width < 130 ? 7 : 9;
+    const longitudeSteps = width < 130 ? 7 : 11;
+    const dotRadius = Math.max(0.65, radius * (width < 130 ? 0.016 : 0.009));
+    for (let row = 0; row < latitudeSteps; row += 1) {
+      const latitude = -0.92 + 1.84 * row / Math.max(1, latitudeSteps - 1);
+      for (let column = 0; column < longitudeSteps; column += 1) {
+        const longitude = -1.35 + 2.70 * column / Math.max(1, longitudeSteps - 1);
+        const depth = Math.cos(latitude) * Math.cos(longitude);
+        if (depth <= 0) continue;
+        const x = cx + coreRadius * Math.cos(latitude) * Math.sin(longitude);
+        const y = coreCy + coreRadius * Math.sin(latitude);
+        ctx.globalAlpha = 0.24 + 0.66 * depth;
+        ctx.fillStyle = p.warm > 0.5 ? "#ffe2a0" : "#b9f3ff";
+        ctx.beginPath();
+        ctx.arc(x, y, dotRadius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+    this.drawEllipse(ctx, cx, coreCy, coreRadius * 0.96, coreRadius * 0.25,
+      0, "rgba(215, 250, 255, .34)", Math.max(0.8, radius * 0.010), this.rotation * 0.001);
+    this.drawEllipse(ctx, cx, coreCy, coreRadius * 0.83, coreRadius * 0.20,
+      0.72, "rgba(105, 210, 255, .28)", Math.max(0.8, radius * 0.009), -this.rotation * 0.0007);
+    this.drawEllipse(ctx, cx, coreCy, coreRadius * 0.24, coreRadius * 0.96,
+      -0.31, "rgba(205, 245, 255, .22)", Math.max(0.8, radius * 0.009), this.rotation * 0.0005);
     ctx.restore();
     ctx.restore();
 
-    // Small white-green specular highlight.
+    // Small white-blue specular highlight.
     ctx.globalAlpha = 0.88;
     ctx.fillStyle = "#ffffff";
-    ctx.shadowColor = "#b6ffd5";
+    ctx.shadowColor = "#b9f3ff";
     ctx.shadowBlur = radius * 0.10;
     ctx.beginPath();
     ctx.arc(
@@ -331,11 +348,11 @@ class OrbCoreRenderer {
       const by = cy - radius * 0.68;
       const micColor = this.voiceState === "processing"
         ? "#ffb02e"
-        : this.voiceState === "speaking" ? "#b6ffd5" : "#45ff9b";
+        : this.voiceState === "speaking" ? "#b9f3ff" : "#3de6ff";
       ctx.save();
       ctx.shadowColor = micColor;
       ctx.shadowBlur = 5;
-      ctx.fillStyle = "#061b11";
+      ctx.fillStyle = "#061521";
       ctx.strokeStyle = micColor;
       ctx.lineWidth = 1.2;
       ctx.beginPath();

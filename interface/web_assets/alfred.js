@@ -11,12 +11,12 @@ let windowScale = 1.0;
 const CIRCUMFERENCE = 2 * Math.PI * 24;
 
 const STATE_COPY = {
-  idle: ["01 — IDLE", "No active command. Calm, steady glow."],
+  idle: ["01 — IDLE", "Calm blue sphere, slow pulse and dotted holographic halo."],
   listening: ["LISTENING", "Microphone active. Waiting for your verified voice or input."],
-  thinking: ["02 — THINKING", "Routing the request and working through the response."],
-  responding: ["03 — RESPONDING", "A brighter pulse as ALFRED's answer arrives."],
+  thinking: ["02 — THINKING", "Intersecting orbital rings rotate faster around the sphere."],
+  responding: ["03 — RESPONDING", "Expanding concentric rings, brighter core and energy pulse."],
   acting: ["ACTING", "Executing a requested desktop or system action."],
-  alert: ["04 — ALERT", "Needs attention. The request could not be completed."]
+  alert: ["04 — ALERT", "Amber core and warning-coloured rings."]
 };
 
 function tickClock() {

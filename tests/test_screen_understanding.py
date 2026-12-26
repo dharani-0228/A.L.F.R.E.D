@@ -8,7 +8,7 @@ def test_understand_screen_combines_local_layers(monkeypatch):
     monkeypatch.setattr("computer.desktop_control.capture_screen", lambda: image)
     monkeypatch.setattr(
         "computer.screen_vision.read_text_from_image",
-        lambda captured: [{"text": "Save", "left": 1}],
+        lambda captured, **_kwargs: [{"text": "Save", "left": 1}],
     )
     monkeypatch.setattr(
         "computer.screen_vision.group_words_into_lines",
@@ -114,7 +114,7 @@ def test_understand_screen_includes_ocr_confidence_text_and_image_size(monkeypat
     image = type("Image", (), {"size": (1600, 900)})()
     words = [{"text": "Open", "confidence": 90}, {"text": "file", "confidence": 80}]
     monkeypatch.setattr("computer.desktop_control.capture_screen", lambda: image)
-    monkeypatch.setattr("computer.screen_vision.read_text_from_image", lambda captured: words)
+    monkeypatch.setattr("computer.screen_vision.read_text_from_image", lambda captured, **_kwargs: words)
     monkeypatch.setattr(
         "computer.screen_vision.group_words_into_lines",
         lambda items: [{"text": "Open file", "left": 10, "top": 20}],

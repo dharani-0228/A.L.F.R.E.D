@@ -77,7 +77,22 @@ def _uncertain_summary(evidence):
     parts = []
     if evidence["window"]:
         parts.append(f"Active window: {evidence['window']}.")
-    if evidence["lines"]:
+    low_average = (
+        evidence["average_confidence"] is not None
+        and evidence["average_confidence"] < _MINIMUM_OVERALL_CONFIDENCE
+    )
+    if low_average:
+        parts.append(
+            "Overall OCR confidence is low; the screen text could not be read "
+            "reliably. I won't guess what the unclear text says."
+        )
+        if evidence["lines"]:
+            parts.append(
+                "A few higher-confidence fragments were: "
+                + " | ".join(evidence["lines"][:5])
+                + ". These may still be incomplete."
+            )
+    elif evidence["lines"]:
         parts.append(
             "Text I could read with reasonable confidence: "
             + " | ".join(evidence["lines"][:8])

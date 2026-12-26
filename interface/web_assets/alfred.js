@@ -181,7 +181,7 @@ function applyMode(mode) {
   document.getElementById("service-mode").textContent = mode.toUpperCase();
 }
 
-async async function setWindowMode(mode) {
+async function setWindowMode(mode) {
   const selected = mode === "orb" ? "orb" : "workspace";
   document.body.classList.toggle("orb-only", selected === "orb");
   document.body.classList.toggle("workspace-mode", selected === "workspace");
@@ -406,6 +406,23 @@ async function toggleVoice() {
     if (button) button.disabled = false;
     if (compactButton) compactButton.disabled = false;
   }
+}
+
+// In compact mode the orb itself is the only control: click/tap it to open the workspace.
+const orbSurface = document.getElementById("orb-wrap");
+if (orbSurface) {
+  const openWorkspaceFromOrb = () => {
+    if (document.body.classList.contains("orb-only")) {
+      setWindowMode("workspace");
+    }
+  };
+  orbSurface.addEventListener("click", openWorkspaceFromOrb);
+  orbSurface.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      openWorkspaceFromOrb();
+    }
+  });
 }
 
 document.getElementById("input").addEventListener("keydown", (event) => {

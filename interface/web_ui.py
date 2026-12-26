@@ -101,16 +101,42 @@ class Api:
 
 
 def launch():
-    """Open ALFRED's web-rendered desktop window."""
+    """Open ALFRED's web-rendered desktop window.
+
+    pywebview itself being importable isn't enough - it also needs a real
+    OS browser engine to render into, and that part isn't installed by pip:
+    Windows needs the Edge WebView2 Runtime (present on most modern Windows
+    11 machines, but not guaranteed on Windows 10), and Linux needs a GTK
+    or Qt webview backend (`pip install pywebview[gtk]` or `pywebview[qt]`).
+    When that engine is missing, pywebview tends to fail with a low-level
+    error (a missing WebView2Loader.dll, a GI/Gtk import error, etc.)
+    instead of a clear message, so that failure is caught here and turned
+    into one.
+    """
     webview = _get_webview()
     api = Api()
-    webview.create_window(
-        "ALFRED",
-        _INDEX_HTML,
-        js_api=api,
-        width=1600,
-        height=900,
-        min_size=(1100, 680),
-        background_color="#060a10",
-    )
-    webview.start()
+    try:
+        webview.create_window(
+            "ALFRED",
+            _INDEX_HTML,
+            js_api=api,
+            width=1600,
+            height=900,
+            min_size=(1100, 680),
+            background_color="#060a10",
+        )
+        webview.start()
+    except Exception as error:
+        raise WebUIError(
+            "pywebview is installed, but it couldn't start a browser window "
+            f"({type(error).__name__}: {error}). This usually means the "
+            "underlying browser engine is missing, not the Python package: "
+            "on Windows, install the Microsoft Edge WebView2 Runtime "
+            "(https://developer.microsoft.com/microsoft-edge/webview2/); "
+            "on Linux, install a GUI backend with "
+            "'python -m pip install pywebview[qt]' or 'pywebview[gtk]' "
+            "(plus its system packages, e.g. "
+            "'sudo apt install python3-gi gir1.2-webkit2-4.1' for GTK). "
+            "The Tkinter interface (run_gui.py) remains available if this "
+            "keeps failing."
+        ) from error

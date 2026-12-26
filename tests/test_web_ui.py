@@ -198,7 +198,7 @@ def test_api_switches_between_compact_orb_and_workspace(monkeypatch):
 
     orb = api.set_window_mode("orb")
     assert orb["mode"] == "orb"
-    assert window.geometry == (220, 250, (1666, 90))
+    assert window.geometry == (190, 190, (1696, 90))
     assert window.on_top is True
 
 
@@ -280,9 +280,10 @@ def test_launch_creates_window_and_starts(monkeypatch):
     assert calls["create_window"][0] == "ALFRED"
     assert calls["create_window"][1].endswith("alfred.html")
     assert isinstance(calls["create_window"][2]["js_api"], web_ui.Api)
-    assert calls["create_window"][2]["width"] == 220
-    assert calls["create_window"][2]["height"] == 250
+    assert calls["create_window"][2]["width"] == 190
+    assert calls["create_window"][2]["height"] == 190
     assert calls["create_window"][2]["frameless"] is True
+    assert calls["create_window"][2]["min_size"] == (190, 190)
     assert calls["create_window"][2]["on_top"] is True
     assert calls["create_window"][2]["transparent"] is True
     assert calls["create_window"][2]["shadow"] is False

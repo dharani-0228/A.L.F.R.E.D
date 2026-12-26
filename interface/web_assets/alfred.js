@@ -235,6 +235,7 @@ function applyVoiceState(state) {
   }
   if (lastStatus && lastStatus.voice_error) {
     document.getElementById("status-bar").textContent = "VOICE INPUT · CHECK MICROPHONE";
+    if (!busy) setCoreState("alert");
   }
 }
 
@@ -315,7 +316,7 @@ async function toggleVoice() {
     } else {
       document.getElementById("status-bar").textContent =
         enabled ? "VOICE LISTENER STOPPED" : "PREPARING VOICE LISTENER";
-      if (!enabled) setCoreState("thinking");
+      setCoreState(enabled ? "idle" : "thinking");
     }
     await refreshRuntime();
   } catch (error) {

@@ -52,21 +52,21 @@ def clamp01(value: float) -> float:
 
 @dataclass(frozen=True)
 class Palette:
-    """Near-black green holographic palette with warm amber fault accents."""
+    """Deep navy terminal palette with electric blue/cyan and amber alerts."""
 
-    background: str = "#020b07"   # also the Windows transparent colour key
-    nav: str = "#03140c"
-    panel: str = "#061b11"
-    panel_light: str = "#092919"
-    grid: str = "#082215"
-    line: str = "#1c603c"
-    accent: str = "#45ff9b"
-    accent_soft: str = "#b6ffd5"
-    accent_dark: str = "#145335"
-    text: str = "#d9ffe8"
-    muted: str = "#72aa88"
-    amber: str = "#ffc04a"
-    danger: str = "#ff6b55"
+    background: str = "#050a12"   # also the Windows transparent colour key
+    nav: str = "#070e1a"
+    panel: str = "#0a1523"
+    panel_light: str = "#10223a"
+    grid: str = "#0a1828"
+    line: str = "#17445f"
+    accent: str = "#3de6ff"
+    accent_soft: str = "#8df3ff"
+    accent_dark: str = "#0d3a52"
+    text: str = "#d6f4ff"
+    muted: str = "#6b90a6"
+    amber: str = "#ffb02e"
+    danger: str = "#ff5d5d"
 
 
 PALETTE = Palette()
@@ -165,28 +165,28 @@ def resolve_fonts(root=None) -> HudFonts:
 #   warm    0 = cyan, 1 = amber (alert)
 STATE_PARAMS = {
     "boot": dict(
-        spin=3.4, scan=2.6, pulse=1.8, amp=0.10, wave=0.0,
-        tighten=0.0, warm=0.0, orbit=0.70, platform=0.75, response=0.0,
+        spin=2.4, scan=2.0, pulse=1.2, amp=0.08, wave=0.0,
+        tighten=0.0, warm=0.0, orbit=0.25, platform=0.0, response=0.0,
     ),
     "idle": dict(
-        spin=0.42, scan=0.72, pulse=0.42, amp=0.055, wave=0.0,
-        tighten=0.0, warm=0.0, orbit=0.52, platform=0.82, response=0.0,
+        spin=0.30, scan=0.45, pulse=0.28, amp=0.045, wave=0.0,
+        tighten=0.0, warm=0.0, orbit=0.0, platform=0.0, response=0.0,
     ),
     "listening": dict(
-        spin=0.95, scan=1.05, pulse=1.30, amp=0.075, wave=0.0,
-        tighten=1.0, warm=0.0, orbit=0.70, platform=1.0, response=0.0,
+        spin=0.55, scan=0.75, pulse=0.95, amp=0.06, wave=0.0,
+        tighten=1.0, warm=0.0, orbit=0.08, platform=0.0, response=0.0,
     ),
     "thinking": dict(
-        spin=2.35, scan=4.20, pulse=3.00, amp=0.10, wave=0.0,
-        tighten=0.0, warm=0.0, orbit=1.0, platform=0.88, response=0.0,
+        spin=2.35, scan=4.20, pulse=2.8, amp=0.09, wave=0.0,
+        tighten=0.0, warm=0.0, orbit=1.0, platform=0.0, response=0.0,
     ),
     "speaking": dict(
-        spin=1.15, scan=1.35, pulse=1.65, amp=0.09, wave=1.0,
-        tighten=0.0, warm=0.0, orbit=0.72, platform=1.0, response=1.0,
+        spin=0.85, scan=1.0, pulse=1.55, amp=0.085, wave=1.0,
+        tighten=0.0, warm=0.0, orbit=0.16, platform=0.0, response=1.0,
     ),
     "alert": dict(
-        spin=0.60, scan=0.80, pulse=2.40, amp=0.07, wave=0.0,
-        tighten=0.0, warm=1.0, orbit=0.38, platform=0.58, response=0.55,
+        spin=0.55, scan=0.8, pulse=2.2, amp=0.07, wave=0.0,
+        tighten=0.0, warm=1.0, orbit=0.0, platform=0.0, response=0.55,
     ),
 }
 
@@ -303,8 +303,30 @@ class OrbCore:
             c.create_oval(0, 0, 0, 0, fill=bg, outline="", tags=tag)
             for _ in range(9)
         ]
-        # Fine latitude and longitude lines make the sphere read as holographic,
-        # rather than as a flat glowing button.
+        # A dotted front hemisphere gives the idle core the spherical mesh
+        # shown in the reference image. The compact orb uses fewer points.
+        self._surface_dots = []
+        latitude_steps = 7 if self.compact else 9
+        longitude_steps = 7 if self.compact else 11
+        for row in range(latitude_steps):
+            latitude = -0.92 + 1.84 * row / max(1, latitude_steps - 1)
+            for column in range(longitude_steps):
+                longitude = -1.35 + 2.70 * column / max(1, longitude_steps - 1)
+                depth = math.cos(latitude) * math.cos(longitude)
+                if depth <= 0:
+                    continue
+                sphere_radius = R * 0.60
+                x = cx + sphere_radius * math.cos(latitude) * math.sin(longitude)
+                y = cy + sphere_radius * math.sin(latitude)
+                dot_radius = max(0.65, R * (0.008 if self.compact else 0.006))
+                item = c.create_oval(
+                    x - dot_radius, y - dot_radius, x + dot_radius, y + dot_radius,
+                    fill=bg, outline="", tags=tag,
+                )
+                strength = 0.25 + 0.62 * depth
+                self._surface_dots.append((item, strength))
+
+        # Latitude / longitude meridians make the dotted globe read as a 3D orb.
         self._surface_lines = [
             c.create_line(cx, cy, cx, cy, fill=bg, width=1, smooth=True, tags=tag)
             for _ in range(5)
@@ -483,10 +505,10 @@ class OrbCore:
             width=max(1, R * 0.022),
         )
         for index, item in enumerate(self._core_glow):
-            glow_radius = R * (0.52 + index * 0.055) * scale
+            glow_radius = R * (0.60 + index * 0.055) * scale
             c.coords(
-                item, cx - glow_radius, cy - R * 0.12 - glow_radius,
-                cx + glow_radius, cy - R * 0.12 + glow_radius,
+                item, cx - glow_radius, cy - glow_radius,
+                cx + glow_radius, cy + glow_radius,
             )
             c.itemconfigure(
                 item,
@@ -496,22 +518,22 @@ class OrbCore:
 
         for index, item in enumerate(self._core):
             fraction = index / (len(self._core) - 1)
-            base = mix("#032414", acc, min(1.0, fraction * 1.35))
-            base = mix(base, "#f1fff7", max(0.0, fraction - 0.44) * 1.9)
+            base = mix("#03152f", acc, min(1.0, fraction * 1.35))
+            base = mix(base, "#e5faff", max(0.0, fraction - 0.44) * 1.9)
             if p["warm"] > 0.5:
                 base = mix("#341a08", self.amber, min(1.0, fraction * 1.2))
                 base = mix(base, "#fff6d8", max(0.0, fraction - 0.48) * 1.8)
             c.itemconfigure(item, fill=base)
 
-        core_radius = R * 0.46 * scale
-        core_cy = cy - R * 0.12
-        surface_color = mix(self.bg, acc, (0.20 + 0.10 * glow) * self._layer(0))
+        core_radius = R * 0.60 * scale
+        core_cy = cy
+        surface_color = mix(self.bg, acc, (0.24 + 0.10 * glow) * self._layer(0))
         surface_specs = (
-            (core_radius * 0.96, core_radius * 0.30, 0.0, self.rot_arcs * 0.22),
-            (core_radius * 0.90, core_radius * 0.27, math.radians(42), -self.rot_arcs * 0.18),
-            (core_radius * 0.34, core_radius * 0.96, math.radians(-18), self.rot_arcs * 0.12),
-            (core_radius * 0.34, core_radius * 0.96, math.radians(18), -self.rot_arcs * 0.12),
-            (core_radius * 0.98, core_radius * 0.14, math.radians(-12), self.rot_arcs * 0.30),
+            (core_radius * 0.96, core_radius * 0.25, 0.0, self.rot_arcs * 0.025),
+            (core_radius * 0.83, core_radius * 0.20, math.radians(42), -self.rot_arcs * 0.018),
+            (core_radius * 0.24, core_radius * 0.96, math.radians(-18), self.rot_arcs * 0.012),
+            (core_radius * 0.24, core_radius * 0.96, math.radians(18), -self.rot_arcs * 0.012),
+            (core_radius * 0.96, core_radius * 0.12, math.radians(-12), self.rot_arcs * 0.03),
         )
         for index, (item, spec) in enumerate(zip(self._surface_lines, surface_specs)):
             rx, ry, angle, phase = spec
@@ -527,6 +549,12 @@ class OrbCore:
                 width=max(1, R * (0.008 if index < 4 else 0.012)),
                 state="normal",
             )
+
+        # Dot brightness follows the sphere's depth; a warmer state recolours
+        # the mesh amber, while idle remains a calm electric-blue hologram.
+        for item, strength in self._surface_dots:
+            colour = mix(self.bg, acc, strength * (0.82 + 0.18 * glow))
+            c.itemconfigure(item, fill=colour)
 
         # A small specular highlight makes the core look like a lit glass globe.
         glint_radius = max(1.2, R * 0.035)
@@ -544,9 +572,9 @@ class OrbCore:
 
     def _place_core(self, scale):
         c, cx, cy, R = self.canvas, self.cx, self.cy, self.R
-        # The spherical energy core is raised above its levitation platform.
-        core_radius = R * 0.46 * scale
-        core_cy = cy - R * 0.12
+        # The idle sphere is centred inside its dotted halo, as in the reference.
+        core_radius = R * 0.60 * scale
+        core_cy = cy
         ring_radius = core_radius * 1.10
         c.coords(
             self._core_ring,

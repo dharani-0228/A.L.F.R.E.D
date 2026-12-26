@@ -622,7 +622,7 @@ def launch():
     webview = _get_webview()
     api = Api()
     screen_width, screen_height = _screen_dimensions()
-    width, height = 220, 250
+    width, height = 190, 190
     window = webview.create_window(
         "ALFRED",
         _INDEX_HTML,
@@ -631,7 +631,7 @@ def launch():
         height=height,
         x=max(8, screen_width - width - 34),
         y=max(35, min(90, screen_height - height - 20)),
-        min_size=(180, 180),
+        min_size=(190, 190),
         resizable=True,
         frameless=True,
         easy_drag=False,
@@ -640,7 +640,7 @@ def launch():
         shadow=False,
         on_top=True,
         transparent=True,
-        background_color="#020914",
+        background_color="#000000",
     )
     _APP_WINDOW = window
     # Force the renderer that supports transparent windows and mouse input.

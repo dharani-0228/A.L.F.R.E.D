@@ -164,6 +164,72 @@ def test_api_get_system_health_reports_unavailable(monkeypatch):
     assert "not installed" in result["error"]
 
 
+def test_api_switches_between_compact_orb_and_workspace(monkeypatch):
+    class FakeWindow:
+        def __init__(self):
+            self.geometry = None
+            self.on_top = None
+
+        def resize(self, width, height):
+            self.geometry = (width, height, self.geometry[2] if self.geometry else None)
+
+        def move(self, x, y):
+            self.geometry = (
+                self.geometry[0] if self.geometry else None,
+                self.geometry[1] if self.geometry else None,
+                (x, y),
+            )
+
+    monkeypatch.setattr(web_ui, "_screen_dimensions", lambda: (1920, 1080))
+    api = web_ui.Api()
+    window = FakeWindow()
+    api.window = window
+
+    workspace = api.set_window_mode("workspace")
+    assert workspace == {
+        "kind": "window",
+        "mode": "workspace",
+        "width": 1440,
+        "height": 900,
+        "scale": 1.0,
+    }
+    assert window.geometry == (1440, 900, (240, 90))
+    assert window.on_top is False
+
+    orb = api.set_window_mode("orb")
+    assert orb["mode"] == "orb"
+    assert window.geometry == (220, 250, (1666, 90))
+    assert window.on_top is True
+
+
+def test_api_resizes_workspace_within_display(monkeypatch):
+    class FakeWindow:
+        def resize(self, width, height):
+            self.size = (width, height)
+
+        def move(self, x, y):
+            self.position = (x, y)
+
+    monkeypatch.setattr(web_ui, "_screen_dimensions", lambda: (1366, 768))
+    api = web_ui.Api()
+    api.window = FakeWindow()
+    api.set_window_mode("workspace")
+
+    result = api.set_window_scale(0.8)
+
+    assert result["scale"] == 0.8
+    assert api.window.size == (1054, 538)
+    assert api.window.position == (156, 115)
+
+
+def test_api_rejects_invalid_window_scale():
+    api = web_ui.Api()
+
+    result = api.set_window_scale(1.4)
+
+    assert result["kind"] == "error"
+
+
 def test_launch_requires_pywebview(monkeypatch):
     monkeypatch.setitem(sys.modules, "webview", None)
 
@@ -176,9 +242,24 @@ def test_launch_requires_pywebview(monkeypatch):
 def test_launch_creates_window_and_starts(monkeypatch):
     calls = {}
 
+    class FakeWindow:
+        def resize(self, width, height):
+            calls["resize"] = (width, height)
+
+        def move(self, x, y):
+            calls["move"] = (x, y)
+
+        def destroy(self):
+            calls["destroyed"] = True
+
     class FakeWebview:
+        windows = []
+
         def create_window(self, title, url, **kwargs):
             calls["create_window"] = (title, url, kwargs)
+            window = FakeWindow()
+            self.windows.append(window)
+            return window
 
         def start(self):
             calls["started"] = True
@@ -190,4 +271,9 @@ def test_launch_creates_window_and_starts(monkeypatch):
     assert calls["create_window"][0] == "ALFRED"
     assert calls["create_window"][1].endswith("alfred.html")
     assert isinstance(calls["create_window"][2]["js_api"], web_ui.Api)
+    assert calls["create_window"][2]["width"] == 220
+    assert calls["create_window"][2]["height"] == 250
+    assert calls["create_window"][2]["frameless"] is True
+    assert calls["create_window"][2]["on_top"] is True
+    assert calls["create_window"][2]["js_api"].window is not None
     assert calls["started"] is True

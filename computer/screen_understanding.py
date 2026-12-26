@@ -47,7 +47,7 @@ def understand_screen(
     if image is not None:
         try:
             from computer.screen_vision import read_text_from_image, group_words_into_lines
-            words = read_text_from_image(image)
+            words = read_text_from_image(image, min_confidence=35, psm=11)
             lines = group_words_into_lines(words)
             confidences = [
                 float(word["confidence"])

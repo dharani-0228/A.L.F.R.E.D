@@ -269,6 +269,25 @@ def test_launch_requires_pywebview(monkeypatch):
     assert "pip install" in str(excinfo.value)
 
 
+def test_launch_wraps_backend_startup_failures(monkeypatch):
+    class FakeWebview:
+        def create_window(self, title, url, **kwargs):
+            raise OSError('Die DLL "WebView2Loader.dll" wurde nicht gefunden.')
+
+        def start(self):
+            raise AssertionError("should not be reached")
+
+    monkeypatch.setitem(sys.modules, "webview", FakeWebview())
+
+    with pytest.raises(web_ui.WebUIError) as excinfo:
+        web_ui.launch()
+
+    message = str(excinfo.value)
+    assert "WebView2" in message
+    assert "WebView2Loader.dll" in message
+    assert "pywebview[gtk]" in message
+
+
 def test_launch_creates_window_and_starts(monkeypatch):
     calls = {}
 

@@ -7,4 +7,8 @@ opencv-python-headless>=4.10,<5
 # Real CPU/memory/disk readouts for the desktop UI's system health panel
 psutil>=5.9,<7
 # Web-rendered desktop interface (real glow/blur/animation, see run_web_gui.py)
-pywebview>=6,<7
+# Windows also needs the Edge WebView2 Runtime (usually already installed on
+# Windows 11): https://developer.microsoft.com/microsoft-edge/webview2/
+# Linux needs a GUI backend instead of plain pywebview, e.g.:
+#   pip install pywebview[qt]   or   pip install pywebview[gtk]
+pywebview>=5,<6

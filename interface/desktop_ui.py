@@ -739,7 +739,7 @@ class AlfredDesktopApp:
 
     def _orb_release(self, _event):
         if self._orb_drag_start is not None and not self._orb_drag_moved:
-            self._expand_orb()
+            self._open_full_workspace("type")
         self._orb_drag_start = None
         self._orb_drag_moved = False
 

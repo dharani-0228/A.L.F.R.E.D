@@ -239,7 +239,7 @@ async function closeAlfred() {
   }
 }
 
-function selectMode(mode) {
+async function selectMode(mode) {
   if (busy) return;
   try {
     const result = await window.pywebview.api.set_mode(mode);

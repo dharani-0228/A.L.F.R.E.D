@@ -779,7 +779,7 @@ class HudStage:
         label_zone = 32
         cx = width / 2
         cy = (height - label_zone) / 2 + 8
-        radius = max(40, min((height - label_zone) / 2 - 8, 220))
+        radius = max(40, min((height - label_zone) / 2 - 8, 280, width * 0.38))
 
         # Faint grid and rulers give the stage depth.
         for x in range(0, width, 48):
@@ -801,6 +801,15 @@ class HudStage:
             self._build_left(10, 8, 10 + plate_w, height - label_zone, cy, radius)
             self._build_right(width - 10 - plate_w, 8, width - 10,
                               height - label_zone, cy, radius)
+        elif not self.show_side_panels:
+            # Subtle signal lines connect the hero orb to the live side columns
+            # without placing extra cards around the centrepiece.
+            left_end = cx - radius - 10
+            right_start = cx + radius + 10
+            if left_end > 18:
+                self._connector(8, left_end, cy)
+            if width - right_start > 18:
+                self._connector(right_start, width - 8, cy)
 
         # Orb and its caption.
         if self.orb is None:

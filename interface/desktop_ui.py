@@ -492,7 +492,7 @@ class AlfredDesktopApp:
     # ------------------------------------------------------------------
     @staticmethod
     def _draw_hologram(canvas, size, background):
-        """Draw a miniature green energy orb and levitation platform.
+        """Draw a miniature blue dotted holographic energy sphere.
 
         Geometry is proportional to size so the glyph is crisp in quick
         panels and does not introduce a head/avatar silhouette.
@@ -521,7 +521,7 @@ class AlfredDesktopApp:
             *xy(20, 20, 68, 66), start=200, extent=145,
             style="arc", outline="#39D7E8", width=max(1, 1.4 * scale),
         )
-        # The levitating ring platform sits below the glowing core.
+        # The compact symbol keeps a thin lower calibration arc.
         canvas.create_oval(
             *xy(12, 58, 76, 75), outline="#39D7E8",
             width=max(1, 1.8 * scale),
@@ -529,7 +529,7 @@ class AlfredDesktopApp:
         canvas.create_oval(
             *xy(20, 60, 68, 71), outline="#8CECF3", width=width
         )
-        # Nested circles create a simple glass-like emerald energy sphere.
+        # Nested circles create a glass-like blue holographic sphere.
         for bounds, colour in (
             ((28, 17, 60, 49), "#0d3a52"),
             ((31, 19, 57, 45), "#258eff"),
@@ -2170,7 +2170,7 @@ class AlfredDesktopApp:
                     self._stream_chunk(message)
                     continue
 
-                streamed = self._end_stream()
+                self._end_stream()
                 if self._sent_at is not None:
                     self.latency_text.set(
                         f"LAST RESPONSE  {time.perf_counter() - self._sent_at:.1f} s")

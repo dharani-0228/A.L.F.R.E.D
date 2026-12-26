@@ -52,21 +52,21 @@ def clamp01(value: float) -> float:
 
 @dataclass(frozen=True)
 class Palette:
-    """Dark navy base, cyan as the primary accent, amber for alerts."""
+    """Near-black green holographic palette with warm amber fault accents."""
 
-    background: str = "#050a12"   # also the Windows transparent colour key
-    nav: str = "#070e1a"
-    panel: str = "#0a1523"
-    panel_light: str = "#10223a"
-    grid: str = "#0a1828"
-    line: str = "#17445f"
-    accent: str = "#3de6ff"
-    accent_soft: str = "#8df3ff"
-    accent_dark: str = "#0d3a52"
-    text: str = "#d6f4ff"
-    muted: str = "#6b90a6"
-    amber: str = "#ffb02e"
-    danger: str = "#ff5d5d"
+    background: str = "#020b07"   # also the Windows transparent colour key
+    nav: str = "#03140c"
+    panel: str = "#061b11"
+    panel_light: str = "#092919"
+    grid: str = "#082215"
+    line: str = "#1c603c"
+    accent: str = "#45ff9b"
+    accent_soft: str = "#b6ffd5"
+    accent_dark: str = "#145335"
+    text: str = "#d9ffe8"
+    muted: str = "#72aa88"
+    amber: str = "#ffc04a"
+    danger: str = "#ff6b55"
 
 
 PALETTE = Palette()
@@ -166,27 +166,27 @@ def resolve_fonts(root=None) -> HudFonts:
 STATE_PARAMS = {
     "boot": dict(
         spin=3.4, scan=2.6, pulse=1.8, amp=0.10, wave=0.0,
-        tighten=0.0, warm=0.0, orbit=0.45, platform=0.2, response=0.0,
+        tighten=0.0, warm=0.0, orbit=0.70, platform=0.75, response=0.0,
     ),
     "idle": dict(
-        spin=0.30, scan=0.55, pulse=0.28, amp=0.045, wave=0.0,
-        tighten=0.0, warm=0.0, orbit=0.0, platform=0.0, response=0.0,
+        spin=0.42, scan=0.72, pulse=0.42, amp=0.055, wave=0.0,
+        tighten=0.0, warm=0.0, orbit=0.52, platform=0.82, response=0.0,
     ),
     "listening": dict(
-        spin=0.85, scan=0.90, pulse=1.30, amp=0.075, wave=0.0,
-        tighten=1.0, warm=0.0, orbit=0.25, platform=0.90, response=0.0,
+        spin=0.95, scan=1.05, pulse=1.30, amp=0.075, wave=0.0,
+        tighten=1.0, warm=0.0, orbit=0.70, platform=1.0, response=0.0,
     ),
     "thinking": dict(
         spin=2.35, scan=4.20, pulse=3.00, amp=0.10, wave=0.0,
-        tighten=0.0, warm=0.0, orbit=1.0, platform=0.25, response=0.0,
+        tighten=0.0, warm=0.0, orbit=1.0, platform=0.88, response=0.0,
     ),
     "speaking": dict(
-        spin=1.0, scan=1.20, pulse=1.45, amp=0.085, wave=1.0,
-        tighten=0.0, warm=0.0, orbit=0.25, platform=1.0, response=1.0,
+        spin=1.15, scan=1.35, pulse=1.65, amp=0.09, wave=1.0,
+        tighten=0.0, warm=0.0, orbit=0.72, platform=1.0, response=1.0,
     ),
     "alert": dict(
         spin=0.60, scan=0.80, pulse=2.40, amp=0.07, wave=0.0,
-        tighten=0.0, warm=1.0, orbit=0.0, platform=0.0, response=0.55,
+        tighten=0.0, warm=1.0, orbit=0.38, platform=0.58, response=0.55,
     ),
 }
 
@@ -278,15 +278,24 @@ class OrbCore:
             for _ in range(3)
         ]
 
-        # A low, flattened energy platform comes alive while listening/speaking.
+        # Three persistent levitation-platform rings, like the reference video.
         self._platform = [
             c.create_oval(
                 cx, cy, cx, cy, outline=bg, width=max(1, R * 0.025), tags=tag
             )
-            for _ in range(2)
+            for _ in range(3)
+        ]
+        mark_count = 18 if self.compact else 36
+        self._platform_marks = [
+            c.create_line(cx, cy, cx, cy, fill=bg, width=1, tags=tag)
+            for _ in range(mark_count)
         ]
 
-        # The core is built from nested circles to imitate a luminous glass sphere.
+        # The core has a soft halo, a luminous glass body and a bright glint.
+        self._core_glow = [
+            c.create_oval(0, 0, 0, 0, outline=bg, width=1, tags=tag)
+            for _ in range(3)
+        ]
         self._core_ring = c.create_oval(
             0, 0, 0, 0, outline=bg, width=max(1, R * 0.025), tags=tag
         )
@@ -294,6 +303,15 @@ class OrbCore:
             c.create_oval(0, 0, 0, 0, fill=bg, outline="", tags=tag)
             for _ in range(9)
         ]
+        # Fine latitude and longitude lines make the sphere read as holographic,
+        # rather than as a flat glowing button.
+        self._surface_lines = [
+            c.create_line(cx, cy, cx, cy, fill=bg, width=1, smooth=True, tags=tag)
+            for _ in range(5)
+        ]
+        self._core_glint = c.create_oval(
+            0, 0, 0, 0, fill="#ffffff", outline="", tags=tag
+        )
 
         # Full workspace can show a restrained audio waveform when speaking.
         self._wave = []
@@ -349,16 +367,17 @@ class OrbCore:
             return 1.0
         return clamp01((self.appear - index * 0.12) / 0.32)
 
-    def _ellipse_points(self, rx, ry, angle, phase, segments=48):
+    def _ellipse_points(self, rx, ry, angle, phase, segments=48, center=None):
         """Return a rotated ellipse suitable for Tk Canvas smooth lines."""
         points = []
         ca, sa = math.cos(angle), math.sin(angle)
+        cx, cy = center or (self.cx, self.cy)
         for index in range(segments + 1):
             t = math.tau * index / segments + phase
             x, y = rx * math.cos(t), ry * math.sin(t)
             points.extend((
-                self.cx + x * ca - y * sa,
-                self.cy + x * sa + y * ca,
+                cx + x * ca - y * sa,
+                cy + x * sa + y * ca,
             ))
         return points
 
@@ -406,18 +425,39 @@ class OrbCore:
                 state="normal" if orbit_gain > 0.015 else "hidden",
             )
 
-        # Listening/speaking uses the flattened energy platform from the video.
+        # Layered levitation platform remains visible in standby, brightens on
+        # listening and speaking, and accelerates when ALFRED is processing.
         platform_gain = p["platform"] * self._layer(2)
-        for index, item in enumerate(self._platform):
-            rx = R * (0.56 + index * 0.15)
-            ry = R * (0.105 + index * 0.035)
-            y = cy + R * (0.28 + index * 0.025)
+        platform_specs = ((0.52, 0.075, 0.30), (0.68, 0.105, 0.325), (0.82, 0.135, 0.35))
+        for index, (item, (rx_factor, ry_factor, y_factor)) in enumerate(
+            zip(self._platform, platform_specs)
+        ):
+            rx, ry = R * rx_factor, R * ry_factor
+            y = cy + R * y_factor
             c.coords(item, cx - rx, y - ry, cx + rx, y + ry)
+            shimmer = 0.78 + 0.22 * math.sin(self.t * 2.4 + index * 0.8)
             c.itemconfigure(
                 item,
-                outline=mix(self.bg, acc, platform_gain * (0.85 - index * 0.18)),
-                width=max(1, R * (0.035 - index * 0.009)),
+                outline=mix(self.bg, acc, platform_gain * (0.82 - index * 0.13) * shimmer),
+                width=max(1, R * (0.035 - index * 0.008)),
                 state="normal" if platform_gain > 0.015 else "hidden",
+            )
+
+        for index, item in enumerate(self._platform_marks):
+            angle = math.tau * index / len(self._platform_marks) + self.rot_ticks * 0.035
+            rx, ry = R * 0.82, R * 0.135
+            y = cy + R * 0.35
+            x0 = cx + math.cos(angle) * rx
+            y0 = y + math.sin(angle) * ry
+            dx = math.cos(angle) * max(1.2, R * 0.018)
+            dy = math.sin(angle) * max(1.0, R * 0.014)
+            c.coords(item, x0 - dx, y0 - dy, x0 + dx, y0 + dy)
+            blink = 0.45 + 0.55 * (0.5 + 0.5 * math.sin(self.t * 2.8 + index))
+            c.itemconfigure(
+                item,
+                fill=mix(self.bg, acc, platform_gain * blink),
+                width=max(1, R * 0.012),
+                state="normal" if platform_gain > 0.08 else "hidden",
             )
 
         # Responding expands and brightens concentric rings around the sphere.
@@ -433,40 +473,94 @@ class OrbCore:
                 state="normal" if response_gain > 0.015 else "hidden",
             )
 
-        # Core breathing and glass-like layered blue/amber light.
+        # Breathing plasma sphere, lit from within and crossed by animated
+        # holographic latitude/longitude paths.
         scale = 1.0 + p["amp"] * (pulse - 0.5) * 2.0
         self._place_core(scale)
-        core_ring = mix(self.bg, acc, (0.38 + 0.22 * glow) * self._layer(0))
+        core_ring = mix(self.bg, acc, (0.45 + 0.28 * glow) * self._layer(0))
         c.itemconfigure(
             self._core_ring, outline=core_ring,
-            width=max(1, R * 0.025),
+            width=max(1, R * 0.022),
         )
+        for index, item in enumerate(self._core_glow):
+            glow_radius = R * (0.52 + index * 0.055) * scale
+            c.coords(
+                item, cx - glow_radius, cy - R * 0.12 - glow_radius,
+                cx + glow_radius, cy - R * 0.12 + glow_radius,
+            )
+            c.itemconfigure(
+                item,
+                outline=mix(self.bg, acc, (0.16 - index * 0.035) * glow),
+                width=max(1, R * 0.018),
+            )
+
         for index, item in enumerate(self._core):
             fraction = index / (len(self._core) - 1)
-            base = mix("#071b38", acc, min(1.0, fraction * 1.35))
-            base = mix(base, "#ffffff", max(0.0, fraction - 0.46) * 1.75)
+            base = mix("#032414", acc, min(1.0, fraction * 1.35))
+            base = mix(base, "#f1fff7", max(0.0, fraction - 0.44) * 1.9)
             if p["warm"] > 0.5:
                 base = mix("#341a08", self.amber, min(1.0, fraction * 1.2))
                 base = mix(base, "#fff6d8", max(0.0, fraction - 0.48) * 1.8)
             c.itemconfigure(item, fill=base)
+
+        core_radius = R * 0.46 * scale
+        core_cy = cy - R * 0.12
+        surface_color = mix(self.bg, acc, (0.20 + 0.10 * glow) * self._layer(0))
+        surface_specs = (
+            (core_radius * 0.96, core_radius * 0.30, 0.0, self.rot_arcs * 0.22),
+            (core_radius * 0.90, core_radius * 0.27, math.radians(42), -self.rot_arcs * 0.18),
+            (core_radius * 0.34, core_radius * 0.96, math.radians(-18), self.rot_arcs * 0.12),
+            (core_radius * 0.34, core_radius * 0.96, math.radians(18), -self.rot_arcs * 0.12),
+            (core_radius * 0.98, core_radius * 0.14, math.radians(-12), self.rot_arcs * 0.30),
+        )
+        for index, (item, spec) in enumerate(zip(self._surface_lines, surface_specs)):
+            rx, ry, angle, phase = spec
+            c.coords(
+                item,
+                *self._ellipse_points(
+                    rx, ry, angle, phase, center=(cx, core_cy)
+                ),
+            )
+            c.itemconfigure(
+                item,
+                fill=surface_color if p["warm"] < 0.5 else mix(self.bg, self.amber, 0.42),
+                width=max(1, R * (0.008 if index < 4 else 0.012)),
+                state="normal",
+            )
+
+        # A small specular highlight makes the core look like a lit glass globe.
+        glint_radius = max(1.2, R * 0.035)
+        glint_x = cx - core_radius * 0.30
+        glint_y = core_cy - core_radius * 0.34
+        c.coords(
+            self._core_glint,
+            glint_x - glint_radius, glint_y - glint_radius,
+            glint_x + glint_radius, glint_y + glint_radius,
+        )
+        c.itemconfigure(self._core_glint, fill="#f1fff7", state="normal")
 
         if self._wave:
             self._update_wave(acc=acc, gain=self._layer(0))
 
     def _place_core(self, scale):
         c, cx, cy, R = self.canvas, self.cx, self.cy, self.R
-        # Sphere is large and unmistakably luminous even in the 88px floating orb.
-        core_radius = R * 0.35 * scale
+        # The spherical energy core is raised above its levitation platform.
+        core_radius = R * 0.46 * scale
+        core_cy = cy - R * 0.12
         ring_radius = core_radius * 1.10
         c.coords(
             self._core_ring,
-            cx - ring_radius, cy - ring_radius,
-            cx + ring_radius, cy + ring_radius,
+            cx - ring_radius, core_cy - ring_radius,
+            cx + ring_radius, core_cy + ring_radius,
         )
         for index, item in enumerate(self._core):
             factor = 1.0 - index * 0.105
             radius = core_radius * factor
-            c.coords(item, cx - radius, cy - radius, cx + radius, cy + radius)
+            c.coords(
+                item,
+                cx - radius, core_cy - radius,
+                cx + radius, core_cy + radius,
+            )
 
     def _update_wave(self, acc, gain):
         c, cx, cy, R = self.canvas, self.cx, self.cy, self.R
@@ -648,10 +742,10 @@ class HudStage:
         c.delete("all")
         self._gauge_items, self._info_items, self._dots = {}, {}, []
 
-        label_zone = 24
+        label_zone = 32
         cx = width / 2
-        cy = (height - label_zone) / 2 + 4
-        radius = max(40, min((height - label_zone) / 2 - 6, 168))
+        cy = (height - label_zone) / 2 + 8
+        radius = max(40, min((height - label_zone) / 2 - 8, 220))
 
         # Faint grid and rulers give the stage depth.
         for x in range(0, width, 48):

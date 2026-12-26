@@ -477,7 +477,10 @@ class OrbCore:
             blink = 0.45 + 0.55 * (0.5 + 0.5 * math.sin(self.t * 2.8 + index))
             c.itemconfigure(
                 item,
-                fill=mix(self.bg, acc, platform_gain * blink),
+                fill=(
+                    mix(self.bg, acc, platform_gain * blink)
+                    if platform_gain > 0.08 else ""
+                ),
                 width=max(1, R * 0.012),
                 state="normal" if platform_gain > 0.08 else "hidden",
             )

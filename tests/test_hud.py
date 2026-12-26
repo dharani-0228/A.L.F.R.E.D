@@ -232,7 +232,13 @@ def test_stage_builds_gauges_info_and_orb():
     _canvas, stage = make_stage()
     assert set(stage._gauge_items) == {"cpu", "ram", "disk"}
     assert set(stage._info_items) == {"engine", "route", "memory", "uptime"}
-    assert stage.orb is not None and stage.orb.R <= 118
+    assert stage.orb is not None and stage.orb.R <= 168
+
+
+def test_workspace_stage_gives_the_energy_orb_room_to_dominate():
+    _canvas, stage = make_stage(1000, 360)
+    assert stage.orb is not None
+    assert stage.orb.R == pytest.approx(162)
 
 
 def test_stage_ignores_tiny_sizes():

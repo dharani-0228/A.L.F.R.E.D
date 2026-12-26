@@ -1205,13 +1205,12 @@ class AlfredDesktopApp:
             value_label.grid(row=0, column=1, sticky="e")
             self._service_widgets[name] = value_label
 
-        # CENTRE: animated sphere first, then conversation/results.
+        # CENTRE: the orb is the hero. There is no transcript card underneath.
         centre = tk.Frame(body, bg=self.BACKGROUND)
         centre.grid(row=0, column=1, sticky="nsew", padx=7)
         centre.grid_columnconfigure(0, weight=1)
         centre.grid_rowconfigure(0, weight=0, minsize=28)
-        centre.grid_rowconfigure(1, weight=3, minsize=360)
-        centre.grid_rowconfigure(2, weight=2, minsize=210)
+        centre.grid_rowconfigure(1, weight=1, minsize=560)
 
         state_track = tk.Frame(centre, bg=self.BACKGROUND)
         state_track.grid(row=0, column=0, sticky="ew", pady=(0, 4))
@@ -1231,55 +1230,28 @@ class AlfredDesktopApp:
             self._state_track_labels[key] = label
 
         self._stage_canvas = tk.Canvas(
-            centre, height=470, bg=self.BACKGROUND,
+            centre, height=760, bg=self.BACKGROUND,
             highlightthickness=0, bd=0,
         )
-        self._stage_canvas.grid(row=1, column=0, sticky="nsew", pady=(0, 5))
+        self._stage_canvas.grid(row=1, column=0, sticky="nsew")
         self.stage = HudStage(
             self._stage_canvas, F, PALETTE, boot=True, show_side_panels=False
         )
         self._stage_canvas.bind("<Configure>", self._stage_resized)
         self.stage.set_info(engine=self.mode.get().upper())
+        self.stage.set_caption("ALFRED  //  READY")
 
-        chat, chat_body = panel(centre, "ALFRED  /  COMMS LOG", row=2)
-        chat.grid_columnconfigure(0, weight=1)
-        chat.grid_rowconfigure(1, weight=1)
-        transcript_frame = tk.Frame(chat_body, bg=self.PANEL)
-        transcript_frame.grid(row=0, column=0, sticky="nsew")
-        transcript_frame.grid_columnconfigure(0, weight=1)
-        transcript_frame.grid_rowconfigure(0, weight=1)
+        # Keep a transcript model for streaming, history and existing commands,
+        # but do not display a large conversation panel below the hero orb.
         self.transcript = tk.Text(
-            transcript_frame, wrap="word", state="disabled",
+            shell, wrap="word", state="disabled",
             bg=self.PANEL, fg=self.TEXT, insertbackground=self.TEXT,
             relief="flat", borderwidth=0, highlightthickness=0,
             padx=8, pady=6, font=F.b(12), spacing1=3, spacing3=6,
             selectbackground="#0d3a52", cursor="arrow",
         )
-        self.transcript.grid(row=0, column=0, sticky="nsew")
-        scrollbar = tk.Canvas(
-            transcript_frame, width=7, bg=self.PANEL,
-            highlightthickness=0, bd=0,
-        )
-        scrollbar.grid(row=0, column=1, sticky="ns", padx=(4, 0))
-
-        def draw_scroll(first, last):
-            scrollbar.delete("all")
-            height = max(1, scrollbar.winfo_height())
-            if float(last) - float(first) < 0.999:
-                scrollbar.create_line(
-                    3, float(first) * height + 2, 3,
-                    float(last) * height - 2,
-                    fill=self.ACCENT_DARK, width=3, capstyle="round",
-                )
-
-        def scroll_click(event):
-            height = max(1, scrollbar.winfo_height())
-            self.transcript.yview_moveto(max(0, min(1, event.y / height)))
-
-        scrollbar.bind("<Button-1>", scroll_click)
-        scrollbar.bind("<B1-Motion>", scroll_click)
-        self.transcript.configure(yscrollcommand=draw_scroll)
         self._configure_transcript_tags()
+        self._hero_caption_job = None
 
         # RIGHT: session count, live resource telemetry and recent activity.
         right = tk.Frame(body, bg=self.BACKGROUND)
@@ -1391,7 +1363,40 @@ class AlfredDesktopApp:
             fg=self.MUTED, font=F.m(8),
         ).pack(side="right", padx=14)
 
-        self._record_activity("SYSTEM", "Green holographic command centre initialised", "info")
+        self._record_activity("SYSTEM", "ALFRED holographic command centre initialised", "info")
+
+    def _show_hero_readout(self, sender, message, level="ok"):
+        """Show one compact live readout below the orb instead of a chat panel."""
+        stage = getattr(self, "stage", None)
+        if stage is None:
+            return
+        text = " ".join(str(message).split())
+        if not text:
+            return
+        limit = 92
+        if len(text) > limit:
+            text = text[:limit - 1].rstrip() + "…"
+        prefix = "ALFRED" if sender.upper() == "ALFRED" else sender.upper()
+        stage.set_caption(f"{prefix}  //  {text}", level)
+        job = getattr(self, "_hero_caption_job", None)
+        if job is not None:
+            try:
+                self.root.after_cancel(job)
+            except Exception:
+                pass
+        self._hero_caption_job = self.root.after(
+            8500, self._restore_hero_readout
+        )
+
+    def _restore_hero_readout(self):
+        self._hero_caption_job = None
+        stage = getattr(self, "stage", None)
+        if stage is not None:
+            state = getattr(self, "_core_state", "idle")
+            stage.set_caption(
+                self.CORE_CAPTIONS.get(state, state),
+                "warn" if state == "alert" else "ok",
+            )
 
     def _configure_transcript_tags(self):
         t, F = self.transcript, self.fonts
@@ -1430,8 +1435,8 @@ class AlfredDesktopApp:
         t.tag_configure("cursor", foreground=self.ACCENT, font=F.m(13))
 
     def _shell_resized(self, event):
-        """Shrink the orb stage on short windows so the chat keeps its space."""
-        wanted = 390 if event.height < 700 else 470
+        """Give the orb stage as much vertical room as the workspace allows."""
+        wanted = 560 if event.height < 700 else 760
         try:
             if int(float(self._stage_canvas.cget("height"))) != wanted:
                 self._stage_canvas.configure(height=wanted)
@@ -2168,6 +2173,10 @@ class AlfredDesktopApp:
                     self._append_message("SYSTEM  /  FAULT", message, "alert")
                     self._record_activity("ALERT", str(message), "error")
                 self._set_busy(False)
+                if kind == "response":
+                    self._show_hero_readout("ALFRED", message)
+                else:
+                    self._show_hero_readout("ATTENTION", message, level="warn")
                 pending_command = getattr(self, "_pending_voice_command", None)
                 self._barge_in_window = False
                 if getattr(self, "_voice_enabled", False):

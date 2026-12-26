@@ -92,13 +92,15 @@ def test_orb_animates_every_state_inside_its_radius(compact):
             assert math.hypot(x - 150, y - 150) <= 100 + 0.01
 
 
-def test_idle_orb_has_dotted_halo_without_thinking_orbits():
+def test_idle_orb_keeps_levitation_platform_and_orbit_paths_visible():
     canvas, orb = make_orb(compact=True)
     run(orb, 0.5)
 
     assert len(orb._dots) == 28
-    assert all(canvas.options[item].get("state") == "hidden" for item in orb._orbits)
+    assert all(canvas.options[item].get("state") == "normal" for item in orb._orbits)
+    assert all(canvas.options[item].get("state") == "normal" for item in orb._platform)
     assert all(canvas.options[item].get("state") == "hidden" for item in orb._response_rings)
+    assert all(canvas.options[item].get("state") == "normal" for item in orb._surface_lines)
 
 
 def test_thinking_orb_uses_two_intersecting_orbital_rings():
@@ -232,13 +234,30 @@ def test_stage_builds_gauges_info_and_orb():
     _canvas, stage = make_stage()
     assert set(stage._gauge_items) == {"cpu", "ram", "disk"}
     assert set(stage._info_items) == {"engine", "route", "memory", "uptime"}
-    assert stage.orb is not None and stage.orb.R <= 168
+    assert stage.orb is not None and stage.orb.R <= 220
 
 
 def test_workspace_stage_gives_the_energy_orb_room_to_dominate():
     _canvas, stage = make_stage(1000, 360)
     assert stage.orb is not None
-    assert stage.orb.R == pytest.approx(162)
+    assert stage.orb.R == pytest.approx(156)
+
+
+def test_green_palette_matches_the_holographic_reference():
+    assert PALETTE.background == "#020b07"
+    assert PALETTE.accent == "#45ff9b"
+    assert PALETTE.accent_soft == "#b6ffd5"
+
+
+def test_stage_can_hide_internal_panels_for_a_clean_centrepiece():
+    canvas = FakeCanvas()
+    stage = HudStage(canvas, resolve_fonts(None), show_side_panels=False)
+    stage.relayout(1200, 480)
+
+    assert stage.orb is not None
+    assert stage.orb.R > 200
+    assert not stage._gauge_items
+    assert not stage._info_items
 
 
 def test_stage_ignores_tiny_sizes():

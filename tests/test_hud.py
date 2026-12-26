@@ -92,15 +92,17 @@ def test_orb_animates_every_state_inside_its_radius(compact):
             assert math.hypot(x - 150, y - 150) <= 100 + 0.01
 
 
-def test_idle_orb_keeps_levitation_platform_and_orbit_paths_visible():
+def test_idle_orb_matches_dotted_blue_holographic_sphere():
     canvas, orb = make_orb(compact=True)
     run(orb, 0.5)
 
     assert len(orb._dots) == 28
-    assert all(canvas.options[item].get("state") == "normal" for item in orb._orbits)
-    assert all(canvas.options[item].get("state") == "normal" for item in orb._platform)
+    assert len(orb._surface_dots) >= 30
+    assert all(canvas.options[item].get("state") == "hidden" for item in orb._orbits)
+    assert all(canvas.options[item].get("state") == "hidden" for item in orb._platform)
     assert all(canvas.options[item].get("state") == "hidden" for item in orb._response_rings)
     assert all(canvas.options[item].get("state") == "normal" for item in orb._surface_lines)
+    assert all(canvas.options[item]["fill"] != orb.bg for item, _strength in orb._surface_dots)
 
 
 def test_thinking_orb_uses_two_intersecting_orbital_rings():
@@ -112,7 +114,7 @@ def test_thinking_orb_uses_two_intersecting_orbital_rings():
     assert all(canvas.options[item].get("state") == "hidden" for item in orb._response_rings)
 
 
-def test_responding_orb_uses_concentric_pulse_rings_and_platform():
+def test_responding_orb_uses_concentric_pulse_rings():
     canvas, orb = make_orb(compact=True)
     orb.set_state("responding")
     run(orb, 1.0)
@@ -122,7 +124,7 @@ def test_responding_orb_uses_concentric_pulse_rings_and_platform():
         canvas.options[item].get("state") == "normal"
         for item in orb._response_rings
     )
-    assert all(canvas.options[item].get("state") == "normal" for item in orb._platform)
+    assert all(canvas.options[item].get("state") == "hidden" for item in orb._platform)
 
 
 def test_alert_orb_changes_core_and_dotted_halo_to_amber():
@@ -243,10 +245,10 @@ def test_workspace_stage_gives_the_energy_orb_room_to_dominate():
     assert stage.orb.R == pytest.approx(156)
 
 
-def test_green_palette_matches_the_holographic_reference():
-    assert PALETTE.background == "#020b07"
-    assert PALETTE.accent == "#45ff9b"
-    assert PALETTE.accent_soft == "#b6ffd5"
+def test_navy_blue_palette_matches_the_reference_dashboard():
+    assert PALETTE.background == "#050a12"
+    assert PALETTE.accent == "#3de6ff"
+    assert PALETTE.accent_soft == "#8df3ff"
 
 
 def test_stage_can_hide_internal_panels_for_a_clean_centrepiece():

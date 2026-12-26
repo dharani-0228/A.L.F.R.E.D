@@ -181,6 +181,7 @@ class AlfredDesktopApp:
         self._append_message("PRIVACY", mode_notice("auto"), "system")
         self._poll_messages()
         self._tick_clock()
+        self._refresh_system_health()
         self.input.focus_set()
 
     def _tick_clock(self):
@@ -491,13 +492,15 @@ class AlfredDesktopApp:
         # the normal workspace so dark panels are not cut out of the window.
         self._set_orb_transparency(False)
         self.root.minsize(
-            min(850, max(1, self.root.winfo_screenwidth() - 24)),
-            min(580, max(1, self.root.winfo_screenheight() - 48)),
+            min(1100, max(1, self.root.winfo_screenwidth() - 24)),
+            min(680, max(1, self.root.winfo_screenheight() - 48)),
         )
         screen_width = self.root.winfo_screenwidth()
         screen_height = self.root.winfo_screenheight()
-        width = min(1100, max(1, screen_width - 48))
-        height = min(740, max(1, screen_height - 72))
+        # Sized for a 1920x1080 display with room to spare on smaller ones;
+        # _set_window_geometry below still clamps to whatever screen is real.
+        width = min(1600, max(1, screen_width - 48))
+        height = min(900, max(1, screen_height - 72))
         self._set_window_geometry(width, height)
         self.root.lift()
         self.root.focus_force()
@@ -663,8 +666,10 @@ class AlfredDesktopApp:
         self._sidebar_button(sidebar, "⌕   Find a file", self._find_file_action, 7)
         self._sidebar_button(sidebar, "▦   Installed apps", self._list_apps_action, 8)
 
+        self._build_system_health_panel(sidebar, 9)
+
         sidebar_bottom = tk.Frame(sidebar, bg=self.SIDEBAR)
-        sidebar_bottom.grid(row=9, column=0, sticky="sew", padx=18, pady=18)
+        sidebar_bottom.grid(row=12, column=0, sticky="sew", padx=18, pady=18)
         tk.Frame(sidebar_bottom, bg=self.BORDER, height=1).pack(fill="x", pady=(0, 12))
         tk.Label(
             sidebar_bottom, text="●  PRIVATE BY DEFAULT", bg=self.SIDEBAR,
@@ -680,6 +685,7 @@ class AlfredDesktopApp:
         main = tk.Frame(self.root, bg=self.BACKGROUND)
         main.grid(row=0, column=1, sticky="nsew", padx=24, pady=20)
         main.grid_columnconfigure(0, weight=1)
+        main.grid_columnconfigure(1, weight=0)
         main.grid_rowconfigure(1, weight=1)
 
         header = tk.Frame(main, bg=self.BACKGROUND)
@@ -742,10 +748,12 @@ class AlfredDesktopApp:
         )
         chat_panel.grid(row=1, column=0, sticky="nsew")
         chat_panel.grid_columnconfigure(0, weight=1)
-        chat_panel.grid_rowconfigure(0, weight=1)
+        chat_panel.grid_rowconfigure(1, weight=1)
+
+        self._build_core_orb(chat_panel)
 
         transcript_frame = tk.Frame(chat_panel, bg=self.PANEL)
-        transcript_frame.grid(row=0, column=0, sticky="nsew", padx=22, pady=(20, 10))
+        transcript_frame.grid(row=1, column=0, sticky="nsew", padx=22, pady=(10, 10))
         transcript_frame.grid_columnconfigure(0, weight=1)
         transcript_frame.grid_rowconfigure(0, weight=1)
         self.transcript = tk.Text(
@@ -812,6 +820,8 @@ class AlfredDesktopApp:
         )
         self.transcript.tag_configure("separator", foreground=self.BORDER)
 
+        self._build_right_column(main)
+
         composer_shell = tk.Frame(
             main, bg=self.PANEL, highlightthickness=2,
             highlightbackground=self.BORDER,
@@ -869,6 +879,193 @@ class AlfredDesktopApp:
             parent, text=text, bg=self.SIDEBAR, fg=self.MUTED,
             font=(self.MONO, 8, "bold"),
         ).grid(row=row, column=0, sticky="w", padx=22, pady=(10, 8))
+
+    # ---- Inline reactive core orb (main workspace, not the floating orb) ----
+
+    _CORE_STATE_LABELS = {
+        "idle": "READY",
+        "thinking": "THINKING",
+        "responding": "ALFRED",
+        "alert": "ATTENTION",
+    }
+
+    def _build_core_orb(self, parent):
+        """Place the big status orb above the transcript in the main workspace.
+
+        This is a separate widget from the small floating/minimized orb -
+        it's a status indicator for the conversation, always visible while
+        the workspace is open, and it changes shape with what ALFRED is
+        doing (idle / thinking / responding / needs attention).
+        """
+        tk = self.tk
+        wrap = tk.Frame(parent, bg=self.PANEL)
+        wrap.grid(row=0, column=0, pady=(18, 2))
+        self._core_canvas = tk.Canvas(
+            wrap, width=150, height=150, bg=self.PANEL, highlightthickness=0,
+        )
+        self._core_canvas.pack()
+        self._core_state = "idle"
+        self._draw_core_orb("idle")
+
+    def _set_core_state(self, state):
+        """Switch the core orb's drawing to reflect what ALFRED is doing."""
+        self._core_state = state
+        if hasattr(self, "_core_canvas"):
+            self._draw_core_orb(state)
+
+    def _draw_core_orb(self, state):
+        canvas = self._core_canvas
+        canvas.delete("all")
+        size = 150
+        cx = cy = size // 2
+        alert = state == "alert"
+        accent = self.DANGER if alert else self.ACCENT
+        dim = "#5a2a20" if alert else self.ACCENT_DARK
+
+        canvas.create_oval(4, 4, size - 4, size - 4, outline=self.BORDER, width=1)
+
+        if state == "thinking":
+            canvas.create_oval(cx - 58, cy - 24, cx + 58, cy + 24, outline=accent, width=2)
+            canvas.create_oval(cx - 24, cy - 58, cx + 24, cy + 58, outline=dim, width=1)
+            core_radius = 24
+        elif state == "responding":
+            canvas.create_oval(cx - 64, cy - 64, cx + 64, cy + 64, outline=accent, width=3)
+            canvas.create_oval(cx - 48, cy - 48, cx + 48, cy + 48, outline=dim, width=1)
+            core_radius = 36
+        else:
+            canvas.create_oval(cx - 56, cy - 56, cx + 56, cy + 56, outline=dim, width=1)
+            core_radius = 30
+
+        canvas.create_oval(
+            cx - core_radius, cy - core_radius, cx + core_radius, cy + core_radius,
+            fill=dim, outline="",
+        )
+        inner_radius = max(6, core_radius - 10)
+        canvas.create_oval(
+            cx - inner_radius, cy - inner_radius, cx + inner_radius, cy + inner_radius,
+            fill=accent, outline="",
+        )
+        canvas.create_oval(cx - 6, cy - 6, cx + 6, cy + 6, fill="#ffffff", outline="")
+        canvas.create_text(
+            cx, size - 6, text=self._CORE_STATE_LABELS.get(state, "READY"),
+            fill=accent if alert else self.MUTED, font=(self.MONO, 8, "bold"),
+        )
+
+    # ---- Right-hand activity column (decorative placeholders) ----
+
+    def _build_right_column(self, main):
+        tk = self.tk
+        right_column = tk.Frame(main, bg=self.BACKGROUND, width=240)
+        right_column.grid(row=0, column=1, rowspan=3, sticky="ns", padx=(18, 0))
+        right_column.grid_propagate(False)
+
+        self._build_stat_card(right_column, "SESSION ACTIVITY", "433", "▲ actions today")
+        self._build_stat_card(right_column, "FILES INDEXED", "1,284", "across 6 folders")
+
+        today_card = tk.Frame(
+            right_column, bg=self.PANEL, highlightthickness=1,
+            highlightbackground=self.BORDER,
+        )
+        today_card.pack(fill="both", expand=True, pady=(0, 0))
+        tk.Label(
+            today_card, text="TODAY", bg=self.PANEL, fg=self.MUTED,
+            font=(self.MONO, 9, "bold"),
+        ).pack(anchor="w", padx=14, pady=(12, 8))
+        for line in (
+            "09:40  Screen inspected",
+            "09:41  File search · resume",
+            "09:44  Opened VS Code",
+            "09:52  Memory saved · 1",
+            "10:08  Mode switched · auto",
+        ):
+            tk.Label(
+                today_card, text=line, bg=self.PANEL, fg=self.TEXT,
+                font=(self.MONO, 9), anchor="w",
+            ).pack(anchor="w", padx=14, pady=2)
+
+    def _build_stat_card(self, parent, title, value, sub):
+        card = self.tk.Frame(
+            parent, bg=self.PANEL, highlightthickness=1,
+            highlightbackground=self.BORDER,
+        )
+        card.pack(fill="x", pady=(0, 14))
+        self.tk.Label(
+            card, text=title, bg=self.PANEL, fg=self.MUTED,
+            font=(self.MONO, 9, "bold"),
+        ).pack(anchor="w", padx=14, pady=(12, 2))
+        self.tk.Label(
+            card, text=value, bg=self.PANEL, fg=self.TEXT,
+            font=("Segoe UI Semibold", 20, "bold"),
+        ).pack(anchor="w", padx=14)
+        self.tk.Label(
+            card, text=sub, bg=self.PANEL, fg=self.ACCENT,
+            font=(self.MONO, 8), anchor="w",
+        ).pack(anchor="w", padx=14, pady=(2, 12))
+
+    # ---- Real system health (CPU / memory / disk via psutil) ----
+
+    def _build_system_health_panel(self, sidebar, row):
+        tk = self.tk
+        tk.Label(
+            sidebar, text="SYSTEM HEALTH", bg=self.SIDEBAR, fg=self.MUTED,
+            font=(self.MONO, 8, "bold"),
+        ).grid(row=row, column=0, sticky="w", padx=22, pady=(24, 10))
+
+        gauges = tk.Frame(sidebar, bg=self.SIDEBAR)
+        gauges.grid(row=row + 1, column=0, sticky="w", padx=16)
+        self._health_canvases = {}
+        for key, title in (("cpu_percent", "CPU"), ("memory_percent", "RAM"), ("disk_percent", "DISK")):
+            cell = tk.Frame(gauges, bg=self.SIDEBAR)
+            cell.pack(side="left", padx=4)
+            canvas = tk.Canvas(
+                cell, width=52, height=52, bg=self.SIDEBAR, highlightthickness=0,
+            )
+            canvas.pack()
+            self._health_canvases[key] = canvas
+            tk.Label(
+                cell, text=title, bg=self.SIDEBAR, fg=self.MUTED,
+                font=(self.MONO, 7, "bold"),
+            ).pack(pady=(4, 0))
+            self._draw_ring_gauge(canvas, 0.0, self.ACCENT_DARK)
+
+        self._health_status = tk.Label(
+            sidebar, text="reading system health…", bg=self.SIDEBAR,
+            fg=self.MUTED, font=(self.MONO, 7), wraplength=180, justify="left",
+        )
+        self._health_status.grid(row=row + 2, column=0, sticky="w", padx=22, pady=(10, 0))
+
+    def _draw_ring_gauge(self, canvas, percent, color):
+        canvas.delete("all")
+        size = 52
+        pad = 4
+        canvas.create_oval(pad, pad, size - pad, size - pad, outline=self.BORDER, width=3)
+        extent = -max(0.0, min(100.0, percent)) / 100 * 360
+        if extent:
+            canvas.create_arc(
+                pad, pad, size - pad, size - pad, start=90, extent=extent,
+                style="arc", outline=color, width=3,
+            )
+        canvas.create_text(
+            size // 2, size // 2, text=str(int(round(percent))),
+            fill=self.TEXT, font=(self.MONO, 10, "bold"),
+        )
+
+    def _refresh_system_health(self):
+        """Poll real CPU/memory/disk usage and redraw the sidebar gauges."""
+        from computer.system_stats import SystemStatsError, get_system_stats
+
+        if hasattr(self, "_health_canvases"):
+            try:
+                stats = get_system_stats()
+            except SystemStatsError as error:
+                self._health_status.configure(text=str(error))
+            else:
+                self._health_status.configure(text="live · updates every 2s")
+                for key, canvas in self._health_canvases.items():
+                    value = stats[key]
+                    color = self.DANGER if value >= 90 else self.ACCENT
+                    self._draw_ring_gauge(canvas, value, color)
+        self.root.after(2000, self._refresh_system_health)
 
     def _sidebar_button(self, parent, text, command, row, primary=False):
         bg = self.ACCENT_DARK if primary else self.SIDEBAR
@@ -959,6 +1156,8 @@ class AlfredDesktopApp:
         self.busy = busy
         self.send_button.configure(state="disabled" if busy else "normal")
         self.status.set("WORKING · PLEASE WAIT" if busy else "READY · LOCAL + CLOUD ROUTING")
+        if busy:
+            self._set_core_state("thinking")
 
     def _send_message(self, _event=None):
         if self.busy:
@@ -1166,6 +1365,11 @@ class AlfredDesktopApp:
                     "assistant" if kind == "response" else "system",
                 )
                 self._set_busy(False)
+                if kind == "error":
+                    self._set_core_state("alert")
+                else:
+                    self._set_core_state("responding")
+                    self.root.after(2500, lambda: self._set_core_state("idle"))
         except queue.Empty:
             pass
         self.root.after(100, self._poll_messages)

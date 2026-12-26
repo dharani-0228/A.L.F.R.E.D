@@ -159,7 +159,7 @@ class OrbCoreRenderer {
 
     // Quiet circular halo and dotted guide ring.
     const aura = ctx.createRadialGradient(cx, cy, radius * 0.12, cx, cy, radius);
-    aura.addColorStop(0, "rgba(69, 255, 155, 0.20)");
+    aura.addColorStop(0, "rgba(37, 159, 255, 0.20)");
     aura.addColorStop(0.68, "rgba(20, 120, 62, 0.10)");
     aura.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = aura;

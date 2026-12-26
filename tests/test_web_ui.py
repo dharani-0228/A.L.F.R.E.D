@@ -1,61 +1,126 @@
+from types import SimpleNamespace
 import sys
 
 import pytest
 
+from core.command_processor import CommandResult
 from interface import web_ui
 
 
-def test_api_send_message_returns_plain_response(monkeypatch):
-    monkeypatch.setattr(
-        web_ui.AlfredDesktopApp, "_handle_command", lambda self, message, mode: "hello back"
-    )
+def test_api_send_message_uses_shared_assistant_service(monkeypatch):
+    monkeypatch.setattr(web_ui, "handle_command", lambda message, mode: None)
+
+    def fake_response(message, mode, *, on_route):
+        on_route("cloud")
+        return SimpleNamespace(text="hello back", route="cloud")
+
+    monkeypatch.setattr(web_ui, "respond_to_message", fake_response)
 
     api = web_ui.Api()
     result = api.send_message("hi")
 
-    assert result == {"kind": "response", "text": "hello back"}
+    assert result == {"kind": "response", "text": "hello back", "route": "cloud"}
+    status = api.get_runtime_status()
+    assert status["activity_count"] == 1
+    assert status["last_route"] == "CLOUD"
+    assert status["messages"][-1]["text"] == "hello back"
 
 
-def test_api_send_message_handles_mode_change(monkeypatch):
-    def fake_handle_command(self, message, mode):
-        self.messages.put(("mode", "cloud"))
-        return "CLOUD mode selected."
+def test_api_send_message_returns_shared_command_result(monkeypatch):
+    monkeypatch.setattr(
+        web_ui,
+        "handle_command",
+        lambda message, mode: CommandResult("Application opened."),
+    )
 
-    monkeypatch.setattr(web_ui.AlfredDesktopApp, "_handle_command", fake_handle_command)
+    api = web_ui.Api()
+    result = api.send_message("open calculator")
 
+    assert result == {
+        "kind": "response",
+        "text": "Application opened.",
+        "route": "command",
+    }
+    assert api.get_runtime_status()["last_route"] == "COMMAND"
+
+
+def test_api_send_message_handles_mode_change():
     api = web_ui.Api()
     result = api.send_message("mode cloud")
 
     assert result["kind"] == "mode"
     assert result["mode"] == "cloud"
-    assert api._backend.mode == "cloud"
+    assert api.get_runtime_status()["mode"] == "cloud"
 
 
-def test_api_send_message_falls_back_to_ask_ai(monkeypatch):
-    monkeypatch.setattr(
-        web_ui.AlfredDesktopApp, "_handle_command", lambda self, message, mode: None
-    )
-    fake_ai_router = type(sys)("ai_engine.ai_router")
-    fake_ai_router.ask_ai = lambda message, model: f"ai said: {message} ({model})"
-    monkeypatch.setitem(sys.modules, "ai_engine.ai_router", fake_ai_router)
-
+def test_api_mode_switch_updates_backend():
     api = web_ui.Api()
-    result = api.send_message("what's the weather")
+    result = api.set_mode("local")
 
-    assert result == {"kind": "response", "text": "ai said: what's the weather (auto)"}
+    assert result["kind"] == "mode"
+    assert result["mode"] == "local"
+    assert api.get_runtime_status()["mode"] == "local"
+
+
+def test_api_mode_switch_rejects_unknown_mode():
+    api = web_ui.Api()
+    result = api.set_mode("remote")
+
+    assert result["kind"] == "error"
+    assert "Auto, Local, or Cloud" in result["text"]
+
+
+def test_api_voice_command_surfaces_activation_result(monkeypatch):
+    monkeypatch.setattr(
+        web_ui,
+        "handle_command",
+        lambda message, mode: CommandResult("Voice mode", action="voice_on"),
+    )
+    api = web_ui.Api()
+    monkeypatch.setattr(
+        api._backend,
+        "start_voice",
+        lambda: {"kind": "error", "text": "Enroll your voice first."},
+    )
+
+    result = api.send_message("voice on")
+
+    assert result["kind"] == "error"
+    assert "Enroll your voice" in result["text"]
 
 
 def test_api_send_message_wraps_errors(monkeypatch):
-    def raise_error(self, message, mode):
+    def raise_error(message, mode):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(web_ui.AlfredDesktopApp, "_handle_command", raise_error)
+    monkeypatch.setattr(web_ui, "handle_command", raise_error)
 
     api = web_ui.Api()
     result = api.send_message("crash please")
 
     assert result["kind"] == "error"
     assert "boom" in result["text"]
+
+
+def test_api_rejects_empty_input_without_counting_a_request():
+    api = web_ui.Api()
+
+    result = api.send_message("   ")
+
+    assert result["kind"] == "error"
+    assert api.get_runtime_status()["activity_count"] == 0
+
+
+def test_runtime_status_contains_live_session_fields():
+    api = web_ui.Api()
+    api._backend._add_activity("TEST", "Runtime event", "success")
+    status = api.get_runtime_status()
+
+    assert status["mode"] == "auto"
+    assert status["uptime_seconds"] >= 0
+    assert status["recent_activity"][-1]["label"] == "TEST"
+    assert status["voice_enabled"] is False
+    assert status["voice_state"] == "off"
 
 
 def test_api_get_system_health_returns_real_stats(monkeypatch):

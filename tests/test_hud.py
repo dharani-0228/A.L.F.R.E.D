@@ -260,6 +260,19 @@ def test_stage_can_hide_internal_panels_for_a_clean_centrepiece():
     assert stage.orb.R > 200
     assert not stage._gauge_items
     assert not stage._info_items
+    assert stage._dots  # thin data-link connectors remain around the hero orb
+
+
+def test_full_workspace_stage_uses_a_large_hero_orb():
+    canvas = FakeCanvas()
+    stage = HudStage(canvas, resolve_fonts(None), show_side_panels=False)
+    stage.relayout(1200, 760)
+
+    assert stage.orb is not None
+    assert stage.orb.R == pytest.approx(280)
+    assert not stage._gauge_items
+    assert not stage._info_items
+    assert stage._dots
 
 
 def test_stage_ignores_tiny_sizes():

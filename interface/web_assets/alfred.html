@@ -169,9 +169,18 @@
     box-shadow: 0 0 8px var(--active), 0 0 17px var(--active-glow);
   }
   .orb-zone {
-    width: min(100%, 820px); flex: 1 1 auto; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; min-height: 0; padding: 4px 0 8px;
+    position: relative; width: min(100%, 820px); flex: 1 1 auto;
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; min-height: 0; padding: 4px 0 8px;
   }
+  .orb-zone::before, .orb-zone::after {
+    content: ""; position: absolute; top: 48%; width: 14%; height: 1px;
+    pointer-events: none; opacity: .72;
+    background: linear-gradient(90deg, transparent, var(--line-bright), transparent);
+    filter: drop-shadow(0 0 4px var(--active));
+  }
+  .orb-zone::before { left: 0; }
+  .orb-zone::after { right: 0; }
   #orb-wrap {
     --orb-size: min(54vh, 500px);
     position: relative; width: var(--orb-size); height: var(--orb-size);
@@ -428,6 +437,8 @@
   body.orb-only .right-column,
   body.orb-only .command-footer,
   body.orb-only .state-track,
+  body.orb-only .orb-zone::before,
+  body.orb-only .orb-zone::after,
   body.orb-only .hero-readout,
   body.orb-only .orb-label,
   body.orb-only .orb-description,

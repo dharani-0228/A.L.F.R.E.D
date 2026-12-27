@@ -1,7 +1,7 @@
 """Terminal interface for ALFRED.
 
-Built-in commands and AI response handling are shared with the desktop app;
-this module only owns terminal input, output and optional CLI voice prompts.
+This module owns command-line input, output and optional voice prompts.
+Command handling and AI response orchestration live in reusable core services.
 """
 from __future__ import annotations
 

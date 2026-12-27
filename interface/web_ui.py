@@ -549,11 +549,23 @@ def launch():
             if os.name != "nt" or _APP_WINDOW is None:
                 return
             try:
+                import ctypes
                 from System.Drawing import Color
 
                 native_window = _APP_WINDOW.native
                 native_window.BackColor = Color.Magenta
                 native_window.TransparencyKey = Color.Magenta
+
+                # Apply the same magenta color key at the Win32 window level.
+                hwnd = int(native_window.Handle.ToInt32())
+                user32 = ctypes.windll.user32
+                get_style = user32.GetWindowLongW
+                set_style = user32.SetWindowLongW
+                ex_style = get_style(hwnd, -20)  # GWL_EXSTYLE
+                set_style(hwnd, -20, ex_style | 0x00080000)  # WS_EX_LAYERED
+                user32.SetLayeredWindowAttributes(
+                    hwnd, 0x00FF00FF, 0, 0x00000001  # magenta, alpha, LWA_COLORKEY
+                )
             except Exception:
                 logging.getLogger(__name__).exception(
                     "Could not configure the native Windows orb transparency key."

@@ -38,7 +38,7 @@ def test_web_ui_keeps_conversation_history_hidden_until_requested():
     assert "body.workspace-mode.show-chat #orb-wrap { --orb-size: min(32vh, 280px); }" in html
     assert "body.workspace-mode.show-chat #orb-wrap { --orb-size: min(28vh, 230px); }" in html
     assert "min(48vh, 420px)" not in html
-    assert "@media (max-height: 760px)" in html
+    assert "@media (max-height: 780px)" in html
     assert "grid-template-columns: 132px minmax(0, 1fr);" in html
     assert 'Fit workspace to screen' not in html
     assert "toggleConversation()" in html

@@ -72,6 +72,22 @@ def test_web_launcher_uses_native_startup_bootstrap():
     assert "from interface.web_ui import launch" in launcher
 
 
+def test_windows_launcher_ignores_webview_override_and_uses_native(monkeypatch):
+    import run_web_gui
+
+    calls = []
+    monkeypatch.setattr(run_web_gui.sys, "platform", "win32")
+    monkeypatch.setenv("ALFRED_USE_WEBVIEW", "1")
+    monkeypatch.setattr(run_web_gui, "configure_logging", lambda: None)
+    monkeypatch.setattr(run_web_gui, "start_background_warmup", lambda: None)
+    monkeypatch.setattr(run_web_gui, "launch_native", lambda: calls.append("native"))
+    monkeypatch.setattr(run_web_gui, "launch", lambda: calls.append("webview"))
+
+    run_web_gui.main()
+
+    assert calls == ["native"]
+
+
 def test_voice_restart_waits_until_previous_listener_thread_exits():
     import threading
 
@@ -548,7 +564,18 @@ def test_api_does_not_expose_native_window_object():
     assert not hasattr(api, "window")
 
 
+def test_launch_rejects_unsupported_windows_transparency(monkeypatch):
+    monkeypatch.setattr(web_ui.os, "name", "nt")
+
+    with pytest.raises(web_ui.WebUIError) as excinfo:
+        web_ui.launch()
+
+    assert "cannot provide" in str(excinfo.value)
+    assert "Tkinter" in str(excinfo.value)
+
+
 def test_launch_requires_pywebview(monkeypatch):
+    monkeypatch.setattr(web_ui.os, "name", "posix")
     monkeypatch.setitem(sys.modules, "webview", None)
 
     with pytest.raises(web_ui.WebUIError) as excinfo:
@@ -558,6 +585,7 @@ def test_launch_requires_pywebview(monkeypatch):
 
 
 def test_launch_wraps_backend_startup_failures(monkeypatch):
+    monkeypatch.setattr(web_ui.os, "name", "posix")
     class FakeWebview:
         def create_window(self, title, url, **kwargs):
             raise OSError('Die DLL "WebView2Loader.dll" wurde nicht gefunden.')
@@ -577,6 +605,7 @@ def test_launch_wraps_backend_startup_failures(monkeypatch):
 
 
 def test_launch_creates_window_and_starts(monkeypatch):
+    monkeypatch.setattr(web_ui.os, "name", "posix")
     calls = {}
 
     class FakeWindow:

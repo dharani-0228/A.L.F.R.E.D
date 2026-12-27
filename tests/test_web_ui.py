@@ -586,6 +586,7 @@ def test_launch_requires_pywebview(monkeypatch):
 
 def test_launch_wraps_backend_startup_failures(monkeypatch):
     monkeypatch.setattr(web_ui.os, "name", "posix")
+
     class FakeWebview:
         def create_window(self, title, url, **kwargs):
             raise OSError('Die DLL "WebView2Loader.dll" wurde nicht gefunden.')

@@ -175,3 +175,51 @@ def test_open_file_blocks_symlink_to_protected_target(tmp_path, monkeypatch):
 
     with pytest.raises(file_access.FileAccessError):
         file_access.open_file(link)
+
+
+
+def test_allowed_drive_policy_accepts_only_fixed_c_and_d(monkeypatch):
+    class FakePath:
+        def __init__(self, value):
+            self.drive = str(value)[:2].upper()
+
+        def resolve(self, strict=False):
+            return self
+
+    class FakeOS:
+        name = "nt"
+
+    monkeypatch.setattr(file_access, "Path", FakePath)
+    monkeypatch.setattr(file_access, "os", FakeOS())
+    monkeypatch.setattr(
+        file_access,
+        "_is_fixed_local_drive",
+        lambda drive: drive in {"C:", "D:"},
+    )
+
+    assert file_access._is_on_allowed_drive("C:\\notes.txt") is True
+    assert file_access._is_on_allowed_drive("D:\\notes.txt") is True
+    assert file_access._is_on_allowed_drive("E:\\notes.txt") is False
+
+
+def test_allowed_drive_policy_rejects_removable_or_mapped_d_drive(monkeypatch):
+    class FakePath:
+        def __init__(self, value):
+            self.drive = str(value)[:2].upper()
+
+        def resolve(self, strict=False):
+            return self
+
+    class FakeOS:
+        name = "nt"
+
+    monkeypatch.setattr(file_access, "Path", FakePath)
+    monkeypatch.setattr(file_access, "os", FakeOS())
+    monkeypatch.setattr(
+        file_access,
+        "_is_fixed_local_drive",
+        lambda drive: drive == "C:",
+    )
+
+    assert file_access._is_on_allowed_drive("C:\\notes.txt") is True
+    assert file_access._is_on_allowed_drive("D:\\notes.txt") is False

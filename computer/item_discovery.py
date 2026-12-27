@@ -11,7 +11,7 @@ def search_roots(include_drives=True):
     """Prefer the user profile; optionally include shallow C: and D: searches."""
     roots = []
     home = Path.home()
-    if home.is_dir():
+    if home.is_dir() and _is_on_allowed_drive(home):
         roots.append(home)
     if include_drives and os.name == "nt":
         for root in get_search_roots():

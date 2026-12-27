@@ -80,7 +80,7 @@ def migrate_sqlite_database(source: Path, destination: Path) -> bool:
 
 def data_directory() -> Path:
     configured = os.getenv("ALFRED_DATA_DIR", "").strip()
-    return Path(configured).expanduser().resolve() if configured else PROJECT_ROOT / "data"
+    return Path(configured).expanduser().resolve() if configured else _PROJECT_ROOT / "data"
 
 
 def configure_storage() -> Path:

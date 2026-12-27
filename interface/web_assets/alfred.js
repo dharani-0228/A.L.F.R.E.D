@@ -560,7 +560,6 @@ async function setWindowMode(mode) {
     }
     document.body.classList.toggle("orb-only", selected === "orb");
     document.body.classList.toggle("workspace-mode", selected === "workspace");
-    applyWindowState(result);
     if (selected === "orb") {
       document.body.classList.remove("show-chat");
       const chatButton = document.getElementById("chat-toggle-btn");
@@ -578,27 +577,6 @@ async function setWindowMode(mode) {
   } catch (error) {
     reportApiIssue("Could not change window view: " + String(error));
     setCoreState("alert");
-  }
-}
-
-function applyWindowState(state) {
-  if (!state) return;
-  const fullscreen = typeof state.fullscreen === "boolean"
-    ? state.fullscreen : state.window_fullscreen;
-  const maximized = typeof state.maximized === "boolean"
-    ? state.maximized : state.window_maximized;
-  const fullButton = document.getElementById("fullscreen-btn");
-  const maxButton = document.getElementById("maximize-btn");
-
-  if (typeof fullscreen === "boolean" && fullButton) {
-    fullButton.textContent = fullscreen ? "EXIT FULL" : "FULL";
-    fullButton.title = fullscreen ? "Exit full screen" : "Enter full screen";
-    fullButton.setAttribute("aria-pressed", String(fullscreen));
-  }
-  if (typeof maximized === "boolean" && maxButton) {
-    maxButton.textContent = maximized ? "RESTORE" : "MAX";
-    maxButton.title = maximized ? "Restore ALFRED window size" : "Maximize ALFRED";
-    maxButton.setAttribute("aria-pressed", String(maximized));
   }
 }
 
@@ -622,68 +600,8 @@ async function adjustWindowScale(delta) {
     }
     windowScale = Number(result.scale || next);
     updateWindowScaleLabel();
-    applyWindowState(result);
   } catch (error) {
     reportApiIssue("Could not resize workspace: " + String(error));
-  }
-}
-
-async function toggleFullscreen() {
-  if (!hasApiMethod("toggle_fullscreen")) {
-    reportApiIssue("Full-screen control is unavailable. Restart ALFRED and try again.");
-    return;
-  }
-  try {
-    const result = await window.pywebview.api.toggle_fullscreen();
-    if (result && result.kind === "error") {
-      appendMessage("SYSTEM", result.text, "system");
-      return;
-    }
-    applyWindowState(result);
-  } catch (error) {
-    reportApiIssue("Could not toggle full screen: " + String(error));
-  }
-}
-
-async function toggleMaximize() {
-  if (!hasApiMethod("toggle_maximize")) {
-    reportApiIssue("Maximize control is unavailable. Restart ALFRED and try again.");
-    return;
-  }
-  try {
-    const result = await window.pywebview.api.toggle_maximize();
-    if (result && result.kind === "error") {
-      appendMessage("SYSTEM", result.text, "system");
-      return;
-    }
-    applyWindowState(result);
-  } catch (error) {
-    reportApiIssue("Could not maximize or restore ALFRED: " + String(error));
-  }
-}
-
-async function minimizeWindow() {
-  if (!hasApiMethod("minimize_window")) {
-    reportApiIssue("Minimize control is unavailable. Restart ALFRED and try again.");
-    return;
-  }
-  try {
-    const result = await window.pywebview.api.minimize_window();
-    if (result && result.kind === "error") appendMessage("SYSTEM", result.text, "system");
-  } catch (error) {
-    reportApiIssue("Could not minimize ALFRED: " + String(error));
-  }
-}
-
-async function closeAlfred() {
-  if (!hasApiMethod("close_window")) {
-    reportApiIssue("Close control isn't responding (close_window unavailable).");
-    return;
-  }
-  try {
-    await window.pywebview.api.close_window();
-  } catch (error) {
-    reportApiIssue("Could not close ALFRED: " + String(error));
   }
 }
 
@@ -811,7 +729,6 @@ async function refreshRuntime() {
       if (item.id > lastActivityId) lastActivityId = item.id;
     });
     applyVoiceState(status);
-    applyWindowState(status);
     document.getElementById("connection-status").textContent = "ONLINE";
     if (status.shutdown_requested && !busy) {
       await window.pywebview.api.close_window();

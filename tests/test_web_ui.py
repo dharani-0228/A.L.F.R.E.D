@@ -503,12 +503,12 @@ def test_runtime_status_contains_voice_and_window_revisions():
     status = api.get_runtime_status()
 
     assert status["voice_revision"] == 0
-    assert status["window_mode"] == "orb"
+    assert status["window_mode"] == "workspace"
     assert status["window_fullscreen"] is False
     assert status["window_maximized"] is False
 
 
-def test_webview_controls_and_voice_button_use_synchronized_apis():
+def test_webview_uses_native_titlebar_and_voice_button_uses_synchronized_api():
     html = Path(web_ui._INDEX_HTML).read_text(encoding="utf-8")
     script = Path(web_ui._ASSETS_DIR, "alfred.js").read_text(encoding="utf-8")
 
@@ -519,6 +519,7 @@ def test_webview_controls_and_voice_button_use_synchronized_apis():
     assert 'onclick="toggleFullscreen()"' not in html
     assert 'onclick="minimizeWindow()"' not in html
     assert 'onclick="closeAlfred()"' not in html
+    assert '<body class="workspace-mode">' in html
     assert 'aria-pressed="false"' in html
     assert 'aria-label="Turn voice listening on"' in html
     assert 'aria-label' in script

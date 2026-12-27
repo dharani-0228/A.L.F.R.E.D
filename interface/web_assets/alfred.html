@@ -158,7 +158,7 @@
     box-shadow: 0 0 8px var(--active), 0 0 17px var(--active-glow);
   }
   .orb-zone {
-    position: relative; width: min(100%, 820px); flex: 0 0 auto;
+    position: relative; width: min(100%, 820px); flex: 1 1 auto;
     display: flex; flex-direction: column; align-items: center;
     justify-content: center; min-height: 0; padding: 4px 0 8px;
   }
@@ -273,10 +273,13 @@
   }
   #orb-wrap.alert .orbit, #orb-wrap.alert .orb-grid { border-color: var(--amber); }
 
+  /* Conversation history is available on demand, but the orb is the default hero. */
   .chat-panel {
-    width: min(100%, 760px); flex: 1 1 auto; min-height: 0; margin: 6px auto 0;
-    display: flex; flex-direction: column; overflow: hidden;
+    display: none; width: min(100%, 760px); flex: 0 1 190px;
+    min-height: 95px; max-height: 205px; margin: 6px auto 0;
+    flex-direction: column; overflow: hidden;
   }
+  body.workspace-mode.show-chat .chat-panel { display: flex; }
   .chat-log { flex: 1; min-height: 0; overflow-y: auto; padding: 11px 14px; }
   .chat-row { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 9px; margin: 0 0 11px; }
   .chat-who { font: 10px var(--mono); letter-spacing: .8px; padding-top: 1px; }
@@ -467,13 +470,14 @@
   body.workspace-mode #app {
     min-height: 0; grid-template-rows: 58px minmax(0, 1fr) 68px;
   }
-  body.workspace-mode #orb-wrap { --orb-size: min(36vh, 330px); }
+  body.workspace-mode #orb-wrap { --orb-size: min(52vh, 480px); }
+  body.workspace-mode.show-chat #orb-wrap { --orb-size: min(32vh, 280px); }
   body.workspace-mode .brand { cursor: move; }
-  body.workspace-mode .chat-panel { min-height: 90px; }
   @media (max-height: 760px) {
     body.workspace-mode #app { grid-template-rows: 52px minmax(0, 1fr) 62px; }
     body.workspace-mode main.center { padding-top: 7px; padding-bottom: 4px; }
-    body.workspace-mode #orb-wrap { --orb-size: min(40vh, 350px); }
+    body.workspace-mode #orb-wrap { --orb-size: min(42vh, 360px); }
+    body.workspace-mode.show-chat #orb-wrap { --orb-size: min(28vh, 230px); }
     body.workspace-mode .left-column, body.workspace-mode .right-column {
       padding-top: 9px; padding-bottom: 8px;
     }
@@ -513,6 +517,7 @@
         <button class="mode-btn" data-mode="cloud" onclick="selectMode('cloud')">CLOUD</button>
       </div>
       <div class="window-tools" aria-label="Window controls">
+        <button class="window-btn" id="chat-toggle-btn" onclick="toggleConversation()" aria-pressed="false" title="Show conversation history">CHAT</button>
         <button class="window-btn primary" onclick="setWindowMode('orb')" title="Collapse to floating orb">ORB</button>
         <button class="window-btn size-step" onclick="adjustWindowScale(-0.1)" title="Make workspace smaller">−</button>
         <span class="window-scale-label" id="window-scale-label">100%</span>

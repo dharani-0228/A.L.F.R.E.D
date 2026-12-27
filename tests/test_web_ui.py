@@ -284,6 +284,35 @@ def test_api_switches_between_compact_orb_and_workspace(monkeypatch):
     assert window.on_top is True
 
 
+def test_api_rejects_unknown_window_mode(monkeypatch):
+    api = web_ui.Api()
+    monkeypatch.setattr(web_ui, "_APP_WINDOW", object())
+
+    result = api.set_window_mode("minimised")
+
+    assert result == {
+        "kind": "error",
+        "text": "Window mode must be 'orb' or 'workspace'.",
+    }
+
+
+def test_api_minimizes_through_pywebview_public_api(monkeypatch):
+    class FakeWindow:
+        minimized = False
+
+        def minimize(self):
+            self.minimized = True
+
+    window = FakeWindow()
+    api = web_ui.Api()
+    monkeypatch.setattr(web_ui, "_APP_WINDOW", window)
+
+    result = api.minimize_window()
+
+    assert result == {"kind": "window", "mode": "minimized"}
+    assert window.minimized is True
+
+
 def test_api_resizes_workspace_within_display(monkeypatch):
     class FakeWindow:
         def resize(self, width, height):

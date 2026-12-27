@@ -505,6 +505,22 @@ function applyMode(mode) {
   document.getElementById("service-mode").textContent = mode.toUpperCase();
 }
 
+function toggleConversation() {
+  if (!document.body.classList.contains("workspace-mode")) return;
+  const open = !document.body.classList.contains("show-chat");
+  document.body.classList.toggle("show-chat", open);
+  const button = document.getElementById("chat-toggle-btn");
+  if (button) {
+    button.classList.toggle("primary", open);
+    button.setAttribute("aria-pressed", String(open));
+    button.title = open ? "Hide conversation history" : "Show conversation history";
+  }
+  if (open) {
+    const log = document.getElementById("chat-log");
+    if (log) log.scrollTop = log.scrollHeight;
+  }
+}
+
 // Guards against the window-control bridge methods being unavailable (seen
 // when the underlying pywebview/WebView2 bridge hasn't finished attaching):
 // report it once instead of spamming an identical line on every click.
@@ -531,6 +547,14 @@ async function setWindowMode(mode) {
   }
   document.body.classList.toggle("orb-only", selected === "orb");
   document.body.classList.toggle("workspace-mode", selected === "workspace");
+  if (selected === "orb") {
+    document.body.classList.remove("show-chat");
+    const chatButton = document.getElementById("chat-toggle-btn");
+    if (chatButton) {
+      chatButton.classList.remove("primary");
+      chatButton.setAttribute("aria-pressed", "false");
+    }
+  }
   try {
     const result = await window.pywebview.api.set_window_mode(selected);
     if (result.kind === "error") {

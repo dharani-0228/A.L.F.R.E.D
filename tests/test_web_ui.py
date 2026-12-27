@@ -512,16 +512,17 @@ def test_webview_controls_and_voice_button_use_synchronized_apis():
     html = Path(web_ui._INDEX_HTML).read_text(encoding="utf-8")
     script = Path(web_ui._ASSETS_DIR, "alfred.js").read_text(encoding="utf-8")
 
-    assert 'id="maximize-btn"' in html
-    assert 'onclick="toggleMaximize()"' in html
-    assert 'id="fullscreen-btn"' in html
-    assert 'id="minimize-btn"' in html
+    assert 'id="maximize-btn"' not in html
+    assert 'id="fullscreen-btn"' not in html
+    assert 'id="minimize-btn"' not in html
+    assert 'onclick="toggleMaximize()"' not in html
+    assert 'onclick="toggleFullscreen()"' not in html
+    assert 'onclick="minimizeWindow()"' not in html
+    assert 'onclick="closeAlfred()"' not in html
     assert 'aria-pressed="false"' in html
     assert 'aria-label="Turn voice listening on"' in html
     assert 'aria-label' in script
     assert '"Turn voice listening off"' in script
-    assert "function toggleMaximize()" in script
-    assert "window.pywebview.api.toggle_maximize()" in script
     assert "window.pywebview.api.toggle_voice()" in script
     assert "function applyVoiceState(status)" in script
     assert "status.voice_revision" in script
@@ -640,13 +641,12 @@ def test_launch_creates_window_and_starts(monkeypatch):
     assert calls["create_window"][0] == "ALFRED"
     assert calls["create_window"][1].endswith("alfred.html")
     assert isinstance(calls["create_window"][2]["js_api"], web_ui.Api)
-    assert calls["create_window"][2]["width"] == 190
-    assert calls["create_window"][2]["height"] == 190
-    assert calls["create_window"][2]["frameless"] is True
-    assert calls["create_window"][2]["min_size"] == (190, 190)
-    assert calls["create_window"][2]["on_top"] is True
-    assert calls["create_window"][2]["transparent"] is True
-    assert calls["create_window"][2]["shadow"] is False
+    assert calls["create_window"][2]["width"] == 1440
+    assert calls["create_window"][2]["height"] == 900
+    assert calls["create_window"][2]["frameless"] is False
+    assert calls["create_window"][2]["min_size"] == (850, 580)
+    assert calls["create_window"][2]["on_top"] is False
+    assert calls["create_window"][2]["transparent"] is False
     assert isinstance(web_ui._APP_WINDOW, FakeWindow)
     assert not hasattr(calls["create_window"][2]["js_api"], "window")
     assert calls["started"] is True

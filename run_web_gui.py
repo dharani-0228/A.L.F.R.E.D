@@ -1,11 +1,13 @@
 """Launch ALFRED's graphical interface.
 
-On Windows, use the native Tkinter shell by default because it supports the
-true transparent, click-to-expand floating orb required by ALFRED. Set
-ALFRED_USE_WEBVIEW=1 to explicitly launch the optional pywebview interface.
+On Windows, always use the native Tkinter shell because pywebview does not
+support a reliably transparent floating window on that platform. The
+ALFRED_USE_WEBVIEW environment flag is ignored on Windows to prevent a white
+square from appearing around the floating orb.
 
 On macOS and Linux, the web-rendered interface remains the default.
 """
+import logging
 import os
 import sys
 
@@ -24,10 +26,16 @@ def main() -> None:
     use_webview = os.getenv("ALFRED_USE_WEBVIEW", "").strip().casefold() in {
         "1", "true", "yes", "on",
     }
-    if sys.platform == "win32" and not use_webview:
+    if sys.platform == "win32":
+        if use_webview:
+            logging.getLogger(__name__).warning(
+                "Ignoring ALFRED_USE_WEBVIEW=1 on Windows: pywebview cannot "
+                "provide the transparent floating orb. Using native Tkinter."
+            )
         launch_native()
-    else:
-        launch()
+        return
+
+    launch()
 
 
 if __name__ == "__main__":

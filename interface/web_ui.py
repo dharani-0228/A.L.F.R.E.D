@@ -390,7 +390,13 @@ class Api:
     def set_window_mode(self, mode: str) -> dict[str, Any]:
         """Resize and position the same native window for orb or workspace use."""
         global _APP_WINDOW
-        selected = "orb" if str(mode).casefold() == "orb" else "workspace"
+        selected = str(mode or "").casefold()
+        if selected not in {"orb", "workspace"}:
+            return {
+                "kind": "error",
+                "text": "Window mode must be 'orb' or 'workspace'.",
+            }
+
         window = _APP_WINDOW
         if window is None:
             return {"kind": "error", "text": "The ALFRED window is not ready yet."}
@@ -457,13 +463,9 @@ class Api:
         if window is None:
             return {"kind": "error", "text": "The ALFRED window is not ready yet."}
         try:
-            if os.name == "nt":
-                import ctypes
-
-                hwnd = int(window.native.Handle.ToInt64())
-                ctypes.windll.user32.ShowWindow(hwnd, 6)  # SW_MINIMIZE
-            else:
-                window.minimize()
+            # pywebview owns the native handle and exposes a safe,
+            # platform-independent minimize method.
+            window.minimize()
             return {"kind": "window", "mode": "minimized"}
         except Exception as error:
             logging.getLogger(__name__).exception("Could not minimize ALFRED.")

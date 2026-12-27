@@ -18,6 +18,40 @@ def test_usage_tracker_records_allowed_request(monkeypatch, tmp_path):
     assert count == 1
 
 
+def test_legacy_usage_database_is_backed_up_to_central_data_path(
+    monkeypatch, tmp_path
+):
+    legacy = tmp_path / "legacy" / "groq_usage.db"
+    destination = tmp_path / "data" / "memory" / "groq_usage.db"
+    legacy.parent.mkdir(parents=True)
+    old_timestamp = cloud_ai.time.time() - 5
+    with sqlite3.connect(legacy) as connection:
+        connection.execute("""
+            CREATE TABLE groq_requests (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp REAL NOT NULL
+            )
+        """)
+        connection.execute(
+            "INSERT INTO groq_requests (timestamp) VALUES (?)",
+            (old_timestamp,),
+        )
+
+    monkeypatch.setattr(cloud_ai, "DEFAULT_USAGE_DATABASE", destination)
+    monkeypatch.setattr(cloud_ai, "USAGE_DATABASE", destination)
+    monkeypatch.setattr(cloud_ai, "LEGACY_USAGE_DATABASE", legacy)
+
+    allowed, message = cloud_ai.check_and_record_usage()
+
+    assert allowed is True
+    assert message == "Usage allowed."
+    assert legacy.is_file()
+    with sqlite3.connect(destination) as connection:
+        assert connection.execute(
+            "SELECT COUNT(*) FROM groq_requests"
+        ).fetchone()[0] == 2
+
+
 def test_usage_tracker_blocks_request_limit(monkeypatch, tmp_path):
     database = tmp_path / "usage.db"
     monkeypatch.setattr(cloud_ai, "USAGE_DATABASE", database)

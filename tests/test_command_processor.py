@@ -168,3 +168,51 @@ def test_close_command_service_failure_is_reported_not_raised():
     assert result is not None
     assert "RuntimeError" in result.text
     assert "failed" in result.text.lower()
+
+
+
+def test_forget_requires_explicit_confirmation(monkeypatch):
+    from memory import long_term_memory
+
+    deleted = []
+    monkeypatch.setattr(
+        long_term_memory,
+        "get_memories",
+        lambda: [(17, "Old preference", "2026-12-27", "preference")],
+    )
+    monkeypatch.setattr(
+        long_term_memory,
+        "delete_memory",
+        lambda memory_id: deleted.append(memory_id) or True,
+    )
+
+    request = handle_command("forget: 17")
+    assert "confirm forget: 17" in request.text
+    assert deleted == []
+
+    cancelled = handle_command("cancel forget")
+    assert "cancelled" in cancelled.text.casefold()
+    assert deleted == []
+
+    confirmation = handle_command("confirm forget: 17")
+    assert confirmation.text == "Memory deleted successfully."
+    assert deleted == [17]
+
+
+def test_forget_rejects_invalid_or_nonexistent_memory_ids(monkeypatch):
+    from memory import long_term_memory
+
+    monkeypatch.setattr(long_term_memory, "get_memories", lambda: [])
+    assert "valid memory ID" in handle_command("forget: nope").text
+    assert "positive" in handle_command("forget: 0").text
+    assert "not found" in handle_command("forget: 17").text.casefold()
+
+    deleted = []
+    monkeypatch.setattr(
+        long_term_memory,
+        "delete_memory",
+        lambda memory_id: deleted.append(memory_id) or True,
+    )
+    assert "valid memory ID" in handle_command("confirm forget: nope").text
+    assert "positive" in handle_command("confirm forget: -1").text
+    assert deleted == []

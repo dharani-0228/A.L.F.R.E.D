@@ -566,16 +566,6 @@ def test_api_does_not_expose_native_window_object():
     assert not hasattr(api, "window")
 
 
-def test_launch_rejects_unsupported_windows_transparency(monkeypatch):
-    monkeypatch.setattr(web_ui.os, "name", "nt")
-
-    with pytest.raises(web_ui.WebUIError) as excinfo:
-        web_ui.launch()
-
-    assert "cannot provide" in str(excinfo.value)
-    assert "Tkinter" in str(excinfo.value)
-
-
 def test_launch_requires_pywebview(monkeypatch):
     monkeypatch.setattr(web_ui.os, "name", "posix")
     monkeypatch.setitem(sys.modules, "webview", None)
@@ -608,7 +598,7 @@ def test_launch_wraps_backend_startup_failures(monkeypatch):
 
 
 def test_launch_creates_window_and_starts(monkeypatch):
-    monkeypatch.setattr(web_ui.os, "name", "posix")
+    monkeypatch.setattr(web_ui.os, "name", "nt")
     calls = {}
 
     class FakeWindow:

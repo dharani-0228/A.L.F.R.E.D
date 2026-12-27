@@ -68,18 +68,22 @@ def classify_task(message):
 
 
 def ask_ai(message, model="auto", on_chunk=None, on_route=None):
-
+    """Route a request without allowing explicit Cloud mode to bypass privacy rules."""
     if not isinstance(message, str) or not message.strip():
         return "ALFRED: Please provide a valid message."
 
-    if model == "auto":
-        selected_model = classify_task(message)
-
-    elif model in ("local", "cloud"):
-        selected_model = model
-
-    else:
+    requested_model = model.casefold() if isinstance(model, str) else ""
+    if requested_model not in ("auto", "local", "cloud"):
         return "Unknown AI model requested."
+
+    # Privacy rules apply even when the person explicitly selected Cloud.
+    # A model preference must never override the sensitive-data safeguard.
+    if _matches_any(PRIVATE_PATTERNS, message):
+        selected_model = "local"
+    elif requested_model == "auto":
+        selected_model = classify_task(message)
+    else:
+        selected_model = requested_model
 
     if selected_model == "local":
         if on_route:

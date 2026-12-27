@@ -57,9 +57,18 @@ def migrate_sqlite_database(source: Path, destination: Path) -> bool:
             target_connection = None
             source_connection.close()
             source_connection = None
-            if destination.exists():
+            try:
+                # A hard-link creates the destination only if it is still
+                # absent, even when another ALFRED process migrates in parallel.
+                os.link(temporary, destination)
+            except FileExistsError:
                 return False
-            os.replace(temporary, destination)
+            except OSError:
+                # Some filesystems do not support hard links. Recheck before
+                # the atomic replace fallback.
+                if destination.exists():
+                    return False
+                os.replace(temporary, destination)
             return True
         finally:
             if target_connection is not None:

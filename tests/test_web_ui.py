@@ -20,17 +20,34 @@ def test_web_ui_reuses_native_arc_reactor_visual():
     assert 'id="compact-controls"' not in html
 
 
-def test_web_ui_uses_hero_readout_instead_of_transcript_panel():
+def test_web_ui_shows_a_scrollable_conversation_panel():
     html = Path(web_ui._INDEX_HTML).read_text(encoding="utf-8")
     script = Path(web_ui._ASSETS_DIR, "alfred.js").read_text(encoding="utf-8")
 
-    assert 'id="hero-readout"' in html
-    assert 'class="hero-readout"' in html
+    # The full question/answer history is visible in a dedicated, scrollable
+    # panel - not just the latest line in a single-row ticker.
+    assert 'class="panel chat-panel"' in html
+    assert 'id="chat-log"' in html
+    assert 'id="hero-readout"' not in html
+    assert 'class="hero-readout"' not in html
     assert 'class="panel status-panel"' in html
-    assert 'id="transcript"' not in html
-    assert "transcript-panel" not in html
-    assert 'getElementById("hero-readout")' in script
-    assert 'getElementById("transcript")' not in script
+    assert 'getElementById("chat-log")' in script
+    assert 'getElementById("hero-readout")' not in script
+
+
+def test_web_ui_drops_system_log_and_recent_activity_panels():
+    html = Path(web_ui._INDEX_HTML).read_text(encoding="utf-8")
+    script = Path(web_ui._ASSETS_DIR, "alfred.js").read_text(encoding="utf-8")
+
+    assert "SYSTEM LOG" not in html
+    assert "RECENT ACTIVITY" not in html
+    assert 'id="event-log"' not in html
+    assert 'id="recent-activity"' not in html
+    assert "function addLog(" not in script
+    assert "function updateRecentActivity(" not in script
+    # CORE SERVICES (left) and SYSTEM STATUS/TELEMETRY (right) remain.
+    assert 'class="panel service-panel"' in html
+    assert 'class="panel status-panel"' in html
 
 
 def test_web_launcher_uses_native_startup_bootstrap():

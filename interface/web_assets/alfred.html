@@ -124,19 +124,8 @@
     font: 11px var(--mono); letter-spacing: 1.2px; color: var(--cyan);
   }
   .panel-head .meta { color: var(--muted); font-size: 9px; letter-spacing: .5px; }
-  .log-panel { min-height: 0; flex: 1 1 62%; display: flex; flex-direction: column; }
-  #event-log { padding: 12px 12px 9px; overflow-y: auto; flex: 1; }
-  .log-row {
-    display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 7px;
-    margin: 0 0 9px; font: 10px/1.45 var(--mono); color: #83aeca;
-  }
-  .log-time { color: #4f7897; }
-  .log-copy { overflow-wrap: anywhere; }
-  .log-copy strong { color: #c8eaff; font-weight: 500; }
-  .log-row.success .log-copy strong { color: var(--cyan); }
-  .log-row.warning .log-copy strong, .log-row.error .log-copy strong { color: var(--amber); }
-  .service-panel { flex: 0 0 auto; padding-bottom: 5px; }
-  .service-list { padding: 5px 13px 9px; }
+  .service-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: 5px; }
+  .service-list { padding: 5px 13px 9px; overflow-y: auto; flex: 1; }
   .service-line {
     display: flex; justify-content: space-between; align-items: center;
     border-bottom: 1px solid rgba(38, 85, 119, .28); padding: 8px 0;
@@ -169,7 +158,7 @@
     box-shadow: 0 0 8px var(--active), 0 0 17px var(--active-glow);
   }
   .orb-zone {
-    position: relative; width: min(100%, 820px); flex: 1 1 auto;
+    position: relative; width: min(100%, 820px); flex: 0 0 auto;
     display: flex; flex-direction: column; align-items: center;
     justify-content: center; min-height: 0; padding: 4px 0 8px;
   }
@@ -284,16 +273,19 @@
   }
   #orb-wrap.alert .orbit, #orb-wrap.alert .orb-grid { border-color: var(--amber); }
 
-  .hero-readout {
-    width: min(100%, 760px); flex: 0 0 auto; min-height: 28px; max-height: 42px;
-    margin: 6px auto 5px; padding: 8px 14px; overflow: hidden;
-    border-top: 1px solid rgba(35, 110, 158, .34);
-    border-bottom: 1px solid rgba(35, 110, 158, .34);
-    background: linear-gradient(90deg, transparent, rgba(4, 22, 38, .48), transparent);
-    color: #a8d8f4; font: 11px var(--mono); letter-spacing: .35px;
-    text-align: center; text-overflow: ellipsis; white-space: nowrap;
+  .chat-panel {
+    width: min(100%, 760px); flex: 1 1 auto; min-height: 0; margin: 6px auto 0;
+    display: flex; flex-direction: column; overflow: hidden;
   }
-  .status-panel { flex: 0 0 auto; padding-bottom: 9px; }
+  .chat-log { flex: 1; min-height: 0; overflow-y: auto; padding: 11px 14px; }
+  .chat-row { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 9px; margin: 0 0 11px; }
+  .chat-who { font: 10px var(--mono); letter-spacing: .8px; padding-top: 1px; }
+  .chat-row.user .chat-who { color: var(--muted); }
+  .chat-row.assistant .chat-who { color: var(--cyan); }
+  .chat-row.system .chat-who { color: #7398b5; font-style: italic; }
+  .chat-body { min-width: 0; overflow-wrap: anywhere; font: 12px/1.5 var(--mono); color: #d7edff; white-space: pre-wrap; }
+  .status-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: 9px; }
+  .status-panel .status-content { flex: 1; overflow-y: auto; }
   .status-content { padding: 10px 13px 8px; }
   .status-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .metric-label { color: var(--muted); font: 10px var(--mono); letter-spacing: 1px; }
@@ -316,17 +308,6 @@
   .gauge-val { fill: var(--text); font: 9px var(--mono); }
   .gauge-name { color: var(--muted); margin-top: 3px; font: 9px var(--mono); letter-spacing: .7px; }
   #health-status { padding: 3px 13px 0; color: var(--muted); font: 9px var(--mono); }
-  .activity-panel { min-height: 140px; flex: 1; }
-  #recent-activity { padding: 8px 12px 11px; }
-  .activity-item {
-    display: flex; gap: 8px; padding: 7px 0; border-bottom: 1px solid rgba(36, 85, 119, .28);
-    color: #83aeca; font: 10px/1.4 var(--mono);
-  }
-  .activity-item:last-child { border: 0; }
-  .activity-time { color: #4f7897; flex: 0 0 48px; }
-  .activity-text { min-width: 0; overflow-wrap: anywhere; }
-  .activity-text b { color: #c8eaff; font-weight: 500; }
-
   .command-footer {
     grid-column: 1 / 4; grid-row: 3; display: flex; align-items: center; gap: 10px;
     padding: 10px 20px; background: rgba(3, 14, 26, .97);
@@ -381,7 +362,7 @@
     .left-column, .right-column { padding-top: 10px; }
     #orb-wrap { --orb-size: min(40vh, 360px); }
     main.center { padding-top: 10px; }
-    .hero-readout { margin-top: 3px; }
+    .chat-panel { margin-top: 3px; }
     .command-footer { padding-top: 7px; padding-bottom: 7px; }
     #input { height: 44px; }
   }
@@ -439,7 +420,7 @@
   body.orb-only .state-track,
   body.orb-only .orb-zone::before,
   body.orb-only .orb-zone::after,
-  body.orb-only .hero-readout,
+  body.orb-only .chat-panel,
   body.orb-only .orb-label,
   body.orb-only .orb-description,
   body.orb-only #compact-controls { display: none !important; }
@@ -488,7 +469,7 @@
   }
   body.workspace-mode #orb-wrap { --orb-size: min(36vh, 330px); }
   body.workspace-mode .brand { cursor: move; }
-  body.workspace-mode .hero-readout { min-height: 26px; max-height: 40px; }
+  body.workspace-mode .chat-panel { min-height: 90px; }
   @media (max-height: 760px) {
     body.workspace-mode #app { grid-template-rows: 52px minmax(0, 1fr) 62px; }
     body.workspace-mode main.center { padding-top: 7px; padding-bottom: 4px; }
@@ -544,12 +525,6 @@
   </header>
 
   <aside class="left-column">
-    <section class="panel log-panel">
-      <div class="panel-head"><span>SYSTEM LOG</span><span class="meta" id="log-count">LIVE SESSION</span></div>
-      <div id="event-log" aria-live="polite">
-        <div class="log-row"><span class="log-time">--:--:--</span><span class="log-copy"><strong>CORE</strong> · Initialising dashboard</span></div>
-      </div>
-    </section>
     <section class="panel service-panel">
       <div class="panel-head"><span>CORE SERVICES</span><span class="meta">LIVE</span></div>
       <div class="service-list">
@@ -578,9 +553,10 @@
       <div class="orb-description" id="orb-description">No active command. Calm, steady glow.</div>
     </section>
 
-    <div class="hero-readout" id="hero-readout" aria-live="polite">
-      ALFRED  //  AWAITING YOUR COMMAND
-    </div>
+    <section class="panel chat-panel">
+      <div class="panel-head"><span>CONVERSATION</span><span class="meta" id="chat-count">0 MESSAGES</span></div>
+      <div id="chat-log" class="chat-log" aria-live="polite"></div>
+    </section>
   </main>
 
   <aside class="right-column">
@@ -616,10 +592,6 @@
         </div>
         <div id="health-status">Connecting to system telemetry…</div>
       </div>
-    </section>
-    <section class="panel activity-panel">
-      <div class="panel-head"><span>RECENT ACTIVITY</span><span class="meta">THIS SESSION</span></div>
-      <div id="recent-activity"><div class="activity-item"><span class="activity-time">--:--</span><span class="activity-text">No activity yet</span></div></div>
     </section>
   </aside>
 

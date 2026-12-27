@@ -405,8 +405,8 @@ function setCoreState(state) {
 const messageHistory = [];
 
 function appendMessage(who, message, role) {
-  // Keep bounded session history, but do not render a transcript card below
-  // the hero orb. The slim readout carries the latest command or reply.
+  // Render every command and reply into the scrollable conversation panel,
+  // so the full question/answer history stays visible, not just the latest line.
   messageHistory.push({
     who: String(who || "SYSTEM"),
     message: String(message || ""),
@@ -415,67 +415,24 @@ function appendMessage(who, message, role) {
   });
   if (messageHistory.length > 80) messageHistory.shift();
 
-  const readout = document.getElementById("hero-readout");
-  if (!readout) return;
-  const clean = String(message || "").replace(/\s+/g, " ").trim();
-  const prefix = String(who || "SYSTEM").toUpperCase();
-  const limit = 100;
-  const clipped = clean.length > limit
-    ? clean.slice(0, limit - 1).trimEnd() + "…"
-    : clean;
-  readout.textContent = prefix + "  //  " + clipped;
-  readout.title = clean;
-  readout.dataset.role = role || "system";
-}
-
-function addLog(item) {
-  const host = document.getElementById("event-log");
+  const log = document.getElementById("chat-log");
+  if (!log) return;
   const row = document.createElement("div");
-  row.className = "log-row " + (item.level || "info");
-  const time = document.createElement("span");
-  time.className = "log-time";
-  time.textContent = item.time || "--:--:--";
-  const copy = document.createElement("span");
-  copy.className = "log-copy";
-  const label = document.createElement("strong");
-  label.textContent = item.label || "SYSTEM";
-  const detail = document.createTextNode(" · " + (item.detail || ""));
-  copy.appendChild(label);
-  copy.appendChild(detail);
-  row.appendChild(time);
-  row.appendChild(copy);
-  host.appendChild(row);
-  while (host.children.length > 24) host.removeChild(host.firstChild);
-  host.scrollTop = host.scrollHeight;
-}
+  row.className = "chat-row " + (role || "system");
+  const whoEl = document.createElement("span");
+  whoEl.className = "chat-who";
+  whoEl.textContent = String(who || "SYSTEM").toUpperCase();
+  const bodyEl = document.createElement("span");
+  bodyEl.className = "chat-body";
+  bodyEl.textContent = String(message || "");
+  row.appendChild(whoEl);
+  row.appendChild(bodyEl);
+  log.appendChild(row);
+  while (log.children.length > 80) log.removeChild(log.firstChild);
+  log.scrollTop = log.scrollHeight;
 
-function updateRecentActivity(items) {
-  const host = document.getElementById("recent-activity");
-  host.replaceChildren();
-  const visible = (items || []).slice(-7).reverse();
-  if (!visible.length) {
-    const empty = document.createElement("div");
-    empty.className = "activity-item";
-    empty.textContent = "No activity yet";
-    host.appendChild(empty);
-    return;
-  }
-  visible.forEach((item) => {
-    const row = document.createElement("div");
-    row.className = "activity-item";
-    const time = document.createElement("span");
-    time.className = "activity-time";
-    time.textContent = item.time || "--:--";
-    const text = document.createElement("span");
-    text.className = "activity-text";
-    const label = document.createElement("b");
-    label.textContent = item.label || "SYSTEM";
-    text.appendChild(label);
-    text.appendChild(document.createTextNode(" · " + (item.detail || "")));
-    row.appendChild(time);
-    row.appendChild(text);
-    host.appendChild(row);
-  });
+  const count = document.getElementById("chat-count");
+  if (count) count.textContent = messageHistory.length + " MESSAGES";
 }
 
 function setBusy(value) {
@@ -548,8 +505,30 @@ function applyMode(mode) {
   document.getElementById("service-mode").textContent = mode.toUpperCase();
 }
 
+// Guards against the window-control bridge methods being unavailable (seen
+// when the underlying pywebview/WebView2 bridge hasn't finished attaching):
+// report it once instead of spamming an identical line on every click.
+let lastApiWarning = null;
+function reportApiIssue(message) {
+  if (message === lastApiWarning) return;
+  lastApiWarning = message;
+  appendMessage("SYSTEM", message, "system");
+}
+function hasApiMethod(name) {
+  return Boolean(window.pywebview && window.pywebview.api && typeof window.pywebview.api[name] === "function");
+}
+
 async function setWindowMode(mode) {
   const selected = mode === "orb" ? "orb" : "workspace";
+  if (!hasApiMethod("set_window_mode")) {
+    reportApiIssue(
+      "Window controls aren't responding (set_window_mode unavailable). " +
+      "Restart ALFRED; if it keeps happening, check the terminal for a " +
+      "startup error and see whether WebView2/pywebview needs reinstalling."
+    );
+    setCoreState("alert");
+    return;
+  }
   document.body.classList.toggle("orb-only", selected === "orb");
   document.body.classList.toggle("workspace-mode", selected === "workspace");
   try {
@@ -566,7 +545,7 @@ async function setWindowMode(mode) {
       if (input) input.focus();
     }
   } catch (error) {
-    appendMessage("SYSTEM", "Could not change window view: " + String(error), "system");
+    reportApiIssue("Could not change window view: " + String(error));
     setCoreState("alert");
   }
 }
@@ -579,6 +558,10 @@ function updateWindowScaleLabel() {
 async function adjustWindowScale(delta) {
   const next = Math.max(0.75, Math.min(1.10, Math.round((windowScale + delta) * 100) / 100));
   if (next === windowScale) return;
+  if (!hasApiMethod("set_window_scale")) {
+    reportApiIssue("Window controls aren't responding (set_window_scale unavailable).");
+    return;
+  }
   try {
     const result = await window.pywebview.api.set_window_scale(next);
     if (result.kind === "error") {
@@ -588,7 +571,7 @@ async function adjustWindowScale(delta) {
     windowScale = Number(result.scale || next);
     updateWindowScaleLabel();
   } catch (error) {
-    appendMessage("SYSTEM", "Could not resize workspace: " + String(error), "system");
+    reportApiIssue("Could not resize workspace: " + String(error));
   }
 }
 
@@ -599,10 +582,14 @@ async function fitWorkspace() {
 }
 
 async function closeAlfred() {
+  if (!hasApiMethod("close_window")) {
+    reportApiIssue("Close control isn't responding (close_window unavailable).");
+    return;
+  }
   try {
     await window.pywebview.api.close_window();
   } catch (error) {
-    appendMessage("SYSTEM", "Could not close ALFRED: " + String(error), "system");
+    reportApiIssue("Could not close ALFRED: " + String(error));
   }
 }
 
@@ -682,7 +669,7 @@ function applyVoiceState(state) {
     setCoreState(mapped);
   }
   if (fault) {
-    document.getElementById("status-bar").textContent = "VOICE SETUP · SEE SYSTEM LOG";
+    document.getElementById("status-bar").textContent = "VOICE SETUP NEEDED";
     if (!busy) setCoreState("alert");
   }
 }
@@ -699,8 +686,6 @@ async function refreshRuntime() {
     document.getElementById("service-uptime").textContent =
       formatUptime(status.uptime_seconds);
     updateRoute(status.last_route);
-    document.getElementById("log-count").textContent =
-      (status.recent_activity || []).length + " EVENTS";
     (status.messages || []).forEach((message) => {
       if (message.id > lastMessageId) {
         appendMessage(message.who, message.text, message.role);
@@ -708,12 +693,8 @@ async function refreshRuntime() {
       }
     });
     (status.recent_activity || []).forEach((item) => {
-      if (item.id > lastActivityId) {
-        addLog(item);
-        lastActivityId = item.id;
-      }
+      if (item.id > lastActivityId) lastActivityId = item.id;
     });
-    updateRecentActivity(status.recent_activity || []);
     applyVoiceState(status.voice_state);
     document.getElementById("connection-status").textContent = "ONLINE";
     if (status.shutdown_requested && !busy) {

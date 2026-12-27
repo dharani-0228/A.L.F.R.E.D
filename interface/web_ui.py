@@ -246,6 +246,7 @@ class Api:
         self._request_lock = threading.Lock()
         self._window_mode = "orb"
         self._window_scale = 1.0
+        self._is_fullscreen = False
 
     @staticmethod
     def _is_command_failure(message: str) -> bool:
@@ -428,29 +429,37 @@ class Api:
             "scale": self._window_scale,
         }
 
-    def toggle_fullscreen(self) -> dict[str, str]:
-        """Toggle the workspace between normal and full-screen display."""
+    def toggle_fullscreen(self) -> dict[str, Any]:
+        """Toggle the native pywebview window between fullscreen and windowed mode."""
         global _APP_WINDOW
         window = _APP_WINDOW
         if window is None:
             return {"kind": "error", "text": "The ALFRED window is not ready yet."}
         try:
             window.toggle_fullscreen()
+            self._is_fullscreen = not self._is_fullscreen
+            return {
+                "kind": "window",
+                "mode": "fullscreen" if self._is_fullscreen else "workspace",
+                "fullscreen": self._is_fullscreen,
+            }
         except Exception as error:
+            logging.getLogger(__name__).exception("Could not toggle ALFRED full screen.")
             return {"kind": "error", "text": f"Could not toggle full screen: {type(error).__name__}: {error}"}
-        return {"kind": "window", "mode": "fullscreen"}
 
     def minimize_window(self) -> dict[str, str]:
-        """Minimize the ALFRED workspace to the taskbar."""
+        """Minimize ALFRED to the Windows taskbar."""
         global _APP_WINDOW
         window = _APP_WINDOW
         if window is None:
             return {"kind": "error", "text": "The ALFRED window is not ready yet."}
         try:
+            window.on_top = False
             window.minimize()
+            return {"kind": "window", "mode": "minimized"}
         except Exception as error:
+            logging.getLogger(__name__).exception("Could not minimize ALFRED.")
             return {"kind": "error", "text": f"Could not minimize ALFRED: {type(error).__name__}: {error}"}
-        return {"kind": "window", "mode": "minimized"}
 
     def set_window_scale(self, scale: float) -> dict[str, Any]:
         """Scale the workspace while keeping it centred and inside the display."""
@@ -530,9 +539,27 @@ def launch():
             min_size=(190, 190),
             frameless=True,
             on_top=True,
-            transparent=True,
+            # EdgeChromium on Windows does not support transparent=True.
+            # The compact orb uses a native WinForms color key instead.
+            background_color="#FF00FF",
             shadow=False,
         )
+
+        def configure_orb_transparency() -> None:
+            if os.name != "nt" or _APP_WINDOW is None:
+                return
+            try:
+                from System.Drawing import Color
+
+                native_window = _APP_WINDOW.native
+                native_window.BackColor = Color.Magenta
+                native_window.TransparencyKey = Color.Magenta
+            except Exception:
+                logging.getLogger(__name__).exception(
+                    "Could not configure the native Windows orb transparency key."
+                )
+
+        _APP_WINDOW.events.shown += configure_orb_transparency
         webview.start(gui="edgechromium")
     except Exception as error:
         _APP_WINDOW = None

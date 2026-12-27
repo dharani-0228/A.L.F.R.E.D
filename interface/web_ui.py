@@ -641,8 +641,15 @@ class Api:
 
 
 def launch():
-    """Open ALFRED as a compact transparent orb that expands into the workspace."""
+    """Open ALFRED's web-rendered window on platforms with transparent WebView support."""
     global _APP_WINDOW
+    if os.name == "nt":
+        raise WebUIError(
+            "The Windows pywebview backend cannot provide ALFRED's transparent "
+            "floating orb. Start ALFRED with 'python run_web_gui.py' or "
+            "'python run_gui.py' and leave ALFRED_USE_WEBVIEW unset; Windows "
+            "will use the native Tkinter window instead."
+        )
     webview = _get_webview()
     api = Api()
     try:
@@ -655,9 +662,9 @@ def launch():
             min_size=(190, 190),
             frameless=True,
             on_top=True,
-            # Native transparent windows are supported by Windows WinForms
-            # with EdgeChromium. Other platforms use a normal frameless window.
-            transparent=(os.name == "nt"),
+            # Windows is routed to Tkinter above. Use pywebview transparency
+            # only on platforms where its native backend supports it.
+            transparent=True,
             shadow=False,
         )
 

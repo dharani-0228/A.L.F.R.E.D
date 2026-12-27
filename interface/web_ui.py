@@ -417,6 +417,12 @@ class Api:
             on_top = False
 
         try:
+            # Resizing a fullscreen window does not reliably restore its
+            # normal bounds. Leave fullscreen before switching display modes.
+            if self._is_fullscreen:
+                window.toggle_fullscreen()
+                self._is_fullscreen = False
+
             # Use pywebview's public window API for reliable native resizing.
             # A raw SetWindowPos call can truncate 64-bit HWND values when
             # ctypes signatures are not declared, leaving the orb unresponsive.

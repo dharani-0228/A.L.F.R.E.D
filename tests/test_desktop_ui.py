@@ -100,6 +100,11 @@ def test_mode_notice_explains_local_and_cloud_routing():
     assert "not a guarantee" in mode_notice("auto")
     assert "Ollama" in mode_notice("local")
 
+def test_cloud_mode_notice_explains_sensitive_prompt_local_routing():
+    notice = mode_notice("cloud").casefold()
+    assert "stay local" in notice
+    assert "heuristic" in notice
+
 
 def test_new_chat_clears_the_local_model_conversation():
     from ai_engine import local_ai

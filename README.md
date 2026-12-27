@@ -212,9 +212,9 @@ files, folders, and visible windows. Examples include `open calculator`,
 `open folder Downloads`, `close calculator`, and `close folder Downloads`.
 Both typed and spoken commands use the same command processor; use `help` to
 list them. Type `voice on` or `voice off` in either interface to control
-hands-free input. Desktop voice mode always keeps wake-word detection, command
-transcription, and speaker verification local; the recognised command text then
-follows the selected AI routing mode. The standalone `voice_test.py` microphone
+hands-free input. Voice commands do not require a wake word: saying "ALFRED" at
+the start is optional. Speech transcription and speaker verification run locally
+before the recognised command follows the selected AI routing mode. The standalone `voice_test.py` microphone
 transcription test can use Google's recogniser when
 `ALFRED_SPEECH_RECOGNITION=auto` or `online` is explicitly selected.
 

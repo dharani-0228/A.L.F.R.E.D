@@ -210,6 +210,20 @@ standard-library Tkinter; no separate UI framework is required. Launch it with:
 python run_gui.py
 ```
 
+To launch through the optional pywebview interface instead, use
+`run_web_gui.py`. On Windows the transparent native Tkinter orb is selected
+by default; set `ALFRED_USE_WEBVIEW=1` to explicitly select WebView2:
+
+```powershell
+$env:ALFRED_USE_WEBVIEW = "1"
+python run_web_gui.py
+```
+
+The WebView workspace opens with the large orb as its centrepiece. Conversation
+history stays hidden until you select CHAT in the header. The native Windows
+launcher remains the recommended option when a true transparent floating orb
+is required.
+
 The interface provides a chat workspace, Auto/Local/Cloud model selection,
 screen understanding, saved-memory viewing, Start Menu and Windows-registered
 application discovery, and shared open/close commands for apps, websites,

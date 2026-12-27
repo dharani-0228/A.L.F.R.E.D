@@ -599,12 +599,6 @@ async function adjustWindowScale(delta) {
   }
 }
 
-async function fitWorkspace() {
-  windowScale = 1.0;
-  updateWindowScaleLabel();
-  await setWindowMode("workspace");
-}
-
 async function toggleFullscreen() {
   if (!hasApiMethod("toggle_fullscreen")) {
     reportApiIssue("Full-screen control is unavailable. Restart ALFRED and try again.");
@@ -612,7 +606,12 @@ async function toggleFullscreen() {
   }
   try {
     const result = await window.pywebview.api.toggle_fullscreen();
-    if (result && result.kind === "error") appendMessage("SYSTEM", result.text, "system");
+    if (result && result.kind === "error") {
+      appendMessage("SYSTEM", result.text, "system");
+      return;
+    }
+    const button = document.querySelector('button[onclick="toggleFullscreen()"]');
+    if (button) button.textContent = result.fullscreen ? "EXIT FULL" : "FULL";
   } catch (error) {
     reportApiIssue("Could not toggle full screen: " + String(error));
   }

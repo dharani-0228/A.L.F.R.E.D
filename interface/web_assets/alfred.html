@@ -621,7 +621,7 @@
     color: #e3faff; border-color: rgba(119, 226, 255, .72);
   }
   body.workspace-mode #status-bar { display: none; }
-  body.workspace-mode.show-chat #orb-wrap { --orb-size: min(48vh, 420px); }
+  body.workspace-mode.show-chat #orb-wrap { --orb-size: min(32vh, 280px); }
   @media (max-width: 760px) {
     body.workspace-mode .topbar { padding: 0 12px; }
     body.workspace-mode .brand-creator,
@@ -659,6 +659,45 @@
     body.workspace-mode .service-line { font-size:8px; }
     body.workspace-mode .mini-metric { padding-left:7px; padding-right:7px; }
     body.workspace-mode .mini-monitor .panel-head { padding-left:7px; padding-right:7px; }
+  }
+
+
+  /* These workspace overrides must follow the base workspace theme above. */
+  @media (max-height: 760px) {
+    body.workspace-mode #app {
+      grid-template-rows: 52px minmax(0, 1fr) 62px;
+    }
+    body.workspace-mode main.center { padding-top: 7px; padding-bottom: 4px; }
+    body.workspace-mode #orb-wrap { --orb-size: min(42vh, 360px); }
+    body.workspace-mode.show-chat #orb-wrap { --orb-size: min(28vh, 230px); }
+    body.workspace-mode .left-column,
+    body.workspace-mode .right-column { padding-top: 9px; padding-bottom: 8px; }
+    body.workspace-mode .command-footer { padding-top: 6px; padding-bottom: 6px; }
+    body.workspace-mode #input { height: 43px; }
+  }
+  @media (max-width: 1120px) {
+    body.workspace-mode .topbar { gap: 9px; padding: 0 11px; }
+    body.workspace-mode .top-right { gap: 8px; }
+    body.workspace-mode .brand-creator { display: none; }
+    body.workspace-mode .window-btn { min-width: 25px; padding: 0 5px; }
+  }
+  @media (max-width: 760px) {
+    body.workspace-mode #app { grid-template-columns: 132px minmax(0, 1fr); }
+    body.workspace-mode .left-column { padding: 8px 5px; }
+    body.workspace-mode .service-line { font-size: 8px; }
+    body.workspace-mode .mini-metric { padding-left: 7px; padding-right: 7px; }
+    body.workspace-mode .mini-monitor .panel-head { padding-left: 7px; padding-right: 7px; }
+    body.workspace-mode .topbar { padding: 0 12px; }
+    body.workspace-mode .brand-creator,
+    body.workspace-mode .clock { display: none; }
+    body.workspace-mode .top-right { gap: 7px; }
+    body.workspace-mode .window-btn.size-step,
+    body.workspace-mode .window-scale-label,
+    body.workspace-mode .window-btn[title="Fit workspace to screen"] { display: none; }
+    body.workspace-mode main.center { padding: 0 8px; }
+    body.workspace-mode #orb-wrap { --orb-size: min(58vh, 420px); }
+    body.workspace-mode .command-footer { width: calc(100% - 20px); }
+    body.workspace-mode #status-bar { display: none; }
   }
 
 </style>

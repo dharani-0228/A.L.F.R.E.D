@@ -106,6 +106,7 @@ def test_cloud_mode_notice_explains_sensitive_prompt_local_routing():
     assert "heuristic" in notice
 
 
+
 def test_new_chat_clears_the_local_model_conversation():
     from ai_engine import local_ai
 

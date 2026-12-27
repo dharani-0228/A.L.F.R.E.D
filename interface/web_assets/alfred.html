@@ -498,6 +498,142 @@
     }
   }
 
+
+  /* ALFRED workspace redesign: orb-first, cinematic, and intentionally quiet. */
+  body.workspace-mode,
+  body.workspace-mode #app {
+    background:
+      radial-gradient(ellipse at 50% 43%, rgba(12, 94, 157, .22), transparent 34%),
+      radial-gradient(ellipse at 50% 100%, rgba(3, 38, 68, .18), transparent 48%),
+      #020812;
+  }
+  body.workspace-mode #app {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 64px minmax(0, 1fr) 78px;
+    background-image:
+      radial-gradient(circle at 50% 43%, rgba(75, 185, 255, .12) 0 1px, transparent 1.5px),
+      linear-gradient(rgba(49, 137, 190, .025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(49, 137, 190, .025) 1px, transparent 1px);
+    background-size: 100% 100%, 42px 42px, 42px 42px;
+  }
+  body.workspace-mode .topbar {
+    grid-column: 1; grid-row: 1;
+    display: flex; justify-content: space-between;
+    padding: 0 34px;
+    background: linear-gradient(180deg, rgba(2, 10, 20, .88), rgba(2, 10, 20, .30));
+    border-bottom: 1px solid rgba(64, 162, 220, .18);
+    box-shadow: none;
+  }
+  body.workspace-mode .brand-core { width: 16px; height: 16px; }
+  body.workspace-mode .brand-name { letter-spacing: 3px; font-size: 14px; }
+  body.workspace-mode .brand-meta { font-size: 9px; letter-spacing: 1.5px; }
+  body.workspace-mode .brand-creator { display: inline; font-size: 8px; }
+  body.workspace-mode .system-name { display: none; }
+  body.workspace-mode .top-right { gap: 16px; }
+  body.workspace-mode .mode-switch {
+    background: rgba(3, 16, 30, .52);
+    border-color: rgba(67, 157, 211, .24);
+    border-radius: 18px; padding: 3px;
+  }
+  body.workspace-mode .mode-btn { border-radius: 15px; padding: 7px 13px; font-size: 9px; }
+  body.workspace-mode .window-tools {
+    border: 0; background: transparent; gap: 5px; padding: 0;
+  }
+  body.workspace-mode .window-btn {
+    border: 1px solid rgba(68, 157, 211, .25);
+    border-radius: 14px; height: 29px; padding: 0 11px;
+    background: rgba(5, 25, 43, .55); color: #9bc8e4;
+  }
+  body.workspace-mode .window-btn.primary {
+    background: rgba(41, 164, 224, .18); color: #83eaff;
+    border-color: rgba(83, 213, 255, .55);
+  }
+  body.workspace-mode .window-btn.close { color: #ffc75e; }
+  body.workspace-mode .clock { font-size: 10px; color: #b8dff5; }
+  body.workspace-mode .clock small { font-size: 9px; }
+  body.workspace-mode .left-column,
+  body.workspace-mode .right-column { display: none !important; }
+  body.workspace-mode main.center {
+    grid-column: 1; grid-row: 2;
+    width: 100%; height: 100%; padding: 0 24px;
+    justify-content: center; gap: 0;
+    background: transparent;
+  }
+  body.workspace-mode .state-track { display: none; }
+  body.workspace-mode .orb-zone {
+    width: 100%; max-width: 980px; flex: 1 1 auto;
+    justify-content: center; padding: 0;
+  }
+  body.workspace-mode #orb-wrap {
+    --orb-size: min(66vh, 590px);
+    width: var(--orb-size); height: var(--orb-size);
+    filter: drop-shadow(0 0 34px rgba(28, 153, 255, .16));
+  }
+  body.workspace-mode .orb-label {
+    margin-top: -4px; font-size: 10px; letter-spacing: 4px;
+    color: #80e7ff; text-shadow: 0 0 16px rgba(62, 201, 255, .48);
+  }
+  body.workspace-mode .orb-description {
+    margin-top: 10px; font-size: 10px; color: #719bb7;
+    letter-spacing: .35px;
+  }
+  body.workspace-mode .chat-panel {
+    position: absolute; z-index: 3; left: 50%; bottom: 86px;
+    transform: translateX(-50%); width: min(760px, calc(100% - 48px));
+    max-height: 180px; border-radius: 12px;
+    border-color: rgba(64, 160, 215, .30);
+    background: rgba(3, 17, 31, .92);
+    box-shadow: 0 16px 50px rgba(0, 0, 0, .35), inset 0 0 30px rgba(28, 129, 190, .06);
+    backdrop-filter: blur(18px);
+  }
+  body.workspace-mode .chat-panel .panel-head {
+    padding: 9px 14px; font-size: 9px; letter-spacing: 2px;
+  }
+  body.workspace-mode .chat-log { padding: 10px 15px; }
+  body.workspace-mode .chat-row { margin-bottom: 8px; }
+  body.workspace-mode .chat-body { font-size: 11px; }
+  body.workspace-mode .command-footer {
+    grid-column: 1; grid-row: 3;
+    width: min(850px, calc(100% - 48px)); justify-self: center;
+    align-self: center; height: 54px; padding: 5px 7px 5px 17px;
+    gap: 9px; border: 1px solid rgba(70, 169, 224, .34);
+    border-radius: 28px;
+    background: linear-gradient(110deg, rgba(5, 23, 40, .94), rgba(3, 14, 27, .96));
+    box-shadow: 0 8px 36px rgba(0, 0, 0, .35), 0 0 24px rgba(25, 130, 190, .08);
+    backdrop-filter: blur(18px);
+  }
+  body.workspace-mode .prompt-mark { font-size: 16px; color: #69dfff; }
+  body.workspace-mode #input {
+    height: 40px; border: 0; box-shadow: none; background: transparent;
+    font-size: 11px; padding: 0 10px;
+  }
+  body.workspace-mode #input:focus { box-shadow: none; }
+  body.workspace-mode .action-btn {
+    height: 39px; min-width: 60px; border-radius: 22px;
+    background: rgba(13, 56, 83, .8); border-color: rgba(83, 205, 246, .42);
+    font-size: 9px;
+  }
+  body.workspace-mode #send-btn {
+    background: linear-gradient(120deg, #157ab6, #0b4d86);
+    color: #e3faff; border-color: rgba(119, 226, 255, .72);
+  }
+  body.workspace-mode #status-bar { display: none; }
+  body.workspace-mode.show-chat #orb-wrap { --orb-size: min(48vh, 420px); }
+  @media (max-width: 760px) {
+    body.workspace-mode .topbar { padding: 0 12px; }
+    body.workspace-mode .brand-creator,
+    body.workspace-mode .clock { display: none; }
+    body.workspace-mode .top-right { gap: 7px; }
+    body.workspace-mode .window-btn.size-step,
+    body.workspace-mode .window-scale-label,
+    body.workspace-mode .window-btn[title="Fit workspace to screen"] { display: none; }
+    body.workspace-mode main.center { padding: 0 8px; }
+    body.workspace-mode #orb-wrap { --orb-size: min(58vh, 420px); }
+    body.workspace-mode .command-footer { width: calc(100% - 20px); }
+    body.workspace-mode #status-bar { display: none; }
+  }
+
 </style>
 </head>
 <body class="orb-only">

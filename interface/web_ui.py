@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import os
 import queue
+import sys
 
 from interface.desktop_ui import AlfredDesktopApp, mode_notice
 
@@ -82,8 +83,65 @@ class _CommandBackend:
             return {"kind": "error", "text": f"{type(error).__name__}: {error}"}
 
 
-_ORB_SIZE = (150, 150)
+_ORB_SIZE = (104, 104)
 _WORKSPACE_SIZE = (1360, 840)
+
+
+def _get_hwnd(window):
+    if window is None:
+        return None
+    native = getattr(window, "native", None)
+    handle = getattr(native, "Handle", None)
+    if handle is not None:
+        for attr in ("ToInt64", "ToInt32"):
+            conv = getattr(handle, attr, None)
+            if callable(conv):
+                try:
+                    return int(conv())
+                except Exception:
+                    pass
+        try:
+            return int(handle)
+        except Exception:
+            pass
+    return None
+
+
+def _apply_circular_region(window, size=_ORB_SIZE):
+    if sys.platform != "win32":
+        return
+    hwnd = _get_hwnd(window)
+    if not hwnd:
+        return
+    try:
+        import ctypes
+        import ctypes.wintypes
+
+        rect = ctypes.wintypes.RECT()
+        if ctypes.windll.user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+            width = max(1, rect.right - rect.left)
+            height = max(1, rect.bottom - rect.top)
+        else:
+            width, height = size
+        hrgn = ctypes.windll.gdi32.CreateEllipticRgn(0, 0, width, height)
+        if hrgn:
+            ctypes.windll.user32.SetWindowRgn(hwnd, hrgn, True)
+    except Exception:
+        pass
+
+
+def _clear_window_region(window):
+    if sys.platform != "win32":
+        return
+    hwnd = _get_hwnd(window)
+    if not hwnd:
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.user32.SetWindowRgn(hwnd, 0, True)
+    except Exception:
+        pass
 
 
 class Api:
@@ -108,6 +166,19 @@ class Api:
         except SystemStatsError as error:
             return {"error": str(error)}
 
+    def apply_orb_shape(self):
+        _apply_circular_region(self._window, _ORB_SIZE)
+        return {"ok": True}
+
+    def move_orb(self, dx, dy):
+        if self._window is None:
+            return {"ok": False}
+        try:
+            self._window.move(int(self._window.x + dx), int(self._window.y + dy))
+            return {"ok": True}
+        except Exception:
+            return {"ok": False}
+
     def expand_to_workspace(self):
         if self._window is None:
             return {"ok": False}
@@ -115,6 +186,7 @@ class Api:
             self._orb_pos = (self._window.x, self._window.y)
         except Exception:
             self._orb_pos = None
+        _clear_window_region(self._window)
         self._window.resize(*_WORKSPACE_SIZE)
         try:
             self._window.on_top = False
@@ -131,6 +203,7 @@ class Api:
                 self._window.move(*self._orb_pos)
             except Exception:
                 pass
+        _apply_circular_region(self._window, _ORB_SIZE)
         try:
             self._window.on_top = True
         except Exception:

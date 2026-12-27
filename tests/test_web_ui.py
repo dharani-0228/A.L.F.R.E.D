@@ -161,6 +161,10 @@ def test_api_expand_and_collapse_window():
     win = FakeWindow()
     api.set_window(win)
 
+    assert api.apply_orb_shape() == {"ok": True}
+    assert api.move_orb(15, -10) == {"ok": True}
+    assert ("move", 115, 110) in calls
+
     assert api.expand_to_workspace() == {"ok": True}
     assert ("resize", *web_ui._WORKSPACE_SIZE) in calls
     assert win.on_top is False

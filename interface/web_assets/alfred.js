@@ -271,9 +271,54 @@ async function refreshSystemHealth() {
   }
 }
 
+function setupFloatingOrb() {
+  const btn = document.getElementById("floating-orb-btn");
+  if (!btn) return;
+
+  let dragging = false;
+  let moved = false;
+  let lastX = 0;
+  let lastY = 0;
+
+  btn.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return;
+    dragging = true;
+    moved = false;
+    lastX = e.screenX;
+    lastY = e.screenY;
+  });
+
+  window.addEventListener("mousemove", (e) => {
+    if (!dragging) return;
+    const dx = e.screenX - lastX;
+    const dy = e.screenY - lastY;
+    if (!moved && Math.hypot(dx, dy) < 4) return;
+    moved = true;
+    lastX = e.screenX;
+    lastY = e.screenY;
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.move_orb) {
+      window.pywebview.api.move_orb(dx, dy);
+    }
+  });
+
+  window.addEventListener("mouseup", () => {
+    if (!dragging) return;
+    dragging = false;
+    if (!moved) {
+      expandToWorkspace();
+    }
+  });
+}
+
+setupFloatingOrb();
+
 window.addEventListener("pywebviewready", () => {
   appendMessage("SYSTEM", "ALFRED web interface ready.", "system");
-  if (!document.body.classList.contains("orb-mode")) {
+  if (document.body.classList.contains("orb-mode")) {
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.apply_orb_shape) {
+      window.pywebview.api.apply_orb_shape();
+    }
+  } else {
     refreshSystemHealth();
     healthTimer = setInterval(refreshSystemHealth, 2000);
     document.getElementById("input").focus();

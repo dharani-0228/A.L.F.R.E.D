@@ -1,7 +1,7 @@
-"""Shared command handling for ALFRED's terminal and desktop interfaces.
+"""Shared command handling for ALFRED's terminal and future interface adapters.
 
-This module deliberately contains no terminal printing or Tkinter calls. Both
-interfaces translate the same structured result into their own presentation.
+This module contains no terminal printing or graphical-widget calls. Entry
+points translate the same structured result into their own presentation.
 """
 from __future__ import annotations
 
@@ -58,9 +58,10 @@ def _handle_command_impl(
 ) -> CommandResult | None:
     """Handle a built-in ALFRED command, or return None for normal chat.
 
-    The function is shared by main.py and the desktop GUI. It performs the
-    requested feature but never prints, reads terminal input, or touches UI
-    widgets. The caller applies any returned state action on its own thread.
+    The function is used by main.py and can be reused by future interface
+    adapters. It performs the requested feature but never prints, reads
+    terminal input, or touches graphical widgets. The caller applies any
+    returned state action on its own thread.
     """
     if not isinstance(message, str) or not message.strip():
         return None

@@ -1,4 +1,4 @@
-from computer.item_discovery import find_items, parse_item_request
+from computer.item_discovery import find_items, parse_item_request, search_roots
 
 
 def test_parse_requests():
@@ -21,3 +21,24 @@ def test_duplicate_names(tmp_path):
     for name in ("one", "two"):
         (tmp_path / name / "same").mkdir(parents=True)
     assert len(find_items("same", "folder", roots=[tmp_path])) == 2
+
+
+
+def test_default_search_roots_skip_user_profile_outside_allowed_drives(tmp_path, monkeypatch):
+    monkeypatch.setattr("computer.item_discovery.Path.home", lambda: tmp_path)
+    monkeypatch.setattr(
+        "computer.item_discovery._is_on_allowed_drive",
+        lambda _path: False,
+    )
+
+    assert search_roots(include_drives=False) == []
+
+
+def test_default_search_roots_keep_allowed_user_profile(tmp_path, monkeypatch):
+    monkeypatch.setattr("computer.item_discovery.Path.home", lambda: tmp_path)
+    monkeypatch.setattr(
+        "computer.item_discovery._is_on_allowed_drive",
+        lambda _path: True,
+    )
+
+    assert search_roots(include_drives=False) == [tmp_path]

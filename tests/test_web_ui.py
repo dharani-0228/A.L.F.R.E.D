@@ -415,9 +415,10 @@ def test_launch_creates_window_and_starts(monkeypatch):
     assert calls["create_window"][2]["frameless"] is True
     assert calls["create_window"][2]["min_size"] == (190, 190)
     assert calls["create_window"][2]["on_top"] is True
-    assert calls["create_window"][2]["transparent"] is True
+    assert calls["create_window"][2]["transparent"] is (web_ui.os.name == "nt")
     assert calls["create_window"][2]["shadow"] is False
     assert isinstance(web_ui._APP_WINDOW, FakeWindow)
     assert not hasattr(calls["create_window"][2]["js_api"], "window")
     assert calls["started"] is True
-    assert calls["start_kwargs"] == {"gui": "edgechromium"}
+    expected_start_kwargs = {"gui": "edgechromium"} if web_ui.os.name == "nt" else {}
+    assert calls["start_kwargs"] == expected_start_kwargs

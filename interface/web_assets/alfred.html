@@ -634,6 +634,31 @@
     body.workspace-mode #status-bar { display: none; }
   }
 
+
+  /* Compact system monitor in the left rail; keep the existing workspace design. */
+  .mini-monitor { flex: 0 0 auto; padding-bottom: 10px; }
+  .mini-monitor .panel-head { padding: 10px 11px 8px; font-size: 9px; }
+  .mini-metric { padding: 9px 11px 2px; }
+  .mini-metric > div:first-child { display:flex; justify-content:space-between; align-items:center; font:9px var(--mono); color:var(--muted); }
+  .mini-metric b { color:var(--cyan); font:600 11px var(--mono); }
+  .mini-track { height:5px; margin-top:6px; overflow:hidden; border-radius:5px; background:rgba(63,111,145,.25); }
+  .mini-track i { display:block; width:0; height:100%; border-radius:5px; background:linear-gradient(90deg,#1478c5,var(--cyan)); box-shadow:0 0 8px rgba(85,217,255,.35); transition:width .5s ease; }
+  .mini-foot { padding:8px 11px 0; color:var(--dim); font:8px var(--mono); letter-spacing:.5px; }
+  body.workspace-mode #app { grid-template-columns: 178px minmax(0,1fr); }
+  body.workspace-mode .left-column { display:flex !important; grid-column:1; grid-row:2; padding:14px 9px 12px 12px; gap:10px; border-right:1px solid rgba(64,162,220,.18); background:rgba(3,15,28,.45); }
+  body.workspace-mode .right-column { display:none !important; }
+  body.workspace-mode main.center { grid-column:2; }
+  body.workspace-mode .topbar { grid-column:1 / 3; }
+  body.workspace-mode .command-footer { grid-column:1 / 3; }
+  body.workspace-mode .window-btn { min-width:30px; }
+  @media (max-width:760px) {
+    body.workspace-mode #app { grid-template-columns:132px minmax(0,1fr); }
+    body.workspace-mode .left-column { padding:8px 5px; }
+    body.workspace-mode .service-line { font-size:8px; }
+    body.workspace-mode .mini-metric { padding-left:7px; padding-right:7px; }
+    body.workspace-mode .mini-monitor .panel-head { padding-left:7px; padding-right:7px; }
+  }
+
 </style>
 </head>
 <body class="orb-only">
@@ -658,6 +683,8 @@
         <button class="window-btn size-step" onclick="adjustWindowScale(-0.1)" title="Make workspace smaller">−</button>
         <span class="window-scale-label" id="window-scale-label">100%</span>
         <button class="window-btn size-step" onclick="adjustWindowScale(0.1)" title="Make workspace larger">+</button>
+        <button class="window-btn" onclick="toggleFullscreen()" title="Toggle full screen">FULL</button>
+        <button class="window-btn" onclick="minimizeWindow()" title="Minimize ALFRED">MIN</button>
         <button class="window-btn" onclick="fitWorkspace()" title="Fit workspace to screen">FIT</button>
         <button class="window-btn close" onclick="closeAlfred()" title="Exit ALFRED">×</button>
       </div>
@@ -666,6 +693,12 @@
   </header>
 
   <aside class="left-column">
+    <section class="panel mini-monitor">
+      <div class="panel-head"><span>SYSTEM LOAD</span><span class="meta">LIVE</span></div>
+      <div class="mini-metric"><div><span>CPU</span><b id="mini-cpu-value">--%</b></div><div class="mini-track"><i id="mini-cpu-bar"></i></div></div>
+      <div class="mini-metric"><div><span>RAM</span><b id="mini-ram-value">--%</b></div><div class="mini-track"><i id="mini-ram-bar"></i></div></div>
+      <div class="mini-foot" id="mini-ram-detail">SYSTEM TELEMETRY</div>
+    </section>
     <section class="panel service-panel">
       <div class="panel-head"><span>CORE SERVICES</span><span class="meta">LIVE</span></div>
       <div class="service-list">

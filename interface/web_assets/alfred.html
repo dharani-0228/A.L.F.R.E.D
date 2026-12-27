@@ -2,262 +2,853 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>ALFRED</title>
 <style>
   :root {
-    --bg: #060a10;
-    --panel: #0c141d;
-    --panel-light: #121d29;
-    --border: #1d2d3d;
-    --text: #e8f3fb;
-    --muted: #7892a6;
+    --bg: #050a12;
+    --bg-radial: radial-gradient(circle at 22% 18%, rgba(36, 118, 210, 0.16), transparent 48%),
+                 radial-gradient(circle at 82% 80%, rgba(28, 102, 184, 0.12), transparent 52%);
+    --panel: rgba(10, 19, 32, 0.78);
+    --panel-strong: rgba(13, 25, 42, 0.9);
+    --panel-light: rgba(20, 38, 62, 0.72);
+    --border: rgba(63, 169, 255, 0.16);
+    --border-strong: rgba(63, 169, 255, 0.34);
+    --text: #e9f4fc;
+    --muted: #7f9bb2;
     --accent: #3fa9ff;
-    --accent-dim: #184a73;
+    --accent-bright: #75c6ff;
+    --accent-dim: rgba(63, 169, 255, 0.22);
     --danger: #ff6b6b;
-    --danger-dim: #5a2a20;
-    --mono: "Consolas", "SFMono-Regular", monospace;
+    --danger-dim: rgba(255, 107, 107, 0.22);
+    --mono: "Consolas", "SFMono-Regular", ui-monospace, monospace;
+    --sans: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
   }
+
   * { box-sizing: border-box; }
+
   html, body {
-    margin: 0; padding: 0; height: 100%;
-    background: var(--bg); color: var(--text);
-    font-family: "Segoe UI", -apple-system, sans-serif;
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--bg);
+    background-image: var(--bg-radial);
+    color: var(--text);
+    font-family: var(--sans);
     overflow: hidden;
   }
-  #app { display: grid; grid-template-columns: 220px 1fr 240px; grid-template-rows: 64px 1fr 64px; height: 100vh; }
 
+  /* Subtle HUD grid backdrop */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(rgba(63, 169, 255, 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(63, 169, 255, 0.03) 1px, transparent 1px);
+    background-size: 36px 36px;
+    z-index: 0;
+  }
+
+  #app {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    grid-template-rows: 56px 1fr 34px;
+    height: 100vh;
+    transition: grid-template-columns 0.22s ease;
+  }
+
+  #app.sidebar-collapsed {
+    grid-template-columns: 0px 1fr;
+  }
+
+  /* ---- Header ---- */
   header {
-    grid-column: 1 / 4; grid-row: 1;
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 0 20px; border-bottom: 1px solid var(--border); background: var(--panel);
+    grid-column: 1 / 3;
+    grid-row: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 18px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel-strong);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
   }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: 1px; }
+
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--panel-light);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    cursor: pointer;
+    font-size: 14px;
+    transition: border-color 0.15s, background 0.15s, color 0.15s;
+  }
+
+  .icon-btn:hover {
+    border-color: var(--border-strong);
+    color: var(--accent-bright);
+    background: rgba(63, 169, 255, 0.12);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 600;
+    font-size: 14px;
+    letter-spacing: 2px;
+  }
+
   .brand-ring {
-    width: 28px; height: 28px; border-radius: 50%;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
     border: 2px solid var(--accent);
-    box-shadow: 0 0 10px var(--accent), inset 0 0 6px var(--accent);
+    box-shadow: 0 0 10px rgba(63, 169, 255, 0.7), inset 0 0 6px rgba(63, 169, 255, 0.6);
   }
+
+  .header-center {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .mode-switch {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 999px;
+    background: rgba(5, 10, 18, 0.7);
+    border: 1px solid var(--border);
+    gap: 2px;
+  }
+
+  .mode-btn {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 1px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+  }
+
+  .mode-btn:hover {
+    color: var(--text);
+  }
+
+  .mode-btn.active {
+    background: rgba(63, 169, 255, 0.2);
+    color: var(--accent-bright);
+    box-shadow: inset 0 0 0 1px var(--border-strong);
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
   .status-pill {
-    font-family: var(--mono); font-size: 11px; color: var(--accent);
-    border: 1px solid var(--accent-dim); border-radius: 999px; padding: 4px 12px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.8px;
+    color: var(--accent-bright);
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    padding: 4px 11px;
+    background: rgba(63, 169, 255, 0.09);
+  }
+
+  .ghost-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.8px;
+    padding: 5px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: border-color 0.15s, color 0.15s, background 0.15s;
+  }
+
+  .ghost-btn:hover {
+    color: var(--text);
+    border-color: var(--border-strong);
     background: rgba(63, 169, 255, 0.08);
   }
-  #clock { font-family: var(--mono); color: var(--muted); font-size: 12px; }
 
+  #clock {
+    font-family: var(--mono);
+    color: var(--muted);
+    font-size: 11.5px;
+    min-width: 74px;
+    text-align: right;
+  }
+
+  /* ---- Left Sidebar ---- */
   aside.left {
-    grid-column: 1; grid-row: 2; border-right: 1px solid var(--border);
-    background: var(--panel); padding: 16px; overflow-y: auto;
+    grid-column: 1;
+    grid-row: 2;
+    border-right: 1px solid var(--border);
+    background: var(--panel);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    padding: 14px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    transition: opacity 0.18s ease, padding 0.22s ease;
   }
-  .section-label { font-size: 10px; letter-spacing: 2px; color: var(--muted); margin: 18px 0 10px; }
-  .nav-btn {
-    display: block; width: 100%; text-align: left; background: transparent; border: none;
-    color: var(--text); font-size: 12px; padding: 9px 10px; border-radius: 6px; cursor: pointer;
-    margin-bottom: 2px; transition: background .15s;
+
+  #app.sidebar-collapsed aside.left {
+    opacity: 0;
+    padding: 0;
+    border-right: none;
+    pointer-events: none;
   }
-  .nav-btn:hover { background: var(--panel-light); }
 
-  .gauge-row { display: flex; justify-content: space-between; gap: 8px; }
-  .gauge { text-align: center; }
-  .gauge svg { width: 56px; height: 56px; }
-  .gauge-ring-bg { fill: none; stroke: var(--border); stroke-width: 5; }
-  .gauge-ring { fill: none; stroke: var(--accent); stroke-width: 5; stroke-linecap: round;
-    transition: stroke-dashoffset .6s ease, stroke .4s; filter: drop-shadow(0 0 4px var(--accent)); }
-  .gauge-val { font-family: var(--mono); font-size: 11px; fill: var(--text); }
-  .gauge-label { font-size: 9px; color: var(--muted); letter-spacing: 1px; margin-top: 2px; }
-  #health-status { font-size: 10px; color: var(--muted); margin-top: 10px; }
+  .glass-card {
+    background: rgba(12, 24, 40, 0.65);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    box-shadow: inset 0 1px 0 rgba(160, 215, 255, 0.05);
+  }
 
-  main.center { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; align-items: center; padding: 10px 24px; overflow: hidden; }
+  .orb-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px 10px 10px;
+    background: linear-gradient(180deg, rgba(16, 34, 58, 0.72), rgba(9, 18, 30, 0.78));
+  }
 
-  #orb-wrap { position: relative; width: 220px; height: 220px; margin: 10px 0 6px; flex-shrink: 0; }
-  #orb-wrap svg { width: 100%; height: 100%; overflow: visible; }
+  #orb-wrap {
+    position: relative;
+    width: 136px;
+    height: 136px;
+    flex-shrink: 0;
+  }
+
+  #orb-wrap svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
   #orb-wrap .floor-glow {
-    fill: var(--accent); opacity: .18; filter: blur(18px);
+    fill: var(--accent);
+    opacity: 0.18;
+    filter: blur(18px);
     transition: fill 1s ease;
   }
 
-  /* Dotted halo ring - always present, most prominent at idle */
   .halo-ring {
-    fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 2 7;
-    opacity: .4; transform-origin: 110px 110px; animation: halo-spin 40s linear infinite;
-    transition: opacity .6s ease, stroke 1s ease;
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 1.5;
+    stroke-dasharray: 2 7;
+    opacity: 0.4;
+    transform-origin: 110px 110px;
+    animation: halo-spin 40s linear infinite;
+    transition: opacity 0.6s ease, stroke 1s ease;
   }
   @keyframes halo-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
-  /* Orbiting intersecting rings - prominent during "thinking" */
   .orbit {
-    fill: none; stroke: var(--accent); stroke-width: 1.6; opacity: 0;
-    transform-origin: 110px 110px; transition: opacity .5s ease, stroke 1s ease;
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 1.8;
+    opacity: 0;
+    transform-origin: 110px 110px;
+    transition: opacity 0.5s ease, stroke 1s ease;
   }
   .orbit-a { animation: orbit-spin 3.2s linear infinite; }
   .orbit-b { animation: orbit-spin-rev 4.6s linear infinite; }
   @keyframes orbit-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
   @keyframes orbit-spin-rev { from { transform: rotate(360deg) rotate(90deg); } to { transform: rotate(0deg) rotate(90deg); } }
 
-  /* Expanding concentric pulse rings - prominent during "responding" */
   .pulse-ring {
-    fill: none; stroke: var(--accent); stroke-width: 2; opacity: 0;
-    transform-origin: 110px 110px; transition: stroke 1s ease;
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 2;
+    opacity: 0;
+    transform-origin: 110px 110px;
+    transition: stroke 1s ease;
   }
 
-  .core-glow { filter: blur(16px); opacity: .7; transition: opacity .6s ease; }
-  .core-sphere, .core-glow { transition: r .6s ease; }
-  .core-highlight { fill: #ffffff; opacity: .55; filter: blur(1.5px); }
+  .core-glow { filter: blur(16px); opacity: 0.7; transition: opacity 0.6s ease; }
+  .core-sphere, .core-glow { transition: r 0.6s ease; }
+  .core-highlight { fill: #ffffff; opacity: 0.55; filter: blur(1.5px); }
 
-  @keyframes soft-pulse { 0%, 100% { opacity: .6; transform: scale(1); } 50% { opacity: 1; transform: scale(1.04); } }
-  @keyframes fast-pulse { 0%, 100% { opacity: .7; transform: scale(1); } 50% { opacity: 1; transform: scale(1.1); } }
-  @keyframes expand-fade {
-    0% { r: 46; opacity: .85; }
-    100% { r: 100; opacity: 0; }
-  }
-  @keyframes alert-shake {
-    0%, 100% { transform: translateX(0); } 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); }
-  }
+  @keyframes soft-pulse { 0%, 100% { opacity: 0.65; transform: scale(1); } 50% { opacity: 1; transform: scale(1.04); } }
+  @keyframes fast-pulse { 0%, 100% { opacity: 0.75; transform: scale(1); } 50% { opacity: 1; transform: scale(1.1); } }
+  @keyframes expand-fade { 0% { r: 46; opacity: 0.85; } 100% { r: 100; opacity: 0; } }
+  @keyframes alert-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
 
-  /* ---- Idle: calm sphere, slow pulse, dotted halo ---- */
   #orb-wrap.idle .core-sphere, #orb-wrap.idle .core-glow { r: 42; }
   #orb-wrap.idle .core-sphere { animation: soft-pulse 4s ease-in-out infinite; transform-origin: 110px 110px; }
-  #orb-wrap.idle .halo-ring { opacity: .55; }
+  #orb-wrap.idle .halo-ring { opacity: 0.55; }
 
-  /* ---- Thinking: core shrinks slightly, orbiting rings cross over it, rotate fast ---- */
   #orb-wrap.thinking .core-sphere, #orb-wrap.thinking .core-glow { r: 34; }
   #orb-wrap.thinking .core-sphere { animation: fast-pulse 1s ease-in-out infinite; transform-origin: 110px 110px; }
-  #orb-wrap.thinking .orbit { opacity: .85; }
+  #orb-wrap.thinking .orbit { opacity: 0.85; }
   #orb-wrap.thinking .orbit-a { animation-duration: 1.4s; }
   #orb-wrap.thinking .orbit-b { animation-duration: 2s; }
-  #orb-wrap.thinking .halo-ring { opacity: .25; }
+  #orb-wrap.thinking .halo-ring { opacity: 0.25; }
 
-  /* ---- Responding: brighter, bigger core with rings expanding outward ---- */
   #orb-wrap.responding .core-sphere, #orb-wrap.responding .core-glow { r: 54; }
   #orb-wrap.responding .core-glow { opacity: 1; }
   #orb-wrap.responding .pulse-ring { animation: expand-fade 1.4s ease-out infinite; }
-  #orb-wrap.responding .pulse-ring.pulse-2 { animation-delay: .7s; }
-  #orb-wrap.responding .halo-ring { opacity: .5; }
+  #orb-wrap.responding .pulse-ring.pulse-2 { animation-delay: 0.7s; }
+  #orb-wrap.responding .halo-ring { opacity: 0.5; }
 
-  /* ---- Alert: amber core + warning rings ---- */
   #orb-wrap.alert .core-sphere, #orb-wrap.alert .core-glow { fill: url(#sphereGradientAmber) !important; r: 44; }
   #orb-wrap.alert .floor-glow { fill: var(--danger); }
   #orb-wrap.alert .halo-ring, #orb-wrap.alert .orbit, #orb-wrap.alert .pulse-ring { stroke: var(--danger) !important; }
-  #orb-wrap.alert .halo-ring { opacity: .7; animation: halo-spin 6s linear infinite; }
-  #orb-wrap.alert .pulse-ring { animation: expand-fade 1s ease-out infinite; opacity: .9; }
-  #orb-wrap.alert .pulse-ring.pulse-2 { animation-delay: .5s; }
-  #orb-wrap.alert svg { animation: alert-shake .3s ease-in-out 2; }
+  #orb-wrap.alert .halo-ring { opacity: 0.7; animation: halo-spin 6s linear infinite; }
+  #orb-wrap.alert .pulse-ring { animation: expand-fade 1s ease-out infinite; opacity: 0.9; }
+  #orb-wrap.alert .pulse-ring.pulse-2 { animation-delay: 0.5s; }
+  #orb-wrap.alert svg { animation: alert-shake 0.3s ease-in-out 2; }
 
-  #orb-label { font-family: var(--mono); font-size: 10px; letter-spacing: 3px; color: var(--muted); margin-bottom: 8px; }
+  #orb-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: var(--accent-bright);
+    margin-top: 4px;
+  }
+
+  .section-label {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    letter-spacing: 1.8px;
+    color: var(--muted);
+    margin: 0 0 8px;
+  }
+
+  .nav-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .nav-btn {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--text);
+    font-size: 12.5px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, transform 0.1s;
+  }
+
+  .nav-btn .nav-icon {
+    color: var(--accent);
+    font-size: 13px;
+    width: 16px;
+    text-align: center;
+  }
+
+  .nav-btn:hover {
+    background: var(--panel-light);
+    border-color: var(--border);
+  }
+
+  .nav-btn:active {
+    transform: translateY(1px);
+  }
+
+  .gauge-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .gauge { text-align: center; flex: 1; }
+  .gauge svg { width: 54px; height: 54px; }
+  .gauge-ring-bg { fill: none; stroke: rgba(63, 169, 255, 0.12); stroke-width: 5; }
+  .gauge-ring {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 5;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.6s ease, stroke 0.4s;
+    filter: drop-shadow(0 0 4px rgba(63, 169, 255, 0.65));
+  }
+  .gauge-val { font-family: var(--mono); font-size: 10.5px; fill: var(--text); }
+  .gauge-label { font-family: var(--mono); font-size: 9px; color: var(--muted); letter-spacing: 1px; margin-top: 2px; }
+
+  #health-status {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    margin-top: 8px;
+    text-align: center;
+  }
+
+  .activity-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+
+  .activity-count {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--accent-bright);
+    background: rgba(63, 169, 255, 0.12);
+    border: 1px solid var(--border);
+    padding: 2px 7px;
+    border-radius: 999px;
+  }
+
+  #activity-log {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    max-height: 112px;
+    overflow-y: auto;
+  }
+
+  .log-line {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ---- Main Full-Height Chat Workspace ---- */
+  main.center {
+    grid-column: 2;
+    grid-row: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0 28px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .workspace-shell {
+    width: 100%;
+    max-width: 880px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
 
   #transcript {
-    flex: 1; width: 100%; max-width: 760px; overflow-y: auto; padding: 10px 4px;
-    font-size: 13px; line-height: 1.5;
+    flex: 1;
+    width: 100%;
+    overflow-y: auto;
+    padding: 20px 6px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    scroll-behavior: smooth;
   }
-  .msg { margin-bottom: 10px; }
-  .msg .who { font-family: var(--mono); font-size: 10px; letter-spacing: 1px; margin-right: 8px; }
-  .msg.user .who { color: var(--muted); }
-  .msg.assistant .who { color: var(--accent); }
-  .msg.system .who { color: var(--muted); font-style: italic; }
-  .msg .body { white-space: pre-wrap; }
+
+  /* Empty welcome hero inside full-height workspace */
+  .welcome-banner {
+    margin: auto 0;
+    padding: 28px 26px;
+    border-radius: 16px;
+    background: rgba(11, 22, 38, 0.72);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    text-align: center;
+  }
+
+  .welcome-banner h1 {
+    margin: 0 0 8px;
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    color: var(--text);
+  }
+
+  .welcome-banner p {
+    margin: 0 0 18px;
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  .chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .chip {
+    background: rgba(63, 169, 255, 0.08);
+    border: 1px solid var(--border);
+    color: var(--accent-bright);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, transform 0.1s;
+  }
+
+  .chip:hover {
+    background: rgba(63, 169, 255, 0.18);
+    border-color: var(--border-strong);
+    transform: translateY(-1px);
+  }
+
+  /* Chat message bubbles */
+  .msg {
+    display: flex;
+    flex-direction: column;
+    max-width: 82%;
+    animation: msg-in 0.16s ease-out;
+  }
+
+  @keyframes msg-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .msg.user {
+    align-self: flex-end;
+    align-items: flex-end;
+  }
+
+  .msg.assistant {
+    align-self: flex-start;
+    align-items: flex-start;
+  }
+
+  .msg.system {
+    align-self: center;
+    align-items: center;
+    max-width: 90%;
+  }
+
+  .msg-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 1px;
+    color: var(--muted);
+  }
+
+  .msg.assistant .msg-meta .who { color: var(--accent-bright); }
+  .msg.user .msg-meta .who { color: var(--muted); }
+
+  .msg .body {
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-size: 13.5px;
+    line-height: 1.55;
+    padding: 11px 15px;
+    border-radius: 12px;
+  }
+
+  .msg.user .body {
+    background: rgba(63, 169, 255, 0.16);
+    border: 1px solid var(--border-strong);
+    border-bottom-right-radius: 4px;
+    color: var(--text);
+  }
+
+  .msg.assistant .body {
+    background: var(--panel-strong);
+    border: 1px solid var(--border);
+    border-left: 2px solid var(--accent);
+    border-bottom-left-radius: 4px;
+    color: var(--text);
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22);
+  }
+
+  .msg.system .body {
+    background: rgba(63, 169, 255, 0.06);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 6px 12px;
+    border-radius: 999px;
+  }
+
+  .msg.error .body {
+    background: var(--danger-dim);
+    border-color: rgba(255, 107, 107, 0.45);
+    color: #ffd6d6;
+  }
+
+  .typing-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: var(--panel-strong);
+    border: 1px solid var(--border);
+    align-self: flex-start;
+  }
+
+  .typing-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: typing-bounce 1.2s infinite ease-in-out;
+  }
+  .typing-dot:nth-child(2) { animation-delay: 0.15s; }
+  .typing-dot:nth-child(3) { animation-delay: 0.3s; }
+
+  @keyframes typing-bounce {
+    0%, 80%, 100% { opacity: 0.3; transform: scale(0.85); }
+    40% { opacity: 1; transform: scale(1.1); }
+  }
+
+  /* ---- Composer ---- */
+  #composer-wrap {
+    padding: 10px 0 18px;
+  }
 
   #composer {
-    width: 100%; max-width: 760px; display: flex; gap: 8px; padding: 10px 0 16px;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px 6px 14px;
+    background: var(--panel-strong);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    transition: border-color 0.15s, box-shadow 0.15s;
   }
+
+  #composer:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent-dim), 0 0 18px rgba(63, 169, 255, 0.12);
+  }
+
+  .prompt-chevron {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--accent);
+    user-select: none;
+  }
+
   #composer input {
-    flex: 1; background: var(--panel-light); border: 1px solid var(--border); border-radius: 8px;
-    color: var(--text); padding: 11px 14px; font-size: 13px; outline: none;
+    flex: 1;
+    background: transparent;
+    border: none;
+    color: var(--text);
+    padding: 8px 4px;
+    font-size: 13.5px;
+    outline: none;
   }
-  #composer input:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-dim); }
+
+  #composer input::placeholder {
+    color: var(--muted);
+  }
+
   #composer button {
-    background: var(--accent); border: none; color: #04121f; font-weight: 700; letter-spacing: .5px;
-    border-radius: 8px; padding: 0 20px; cursor: pointer; font-size: 12px;
+    background: linear-gradient(135deg, #54b8ff, #2689e6);
+    border: none;
+    color: #03111f;
+    font-family: var(--mono);
+    font-weight: 700;
+    letter-spacing: 1px;
+    border-radius: 8px;
+    padding: 9px 18px;
+    cursor: pointer;
+    font-size: 11.5px;
+    transition: filter 0.15s, opacity 0.15s;
   }
-  #composer button:disabled { opacity: .5; cursor: default; }
 
-  aside.right { grid-column: 3; grid-row: 2; border-left: 1px solid var(--border); background: var(--bg); padding: 18px 16px; overflow-y: auto; }
-  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
-  .card .title { font-size: 10px; letter-spacing: 1px; color: var(--muted); margin-bottom: 6px; }
-  .card .value { font-size: 20px; font-weight: 700; }
-  .card .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
-  .log-line { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-bottom: 5px; }
+  #composer button:hover:not(:disabled) {
+    filter: brightness(1.1);
+  }
 
+  #composer button:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  /* ---- Footer ---- */
   footer {
-    grid-column: 1 / 4; grid-row: 3; border-top: 1px solid var(--border); background: var(--panel);
-    display: flex; align-items: center; padding: 0 20px; font-family: var(--mono); font-size: 11px; color: var(--muted);
+    grid-column: 1 / 3;
+    grid-row: 3;
+    border-top: 1px solid var(--border);
+    background: var(--panel-strong);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 18px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--muted);
   }
+
+  /* Scrollbars */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(63, 169, 255, 0.2); border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(63, 169, 255, 0.35); }
 </style>
 </head>
 <body>
 <div id="app">
   <header>
-    <div class="brand"><div class="brand-ring"></div> ALFRED</div>
-    <div class="status-pill" id="mode-pill">AUTO · READY</div>
-    <div id="clock">--:--:--</div>
+    <div class="header-left">
+      <button class="icon-btn" id="sidebar-toggle" onclick="toggleSidebar()" title="Toggle sidebar">☰</button>
+      <div class="brand"><div class="brand-ring"></div> ALFRED</div>
+    </div>
+
+    <div class="header-center">
+      <div class="mode-switch" role="group" aria-label="AI Mode">
+        <button class="mode-btn active" data-mode="auto" onclick="switchMode('auto')">AUTO</button>
+        <button class="mode-btn" data-mode="local" onclick="switchMode('local')">LOCAL</button>
+        <button class="mode-btn" data-mode="cloud" onclick="switchMode('cloud')">CLOUD</button>
+      </div>
+    </div>
+
+    <div class="header-right">
+      <button class="ghost-btn" onclick="clearChat()" title="Clear conversation">NEW CHAT</button>
+      <div class="status-pill" id="mode-pill">AUTO · READY</div>
+      <div id="clock">--:--:--</div>
+    </div>
   </header>
 
   <aside class="left">
-    <div class="section-label">WORKSPACE</div>
-    <button class="nav-btn" onclick="quickAction('understand screen')">◧ Understand screen</button>
-    <button class="nav-btn" onclick="quickAction('memories')">◔ Recent memories</button>
-    <button class="nav-btn" onclick="prefill('open ')">↗ Open application</button>
-    <button class="nav-btn" onclick="prefill('find file ')">⌕ Find a file</button>
-    <button class="nav-btn" onclick="quickAction('list windows')">▦ Installed apps</button>
-
-    <div class="section-label">SYSTEM HEALTH</div>
-    <div class="gauge-row">
-      <div class="gauge"><svg viewBox="0 0 56 56"><circle class="gauge-ring-bg" cx="28" cy="28" r="23"/><circle id="gauge-cpu" class="gauge-ring" cx="28" cy="28" r="23" stroke-dasharray="144.5" stroke-dashoffset="144.5" transform="rotate(-90 28 28)"/><text class="gauge-val" x="28" y="32" text-anchor="middle">--</text></svg><div class="gauge-label">CPU</div></div>
-      <div class="gauge"><svg viewBox="0 0 56 56"><circle class="gauge-ring-bg" cx="28" cy="28" r="23"/><circle id="gauge-ram" class="gauge-ring" cx="28" cy="28" r="23" stroke-dasharray="144.5" stroke-dashoffset="144.5" transform="rotate(-90 28 28)"/><text class="gauge-val" x="28" y="32" text-anchor="middle">--</text></svg><div class="gauge-label">RAM</div></div>
-      <div class="gauge"><svg viewBox="0 0 56 56"><circle class="gauge-ring-bg" cx="28" cy="28" r="23"/><circle id="gauge-disk" class="gauge-ring" cx="28" cy="28" r="23" stroke-dasharray="144.5" stroke-dashoffset="144.5" transform="rotate(-90 28 28)"/><text class="gauge-val" x="28" y="32" text-anchor="middle">--</text></svg><div class="gauge-label">DISK</div></div>
+    <div class="glass-card orb-card">
+      <div id="orb-wrap" class="idle">
+        <svg viewBox="0 0 220 220">
+          <defs>
+            <radialGradient id="sphereGradientBlue" cx="38%" cy="32%" r="70%">
+              <stop offset="0%" stop-color="#cdeeff"/>
+              <stop offset="35%" stop-color="#5fc1ff"/>
+              <stop offset="75%" stop-color="#1f6fb8"/>
+              <stop offset="100%" stop-color="#0c3454"/>
+            </radialGradient>
+            <radialGradient id="sphereGradientAmber" cx="38%" cy="32%" r="70%">
+              <stop offset="0%" stop-color="#fff3d6"/>
+              <stop offset="35%" stop-color="#ffc764"/>
+              <stop offset="75%" stop-color="#e2812a"/>
+              <stop offset="100%" stop-color="#5a2a10"/>
+            </radialGradient>
+          </defs>
+          <ellipse class="floor-glow" cx="110" cy="178" rx="60" ry="10"/>
+          <circle class="halo-ring" cx="110" cy="110" r="96"/>
+          <ellipse class="orbit orbit-a" cx="110" cy="110" rx="92" ry="36"/>
+          <ellipse class="orbit orbit-b" cx="110" cy="110" rx="36" ry="92"/>
+          <circle class="pulse-ring pulse-1" cx="110" cy="110" r="46"/>
+          <circle class="pulse-ring pulse-2" cx="110" cy="110" r="46"/>
+          <circle class="core-sphere core-glow" cx="110" cy="110" r="42" fill="url(#sphereGradientBlue)"/>
+          <circle class="core-sphere" cx="110" cy="110" r="42" fill="url(#sphereGradientBlue)"/>
+          <ellipse class="core-highlight" cx="96" cy="92" rx="14" ry="9"/>
+        </svg>
+      </div>
+      <div id="orb-label">READY</div>
     </div>
-    <div id="health-status">reading system health…</div>
+
+    <div class="glass-card">
+      <div class="section-label">WORKSPACE</div>
+      <div class="nav-list">
+        <button class="nav-btn" onclick="quickAction('understand screen')"><span class="nav-icon">◧</span> Understand screen</button>
+        <button class="nav-btn" onclick="quickAction('memories')"><span class="nav-icon">◔</span> Recent memories</button>
+        <button class="nav-btn" onclick="prefill('open ')"><span class="nav-icon">↗</span> Open application</button>
+        <button class="nav-btn" onclick="prefill('find file ')"><span class="nav-icon">⌕</span> Find a file</button>
+        <button class="nav-btn" onclick="quickAction('list windows')"><span class="nav-icon">▦</span> Active windows</button>
+      </div>
+    </div>
+
+    <div class="glass-card">
+      <div class="section-label">SYSTEM HEALTH</div>
+      <div class="gauge-row">
+        <div class="gauge"><svg viewBox="0 0 56 56"><circle class="gauge-ring-bg" cx="28" cy="28" r="23"/><circle id="gauge-cpu" class="gauge-ring" cx="28" cy="28" r="23" stroke-dasharray="144.5" stroke-dashoffset="144.5" transform="rotate(-90 28 28)"/><text class="gauge-val" x="28" y="32" text-anchor="middle">--</text></svg><div class="gauge-label">CPU</div></div>
+        <div class="gauge"><svg viewBox="0 0 56 56"><circle class="gauge-ring-bg" cx="28" cy="28" r="23"/><circle id="gauge-ram" class="gauge-ring" cx="28" cy="28" r="23" stroke-dasharray="144.5" stroke-dashoffset="144.5" transform="rotate(-90 28 28)"/><text class="gauge-val" x="28" y="32" text-anchor="middle">--</text></svg><div class="gauge-label">RAM</div></div>
+        <div class="gauge"><svg viewBox="0 0 56 56"><circle class="gauge-ring-bg" cx="28" cy="28" r="23"/><circle id="gauge-disk" class="gauge-ring" cx="28" cy="28" r="23" stroke-dasharray="144.5" stroke-dashoffset="144.5" transform="rotate(-90 28 28)"/><text class="gauge-val" x="28" y="32" text-anchor="middle">--</text></svg><div class="gauge-label">DISK</div></div>
+      </div>
+      <div id="health-status">reading system health…</div>
+    </div>
+
+    <div class="glass-card">
+      <div class="activity-header">
+        <div class="section-label" style="margin:0;">SESSION LOG</div>
+        <span class="activity-count" id="session-count">0</span>
+      </div>
+      <div id="activity-log">
+        <div class="log-line">Waiting for commands…</div>
+      </div>
+    </div>
   </aside>
 
   <main class="center">
-    <div id="orb-label">READY</div>
-    <div id="orb-wrap" class="idle">
-      <svg viewBox="0 0 220 220">
-        <defs>
-          <radialGradient id="sphereGradientBlue" cx="38%" cy="32%" r="70%">
-            <stop offset="0%" stop-color="#cdeeff"/>
-            <stop offset="35%" stop-color="#5fc1ff"/>
-            <stop offset="75%" stop-color="#1f6fb8"/>
-            <stop offset="100%" stop-color="#0c3454"/>
-          </radialGradient>
-          <radialGradient id="sphereGradientAmber" cx="38%" cy="32%" r="70%">
-            <stop offset="0%" stop-color="#fff3d6"/>
-            <stop offset="35%" stop-color="#ffc764"/>
-            <stop offset="75%" stop-color="#e2812a"/>
-            <stop offset="100%" stop-color="#5a2a10"/>
-          </radialGradient>
-        </defs>
-        <ellipse class="floor-glow" cx="110" cy="178" rx="60" ry="10"/>
-        <circle class="halo-ring" cx="110" cy="110" r="96"/>
-        <ellipse class="orbit orbit-a" cx="110" cy="110" rx="92" ry="36"/>
-        <ellipse class="orbit orbit-b" cx="110" cy="110" rx="36" ry="92"/>
-        <circle class="pulse-ring pulse-1" cx="110" cy="110" r="46"/>
-        <circle class="pulse-ring pulse-2" cx="110" cy="110" r="46"/>
-        <circle class="core-sphere core-glow" cx="110" cy="110" r="42" fill="url(#sphereGradientBlue)"/>
-        <circle class="core-sphere" cx="110" cy="110" r="42" fill="url(#sphereGradientBlue)"/>
-        <ellipse class="core-highlight" cx="96" cy="92" rx="14" ry="9"/>
-      </svg>
-    </div>
+    <div class="workspace-shell">
+      <div id="transcript">
+        <div class="welcome-banner" id="welcome-banner">
+          <h1>ALFRED Workspace</h1>
+          <p>Hybrid local &amp; cloud assistant. Ask a question, inspect your screen, search files, or manage memories.</p>
+          <div class="chip-row">
+            <button class="chip" onclick="quickAction('understand screen')">understand screen</button>
+            <button class="chip" onclick="quickAction('memories')">memories</button>
+            <button class="chip" onclick="quickAction('list windows')">list windows</button>
+            <button class="chip" onclick="prefill('remember: ')">remember: …</button>
+          </div>
+        </div>
+      </div>
 
-    <div id="transcript"></div>
-    <div id="composer">
-      <input id="input" type="text" placeholder="Ask ALFRED anything…" autocomplete="off" />
-      <button id="send-btn" onclick="sendMessage()">SEND</button>
+      <div id="composer-wrap">
+        <div id="composer">
+          <span class="prompt-chevron">&gt;&gt;</span>
+          <input id="input" type="text" placeholder="Ask ALFRED anything…" autocomplete="off" />
+          <button id="send-btn" onclick="sendMessage()">SEND</button>
+        </div>
+      </div>
     </div>
   </main>
 
-  <aside class="right">
-    <div class="card"><div class="title">SESSION ACTIVITY</div><div class="value">433</div><div class="sub">▲ actions today</div></div>
-    <div class="card"><div class="title">FILES INDEXED</div><div class="value">1,284</div><div class="sub">across 6 folders</div></div>
-    <div class="card">
-      <div class="title">TODAY</div>
-      <div class="log-line">09:40  Screen inspected</div>
-      <div class="log-line">09:41  File search · resume</div>
-      <div class="log-line">09:44  Opened VS Code</div>
-      <div class="log-line">09:52  Memory saved · 1</div>
-      <div class="log-line">10:08  Mode switched · auto</div>
-    </div>
-  </aside>
-
-  <footer id="status-bar">READY · LOCAL + CLOUD ROUTING</footer>
+  <footer>
+    <span id="status-bar">READY · LOCAL + CLOUD ROUTING</span>
+    <span>ENTER TO SEND</span>
+  </footer>
 </div>
 
 <script src="alfred.js"></script>

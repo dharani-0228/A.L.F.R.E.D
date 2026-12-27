@@ -4,28 +4,111 @@
 
 let busy = false;
 let healthTimer = null;
+let sessionCount = 0;
+
+function formatTime(date = new Date()) {
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+function formatShortTime(date = new Date()) {
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
 
 function tickClock() {
-  const now = new Date();
-  document.getElementById("clock").textContent = now.toLocaleTimeString();
+  document.getElementById("clock").textContent = formatTime();
 }
 setInterval(tickClock, 1000);
 tickClock();
 
-function appendMessage(who, text, cls) {
+function toggleSidebar() {
+  document.getElementById("app").classList.toggle("sidebar-collapsed");
+}
+
+function hideWelcomeBanner() {
+  const banner = document.getElementById("welcome-banner");
+  if (banner) banner.style.display = "none";
+}
+
+function showWelcomeBanner() {
+  const banner = document.getElementById("welcome-banner");
+  if (banner) banner.style.display = "";
+}
+
+function clearChat() {
+  if (busy) return;
+  const transcript = document.getElementById("transcript");
+  const banner = document.getElementById("welcome-banner");
+  transcript.innerHTML = "";
+  if (banner) {
+    transcript.appendChild(banner);
+    showWelcomeBanner();
+  }
+  setOrbState("idle");
+  document.getElementById("input").focus();
+}
+
+function recordActivity(label) {
+  sessionCount += 1;
+  const countEl = document.getElementById("session-count");
+  const logEl = document.getElementById("activity-log");
+  if (countEl) countEl.textContent = String(sessionCount);
+  if (!logEl) return;
+
+  if (sessionCount === 1) {
+    logEl.innerHTML = "";
+  }
+  const line = document.createElement("div");
+  line.className = "log-line";
+  line.textContent = `${formatShortTime()}  ${label}`;
+  logEl.prepend(line);
+  while (logEl.children.length > 20) {
+    logEl.removeChild(logEl.lastChild);
+  }
+}
+
+function appendMessage(who, text, cls, isError = false) {
+  if (cls === "user" || cls === "assistant") {
+    hideWelcomeBanner();
+  }
   const transcript = document.getElementById("transcript");
   const row = document.createElement("div");
-  row.className = "msg " + cls;
-  const whoSpan = document.createElement("span");
-  whoSpan.className = "who";
-  whoSpan.textContent = who;
-  const body = document.createElement("span");
+  row.className = "msg " + cls + (isError ? " error" : "");
+
+  if (cls !== "system") {
+    const meta = document.createElement("div");
+    meta.className = "msg-meta";
+    const whoSpan = document.createElement("span");
+    whoSpan.className = "who";
+    whoSpan.textContent = who;
+    const timeSpan = document.createElement("span");
+    timeSpan.textContent = formatShortTime();
+    meta.appendChild(whoSpan);
+    meta.appendChild(timeSpan);
+    row.appendChild(meta);
+  }
+
+  const body = document.createElement("div");
   body.className = "body";
   body.textContent = text;
-  row.appendChild(whoSpan);
   row.appendChild(body);
   transcript.appendChild(row);
   transcript.scrollTop = transcript.scrollHeight;
+}
+
+function showTypingIndicator() {
+  removeTypingIndicator();
+  const transcript = document.getElementById("transcript");
+  const el = document.createElement("div");
+  el.id = "typing-indicator";
+  el.className = "typing-indicator";
+  el.innerHTML = '<span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span>';
+  transcript.appendChild(el);
+  transcript.scrollTop = transcript.scrollHeight;
+}
+
+function removeTypingIndicator() {
+  const existing = document.getElementById("typing-indicator");
+  if (existing) existing.remove();
 }
 
 function setOrbState(state) {
@@ -35,13 +118,26 @@ function setOrbState(state) {
   document.getElementById("orb-label").textContent = labels[state] || "READY";
 }
 
+function setActiveMode(mode) {
+  const normalized = String(mode || "auto").toLowerCase();
+  document.getElementById("mode-pill").textContent = normalized.toUpperCase() + " · READY";
+  document.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.mode === normalized);
+  });
+}
+
 function setBusy(isBusy) {
   busy = isBusy;
   document.getElementById("send-btn").disabled = isBusy;
   document.getElementById("status-bar").textContent = isBusy
     ? "WORKING · PLEASE WAIT"
     : "READY · LOCAL + CLOUD ROUTING";
-  if (isBusy) setOrbState("thinking");
+  if (isBusy) {
+    setOrbState("thinking");
+    showTypingIndicator();
+  } else {
+    removeTypingIndicator();
+  }
 }
 
 function prefill(text) {
@@ -57,6 +153,11 @@ function quickAction(command) {
   sendMessage();
 }
 
+function switchMode(mode) {
+  if (busy) return;
+  quickAction("mode " + mode);
+}
+
 async function sendMessage() {
   if (busy) return;
   const input = document.getElementById("input");
@@ -64,14 +165,17 @@ async function sendMessage() {
   if (!message) return;
   input.value = "";
   appendMessage("YOU", message, "user");
+  recordActivity(message);
   setBusy(true);
   try {
     const result = await window.pywebview.api.send_message(message);
+    removeTypingIndicator();
     if (result.kind === "mode") {
-      document.getElementById("mode-pill").textContent = result.mode.toUpperCase() + " · READY";
+      setActiveMode(result.mode);
       appendMessage("SYSTEM", result.text, "system");
+      setOrbState("idle");
     } else if (result.kind === "error") {
-      appendMessage("SYSTEM", result.text, "system");
+      appendMessage("SYSTEM", result.text, "system", true);
       setOrbState("alert");
     } else {
       appendMessage("ALFRED", result.text, "assistant");
@@ -79,10 +183,12 @@ async function sendMessage() {
       setTimeout(() => setOrbState("idle"), 2500);
     }
   } catch (error) {
-    appendMessage("SYSTEM", "Unexpected error: " + error, "system");
+    removeTypingIndicator();
+    appendMessage("SYSTEM", "Unexpected error: " + error, "system", true);
     setOrbState("alert");
   } finally {
     setBusy(false);
+    input.focus();
   }
 }
 

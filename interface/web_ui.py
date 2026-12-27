@@ -657,15 +657,14 @@ def launch():
             "ALFRED",
             _INDEX_HTML,
             js_api=api,
-            width=190,
-            height=190,
-            min_size=(190, 190),
-            frameless=True,
-            on_top=True,
-            # Windows is routed to Tkinter above. Use pywebview transparency
-            # only on platforms where its native backend supports it.
-            transparent=True,
-            shadow=False,
+            width=1440,
+            height=900,
+            min_size=(850, 580),
+            frameless=False,
+            on_top=False,
+            # Keep the native OS title bar so minimize, maximize/restore,
+            # and close are handled by the window manager, not duplicate HTML.
+            transparent=False,
         )
 
         # Let pywebview choose the platform's installed native engine.

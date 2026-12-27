@@ -24,6 +24,50 @@ function toggleSidebar() {
   document.getElementById("app").classList.toggle("sidebar-collapsed");
 }
 
+async function expandToWorkspace() {
+  document.body.classList.remove("orb-mode");
+  if (window.pywebview && window.pywebview.api && window.pywebview.api.expand_to_workspace) {
+    try {
+      await window.pywebview.api.expand_to_workspace();
+    } catch (error) {
+      // Continue showing workspace UI even if resize bridge is unavailable.
+    }
+  }
+  refreshSystemHealth();
+  if (!healthTimer) {
+    healthTimer = setInterval(refreshSystemHealth, 2000);
+  }
+  const input = document.getElementById("input");
+  if (input) input.focus();
+}
+
+async function collapseToOrb() {
+  if (healthTimer) {
+    clearInterval(healthTimer);
+    healthTimer = null;
+  }
+  document.body.classList.add("orb-mode");
+  if (window.pywebview && window.pywebview.api && window.pywebview.api.collapse_to_orb) {
+    try {
+      await window.pywebview.api.collapse_to_orb();
+    } catch (error) {
+      // Ignore if bridge is unavailable.
+    }
+  }
+}
+
+async function closeApp() {
+  if (window.pywebview && window.pywebview.api && window.pywebview.api.close_app) {
+    try {
+      await window.pywebview.api.close_app();
+    } catch (error) {
+      window.close();
+    }
+  } else {
+    window.close();
+  }
+}
+
 function hideWelcomeBanner() {
   const banner = document.getElementById("welcome-banner");
   if (banner) banner.style.display = "none";
@@ -229,7 +273,9 @@ async function refreshSystemHealth() {
 
 window.addEventListener("pywebviewready", () => {
   appendMessage("SYSTEM", "ALFRED web interface ready.", "system");
-  refreshSystemHealth();
-  healthTimer = setInterval(refreshSystemHealth, 2000);
-  document.getElementById("input").focus();
+  if (!document.body.classList.contains("orb-mode")) {
+    refreshSystemHealth();
+    healthTimer = setInterval(refreshSystemHealth, 2000);
+    document.getElementById("input").focus();
+  }
 });

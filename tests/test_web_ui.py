@@ -115,9 +115,13 @@ def test_launch_wraps_backend_startup_failures(monkeypatch):
 def test_launch_creates_window_and_starts(monkeypatch):
     calls = {}
 
+    class FakeWindow:
+        pass
+
     class FakeWebview:
         def create_window(self, title, url, **kwargs):
             calls["create_window"] = (title, url, kwargs)
+            return FakeWindow()
 
         def start(self):
             calls["started"] = True
@@ -128,5 +132,43 @@ def test_launch_creates_window_and_starts(monkeypatch):
 
     assert calls["create_window"][0] == "ALFRED"
     assert calls["create_window"][1].endswith("alfred.html")
+    assert calls["create_window"][2]["width"] == web_ui._ORB_SIZE[0]
+    assert calls["create_window"][2]["height"] == web_ui._ORB_SIZE[1]
+    assert calls["create_window"][2]["frameless"] is True
+    assert calls["create_window"][2]["transparent"] is True
     assert isinstance(calls["create_window"][2]["js_api"], web_ui.Api)
     assert calls["started"] is True
+
+
+def test_api_expand_and_collapse_window():
+    calls = []
+
+    class FakeWindow:
+        x = 100
+        y = 120
+        on_top = True
+
+        def resize(self, width, height):
+            calls.append(("resize", width, height))
+
+        def move(self, x, y):
+            calls.append(("move", x, y))
+
+        def destroy(self):
+            calls.append(("destroy",))
+
+    api = web_ui.Api()
+    win = FakeWindow()
+    api.set_window(win)
+
+    assert api.expand_to_workspace() == {"ok": True}
+    assert ("resize", *web_ui._WORKSPACE_SIZE) in calls
+    assert win.on_top is False
+
+    assert api.collapse_to_orb() == {"ok": True}
+    assert ("resize", *web_ui._ORB_SIZE) in calls
+    assert ("move", 100, 120) in calls
+    assert win.on_top is True
+
+    assert api.close_app() == {"ok": True}
+    assert ("destroy",) in calls

@@ -82,11 +82,20 @@ class _CommandBackend:
             return {"kind": "error", "text": f"{type(error).__name__}: {error}"}
 
 
+_ORB_SIZE = (150, 150)
+_WORKSPACE_SIZE = (1360, 840)
+
+
 class Api:
     """The object pywebview exposes to JavaScript as ``window.pywebview.api``."""
 
     def __init__(self):
         self._backend = _CommandBackend()
+        self._window = None
+        self._orb_pos = None
+
+    def set_window(self, window):
+        self._window = window
 
     def send_message(self, message):
         return self._backend.run(message)
@@ -99,9 +108,47 @@ class Api:
         except SystemStatsError as error:
             return {"error": str(error)}
 
+    def expand_to_workspace(self):
+        if self._window is None:
+            return {"ok": False}
+        try:
+            self._orb_pos = (self._window.x, self._window.y)
+        except Exception:
+            self._orb_pos = None
+        self._window.resize(*_WORKSPACE_SIZE)
+        try:
+            self._window.on_top = False
+        except Exception:
+            pass
+        return {"ok": True}
+
+    def collapse_to_orb(self):
+        if self._window is None:
+            return {"ok": False}
+        self._window.resize(*_ORB_SIZE)
+        if self._orb_pos is not None:
+            try:
+                self._window.move(*self._orb_pos)
+            except Exception:
+                pass
+        try:
+            self._window.on_top = True
+        except Exception:
+            pass
+        return {"ok": True}
+
+    def close_app(self):
+        if self._window is not None:
+            self._window.destroy()
+        return {"ok": True}
+
 
 def launch():
     """Open ALFRED's web-rendered desktop window.
+
+    Starts as a compact frameless floating orb; clicking the orb expands it
+    into the full workspace, and the workspace header lets you collapse back
+    to the floating orb at any time.
 
     pywebview itself being importable isn't enough - it also needs a real
     OS browser engine to render into, and that part isn't installed by pip:
@@ -116,15 +163,18 @@ def launch():
     webview = _get_webview()
     api = Api()
     try:
-        webview.create_window(
+        window = webview.create_window(
             "ALFRED",
             _INDEX_HTML,
             js_api=api,
-            width=1600,
-            height=900,
-            min_size=(1100, 680),
-            background_color="#060a10",
+            width=_ORB_SIZE[0],
+            height=_ORB_SIZE[1],
+            min_size=_ORB_SIZE,
+            frameless=True,
+            transparent=True,
+            on_top=True,
         )
+        api.set_window(window)
         webview.start()
     except Exception as error:
         raise WebUIError(

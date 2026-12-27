@@ -38,6 +38,85 @@
     overflow: hidden;
   }
 
+  body.orb-mode {
+    background: transparent !important;
+    background-image: none !important;
+  }
+
+  body.orb-mode::before {
+    display: none;
+  }
+
+  body.orb-mode #app {
+    display: none !important;
+  }
+
+  #floating-orb-view {
+    display: none;
+    width: 100vw;
+    height: 100vh;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    user-select: none;
+  }
+
+  body.orb-mode #floating-orb-view {
+    display: flex;
+  }
+
+  #floating-orb-btn {
+    width: 128px;
+    height: 128px;
+    border: none;
+    background: transparent;
+    padding: 0;
+    cursor: pointer;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    transition: transform 0.2s ease, filter 0.2s ease;
+  }
+
+  #floating-orb-btn:hover {
+    transform: scale(1.05);
+    filter: drop-shadow(0 0 14px rgba(63, 169, 255, 0.75));
+  }
+
+  #floating-orb-btn:active {
+    transform: scale(0.96);
+  }
+
+  #floating-orb-btn svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  .orb-drag-pill {
+    position: absolute;
+    bottom: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 1px 10px;
+    border-radius: 999px;
+    background: rgba(10, 22, 38, 0.75);
+    border: 1px solid rgba(63, 169, 255, 0.35);
+    color: var(--accent-bright);
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 1.5px;
+    cursor: grab;
+    opacity: 0;
+    transition: opacity 0.18s ease;
+  }
+
+  #floating-orb-view:hover .orb-drag-pill {
+    opacity: 1;
+  }
+
   /* Subtle HUD grid backdrop */
   body::before {
     content: "";
@@ -58,6 +137,9 @@
     grid-template-columns: 280px 1fr;
     grid-template-rows: 56px 1fr 34px;
     height: 100vh;
+    border: 1px solid var(--border-strong);
+    border-radius: 14px;
+    overflow: hidden;
     transition: grid-template-columns 0.22s ease;
   }
 
@@ -733,9 +815,29 @@
   ::-webkit-scrollbar-thumb:hover { background: rgba(63, 169, 255, 0.35); }
 </style>
 </head>
-<body>
+<body class="orb-mode">
+<div id="floating-orb-view">
+  <button id="floating-orb-btn" onclick="expandToWorkspace()" title="Open ALFRED Workspace" aria-label="Open ALFRED Workspace">
+    <svg viewBox="0 0 220 220">
+      <defs>
+        <radialGradient id="floatingSphereBlue" cx="38%" cy="32%" r="70%">
+          <stop offset="0%" stop-color="#cdeeff"/>
+          <stop offset="35%" stop-color="#5fc1ff"/>
+          <stop offset="75%" stop-color="#1f6fb8"/>
+          <stop offset="100%" stop-color="#0c3454"/>
+        </radialGradient>
+      </defs>
+      <circle class="halo-ring" cx="110" cy="110" r="96"/>
+      <circle class="core-sphere core-glow" cx="110" cy="110" r="46" fill="url(#floatingSphereBlue)"/>
+      <circle class="core-sphere" cx="110" cy="110" r="46" fill="url(#floatingSphereBlue)"/>
+      <ellipse class="core-highlight" cx="95" cy="90" rx="15" ry="10"/>
+    </svg>
+  </button>
+  <div class="orb-drag-pill pywebview-drag-region" title="Drag orb">DRAG</div>
+</div>
+
 <div id="app">
-  <header>
+  <header class="pywebview-drag-region">
     <div class="header-left">
       <button class="icon-btn" id="sidebar-toggle" onclick="toggleSidebar()" title="Toggle sidebar">☰</button>
       <div class="brand"><div class="brand-ring"></div> ALFRED</div>
@@ -751,8 +853,10 @@
 
     <div class="header-right">
       <button class="ghost-btn" onclick="clearChat()" title="Clear conversation">NEW CHAT</button>
+      <button class="ghost-btn" id="to-orb-btn" onclick="collapseToOrb()" title="Switch to floating orb">◉ ORB</button>
       <div class="status-pill" id="mode-pill">AUTO · READY</div>
       <div id="clock">--:--:--</div>
+      <button class="icon-btn" id="close-btn" onclick="closeApp()" title="Close ALFRED">×</button>
     </div>
   </header>
 

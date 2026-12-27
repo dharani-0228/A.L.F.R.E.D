@@ -130,17 +130,18 @@ connected headset speakers and falls back to the laptop/Windows default speakers
 when no headset is connected. Device indexes and supported sample rates are
 refreshed rather than saved between connections.
 
-Voice mode uses local Whisper transcription to listen for the configured wake
-word (`ALFRED` by default). It accepts a command only after comparing the audio
-against a locally enrolled speaker profile. Other voices and speech without the
-wake word are ignored before the command processor is called. Wake-word
-transcription and speaker verification stay on this computer. In `auto` or
-`online` transcription mode, only the command audio is sent to Google after
-the local speaker check succeeds; rejected/background speech is never sent.
-The default `offline` mode keeps all microphone audio local. The recognised
-command text then follows ALFRED's normal Local/Auto/Cloud AI routing. To
-customise the wake word or the speaker-match threshold, use `ALFRED_WAKE_WORD`
-and `ALFRED_SPEAKER_VERIFICATION_THRESHOLD` in `.env`.
+Voice mode transcribes each phrase locally with Whisper, then compares
+the audio with your locally enrolled speaker profile before accepting a command.
+You do not need to say "ALFRED" before every command; the wake word is optional.
+When it is naturally spoken at the beginning of a phrase, ALFRED strips it
+before passing the command to the shared command processor. Other voices are
+rejected by local speaker verification. In `auto` or `online` transcription
+mode, the captured audio is sent to Google's recogniser only after the local
+speaker check succeeds; rejected/background speech is never sent. The default
+`offline` mode keeps all microphone audio local. Recognised command text then
+follows ALFRED's normal Local/Auto/Cloud AI routing. `ALFRED_WAKE_WORD` controls
+which optional prefix is stripped, and `ALFRED_SPEAKER_VERIFICATION_THRESHOLD`
+controls the local speaker-match threshold in `.env`.
 
 For enrollment, run `python voice_test.py --enroll-voice` and record five
 natural 3-5 second samples. ALFRED stores only the speaker embedding in

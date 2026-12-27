@@ -151,3 +151,22 @@ def test_startup_explains_when_local_voice_profile_is_missing(monkeypatch):
     assert "python voice_test.py --enroll-voice" in result
     assert app.messages.get_nowait() == ("voice_setup_required", result)
 
+
+
+
+def test_voice_start_waits_for_the_previous_listener_to_exit():
+    release = threading.Event()
+    worker = threading.Thread(target=release.wait, daemon=True)
+    worker.start()
+    try:
+        app = object.__new__(AlfredDesktopApp)
+        app._voice_thread = worker
+        app._voice_enabled = False
+
+        result = app._start_voice_mode(announce=False)
+
+        assert "still stopping" in result
+        assert worker.is_alive()
+    finally:
+        release.set()
+        worker.join(timeout=1)

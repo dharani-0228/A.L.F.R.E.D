@@ -411,30 +411,12 @@ class Api:
             on_top = False
 
         try:
-            if os.name == "nt":
-                # Apply position, size and z-order in one native Windows call.
-                # This avoids separate pywebview resize/move requests racing
-                # while the page is switching between workspace and orb CSS.
-                import ctypes
-
-                hwnd = int(window.native.Handle.ToInt64())
-                insert_after = -1 if on_top else -2  # HWND_TOPMOST / HWND_NOTOPMOST
-                flags = 0x0010 | 0x0040  # SWP_NOACTIVATE | SWP_SHOWWINDOW
-                changed = ctypes.windll.user32.SetWindowPos(
-                    hwnd,
-                    insert_after,
-                    int(x),
-                    int(y),
-                    int(width),
-                    int(height),
-                    flags,
-                )
-                if not changed:
-                    raise ctypes.WinError()
-            else:
-                window.resize(int(width), int(height))
-                window.move(int(x), int(y))
-                window.on_top = on_top
+            # Use pywebview's public window API for reliable native resizing.
+            # A raw SetWindowPos call can truncate 64-bit HWND values when
+            # ctypes signatures are not declared, leaving the orb unresponsive.
+            window.resize(int(width), int(height))
+            window.move(int(x), int(y))
+            window.on_top = on_top
         except Exception as error:
             return {
                 "kind": "error",
@@ -569,25 +551,6 @@ def launch():
             shadow=False,
         )
 
-        def prepare_transparent_form(window):
-            """Make the WinForms host transparent around the rendered orb."""
-            if os.name != "nt":
-                return
-            try:
-                from System.Drawing import Color
-
-                # WebView2 renders its transparent pixels through to the host
-                # form. TransparencyKey removes that host colour from the
-                # desktop, leaving only the orb visible and clickable.
-                key = Color.FromArgb(255, 255, 0, 255)
-                window.native.BackColor = key
-                window.native.TransparencyKey = key
-            except Exception:
-                logging.getLogger(__name__).exception(
-                    "Could not enable native transparent orb background."
-                )
-
-        _APP_WINDOW.events.before_show += prepare_transparent_form
         webview.start(gui="edgechromium")
     except Exception as error:
         _APP_WINDOW = None

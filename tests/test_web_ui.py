@@ -353,6 +353,161 @@ def test_api_leaves_fullscreen_before_switching_to_orb(monkeypatch):
     assert window.size == (190, 190)
 
 
+def test_api_toggles_maximize_and_restore(monkeypatch):
+    class FakeWindow:
+        def __init__(self):
+            self.maximized = False
+            self.calls = []
+
+        def maximize(self):
+            self.maximized = True
+            self.calls.append("maximize")
+
+        def restore(self):
+            self.maximized = False
+            self.calls.append("restore")
+
+    api = web_ui.Api()
+    api._window_mode = "workspace"
+    window = FakeWindow()
+    monkeypatch.setattr(web_ui, "_APP_WINDOW", window)
+
+    maximized = api.toggle_maximize()
+    assert maximized == {
+        "kind": "window",
+        "mode": "maximized",
+        "fullscreen": False,
+        "maximized": True,
+    }
+    assert window.maximized is True
+
+    restored = api.toggle_maximize()
+    assert restored["mode"] == "workspace"
+    assert restored["maximized"] is False
+    assert window.maximized is False
+    assert window.calls == ["maximize", "restore"]
+
+
+def test_api_restores_maximized_window_before_collapsing_to_orb(monkeypatch):
+    class FakeWindow:
+        def __init__(self):
+            self.maximized = True
+
+        def restore(self):
+            self.maximized = False
+
+        def resize(self, width, height):
+            self.size = (width, height)
+
+        def move(self, x, y):
+            self.position = (x, y)
+
+    monkeypatch.setattr(web_ui, "_screen_dimensions", lambda: (1920, 1080))
+    api = web_ui.Api()
+    api._window_mode = "workspace"
+    api._is_maximized = True
+    window = FakeWindow()
+    monkeypatch.setattr(web_ui, "_APP_WINDOW", window)
+
+    result = api.set_window_mode("orb")
+
+    assert result["mode"] == "orb"
+    assert result["maximized"] is False
+    assert window.maximized is False
+    assert window.size == (190, 190)
+
+
+def test_api_fullscreen_exits_maximize_before_entering_fullscreen(monkeypatch):
+    class FakeWindow:
+        def __init__(self):
+            self.maximized = True
+            self.fullscreen = False
+
+        def restore(self):
+            self.maximized = False
+
+        def toggle_fullscreen(self):
+            self.fullscreen = not self.fullscreen
+
+    api = web_ui.Api()
+    api._window_mode = "workspace"
+    api._is_maximized = True
+    window = FakeWindow()
+    monkeypatch.setattr(web_ui, "_APP_WINDOW", window)
+
+    result = api.toggle_fullscreen()
+
+    assert result["fullscreen"] is True
+    assert result["maximized"] is False
+    assert window.maximized is False
+    assert window.fullscreen is True
+
+
+def test_api_voice_toggle_uses_current_backend_state(monkeypatch):
+    api = web_ui.Api()
+    backend = api._backend
+    calls = []
+
+    def start_voice():
+        calls.append("start")
+        with backend._lock:
+            backend.voice_enabled = True
+            backend.voice_state = "preparing"
+            backend.voice_error = None
+            backend.voice_revision += 1
+        return {"kind": "voice", "text": "Preparing voice."}
+
+    def stop_voice():
+        calls.append("stop")
+        with backend._lock:
+            backend.voice_enabled = False
+            backend.voice_state = "off"
+            backend.voice_revision += 1
+        return {"kind": "voice", "text": "Voice stopped."}
+
+    monkeypatch.setattr(backend, "start_voice", start_voice)
+    monkeypatch.setattr(backend, "stop_voice", stop_voice)
+
+    started = api.toggle_voice()
+    stopped = api.toggle_voice()
+
+    assert calls == ["start", "stop"]
+    assert started["voice_enabled"] is True
+    assert started["voice_state"] == "preparing"
+    assert stopped["voice_enabled"] is False
+    assert stopped["voice_state"] == "off"
+    assert stopped["voice_revision"] > started["voice_revision"]
+
+
+def test_runtime_status_contains_voice_and_window_revisions():
+    api = web_ui.Api()
+
+    status = api.get_runtime_status()
+
+    assert status["voice_revision"] == 0
+    assert status["window_mode"] == "orb"
+    assert status["window_fullscreen"] is False
+    assert status["window_maximized"] is False
+
+
+def test_webview_controls_and_voice_button_use_synchronized_apis():
+    html = Path(web_ui._INDEX_HTML).read_text(encoding="utf-8")
+    script = Path(web_ui._ASSETS_DIR, "alfred.js").read_text(encoding="utf-8")
+
+    assert 'id="maximize-btn"' in html
+    assert 'onclick="toggleMaximize()"' in html
+    assert 'id="fullscreen-btn"' in html
+    assert 'id="minimize-btn"' in html
+    assert 'aria-pressed="false"' in html
+    assert "function toggleMaximize()" in script
+    assert "window.pywebview.api.toggle_maximize()" in script
+    assert "window.pywebview.api.toggle_voice()" in script
+    assert "function applyVoiceState(status)" in script
+    assert "status.voice_revision" in script
+    assert "applyVoiceState(lastStatus.voice_state)" not in script
+    assert "const enabled = Boolean(lastStatus && lastStatus.voice_enabled)" not in script
+
+
 def test_api_resizes_workspace_within_display(monkeypatch):
     class FakeWindow:
         def resize(self, width, height):

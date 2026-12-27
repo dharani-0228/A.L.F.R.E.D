@@ -5,7 +5,7 @@ import logging
 import shutil
 from logging.handlers import RotatingFileHandler
 
-from core.storage import data_directory
+from core.storage import PROJECT_ROOT, data_directory
 
 
 def configure_logging() -> None:
@@ -13,7 +13,7 @@ def configure_logging() -> None:
     root_logger = logging.getLogger()
     log_dir = data_directory() / "logs"
     log_path = log_dir / "alfred.log"
-    legacy_log_path = data_directory().parent / "logs" / "alfred.log"
+    legacy_log_path = PROJECT_ROOT / "logs" / "alfred.log"
     try:
         log_dir.mkdir(parents=True, exist_ok=True)
         # Preserve the previous log history by copying it once; never remove

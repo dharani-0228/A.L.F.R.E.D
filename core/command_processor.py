@@ -391,15 +391,38 @@ def _handle_command_impl(
             return CommandResult("Please provide information to remember.")
         return CommandResult(save_memory(information, category=category))
 
-    if lowered.startswith("forget:"):
+    if lowered in {"cancel forget", "cancel memory deletion"}:
+        return CommandResult("Memory deletion cancelled. No saved memory was changed.")
+
+    if lowered.startswith("confirm forget:"):
         from memory.long_term_memory import delete_memory
-        memory_id = original[len("forget:"):].strip()
+        memory_id = original[len("confirm forget:"):].strip()
         try:
-            deleted = delete_memory(int(memory_id))
+            selected_id = int(memory_id)
         except ValueError:
-            return CommandResult("Please provide a valid memory ID.")
+            return CommandResult("Please provide a valid memory ID to confirm.")
+        if selected_id <= 0:
+            return CommandResult("Memory IDs must be positive whole numbers.")
+        deleted = delete_memory(selected_id)
         return CommandResult(
             "Memory deleted successfully." if deleted else "Memory ID not found."
+        )
+
+    if lowered.startswith("forget:"):
+        from memory.long_term_memory import get_memories
+        memory_id = original[len("forget:"):].strip()
+        try:
+            selected_id = int(memory_id)
+        except ValueError:
+            return CommandResult("Please provide a valid memory ID.")
+        if selected_id <= 0:
+            return CommandResult("Memory IDs must be positive whole numbers.")
+        if not any(record[0] == selected_id for record in get_memories()):
+            return CommandResult("Memory ID not found.")
+        return CommandResult(
+            f"This will permanently delete memory #{selected_id}. "
+            f"To confirm, enter 'confirm forget: {selected_id}'. "
+            "To keep it, enter 'cancel forget'."
         )
 
     if lowered == "memory history":

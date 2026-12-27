@@ -454,8 +454,13 @@ class Api:
         if window is None:
             return {"kind": "error", "text": "The ALFRED window is not ready yet."}
         try:
-            window.on_top = False
-            window.minimize()
+            if os.name == "nt":
+                import ctypes
+
+                hwnd = int(window.native.Handle.ToInt64())
+                ctypes.windll.user32.ShowWindow(hwnd, 6)  # SW_MINIMIZE
+            else:
+                window.minimize()
             return {"kind": "window", "mode": "minimized"}
         except Exception as error:
             logging.getLogger(__name__).exception("Could not minimize ALFRED.")
@@ -550,14 +555,8 @@ def launch():
                 return
             try:
                 import ctypes
-                from System.Drawing import Color
 
-                native_window = _APP_WINDOW.native
-                native_window.BackColor = Color.Magenta
-                native_window.TransparencyKey = Color.Magenta
-
-                # Apply the same magenta color key at the Win32 window level.
-                hwnd = int(native_window.Handle.ToInt32())
+                hwnd = int(_APP_WINDOW.native.Handle.ToInt64())
                 user32 = ctypes.windll.user32
                 get_style = user32.GetWindowLongW
                 set_style = user32.SetWindowLongW

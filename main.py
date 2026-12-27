@@ -181,12 +181,15 @@ def main():
                     continue
                 voice_enabled = True
                 print(
-                    "ALFRED: Voice mode activated. Say 'ALFRED' followed by your "
-                    "command. Wake-word detection and speaker verification stay local "
+                    "ALFRED: Voice mode activated. Speak normally; saying ALFRED "
+                    "first is optional. Local speaker verification is active "
                     f"({model_info['device']} / {model_info['model']})."
                 )
                 try:
-                    voice_module.speak("Voice mode activated. Say ALFRED before your command.")
+                    voice_module.speak(
+                        "Voice mode activated. Speak normally; you do not need "
+                        "to say ALFRED before each command."
+                    )
                 except RuntimeError as error:
                     print(f"ALFRED: {error}")
                 continue

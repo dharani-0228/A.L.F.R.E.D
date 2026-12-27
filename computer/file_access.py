@@ -47,14 +47,31 @@ class FileAccessError(Exception):
     """Raised when a requested file operation is not permitted or possible."""
 
 
+_ALLOWED_DRIVE_LETTERS = ("C", "D")
+_DRIVE_TYPE_FIXED = 3
+
+
 def get_search_roots():
-    """Return available local Windows drive roots."""
+    """Return only available C: and D: drive roots; never scan other volumes."""
+    if os.name != "nt":
+        return []
     roots = []
-    for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+    for letter in _ALLOWED_DRIVE_LETTERS:
         root = Path(f"{letter}:\\")
-        if root.is_dir():
+        if root.is_dir() and _is_fixed_local_drive(f"{letter}:"):
             roots.append(root)
     return roots
+
+
+def _is_fixed_local_drive(drive):
+    """Check the Windows drive type; removable and mapped volumes are excluded."""
+    try:
+        import ctypes
+
+        root = f"{str(drive).rstrip(':\\')}:\\"
+        return ctypes.windll.kernel32.GetDriveTypeW(root) == _DRIVE_TYPE_FIXED
+    except (AttributeError, OSError, TypeError, ValueError):
+        return False
 
 
 def _is_sensitive_name(name):
@@ -101,12 +118,17 @@ def search_files(name, roots=None, max_results=20):
 
 
 def _is_on_allowed_drive(path):
-    """Allow paths only on currently available C: or D: drives."""
-    resolved = Path(path).resolve()
+    """Allow paths only on available, fixed local C: or D: volumes."""
     if os.name != "nt":
         return False
-    drive = resolved.drive.casefold()
-    return drive in {root.drive.casefold() for root in get_search_roots()}
+    try:
+        resolved = Path(path).resolve(strict=True)
+    except (OSError, RuntimeError, ValueError):
+        return False
+    drive = resolved.drive.upper()
+    if drive not in {f"{letter}:" for letter in _ALLOWED_DRIVE_LETTERS}:
+        return False
+    return _is_fixed_local_drive(drive)
 
 
 def open_file(path):

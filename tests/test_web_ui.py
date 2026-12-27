@@ -499,6 +499,9 @@ def test_webview_controls_and_voice_button_use_synchronized_apis():
     assert 'id="fullscreen-btn"' in html
     assert 'id="minimize-btn"' in html
     assert 'aria-pressed="false"' in html
+    assert 'aria-label="Turn voice listening on"' in html
+    assert 'aria-label' in script
+    assert '"Turn voice listening off"' in script
     assert "function toggleMaximize()" in script
     assert "window.pywebview.api.toggle_maximize()" in script
     assert "window.pywebview.api.toggle_voice()" in script

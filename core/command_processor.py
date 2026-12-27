@@ -123,7 +123,7 @@ def _handle_command_impl(
             "Screen: understand screen | read screen | find text <phrase> | find target <name> | find icon <image>\n"
             "Windows: list windows | inspect active window | inspect window <title>\n"
             "Memory: remember: <text> | remember <category>: <text> | memories [category] | "
-            "memory history | forget: <id>\n"
+            "memory history | forget: <id> | confirm forget: <id> | cancel forget\n"
             "Type exit to close ALFRED."
         )
 

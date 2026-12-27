@@ -702,7 +702,7 @@
 
 </style>
 </head>
-<body class="orb-only">
+<body class="workspace-mode">
 <div id="app">
   <header class="topbar">
     <div class="brand pywebview-drag-region">
@@ -724,10 +724,6 @@
         <button class="window-btn size-step" onclick="adjustWindowScale(-0.1)" title="Make workspace smaller">−</button>
         <span class="window-scale-label" id="window-scale-label">100%</span>
         <button class="window-btn size-step" onclick="adjustWindowScale(0.1)" title="Make workspace larger">+</button>
-        <button class="window-btn" id="maximize-btn" onclick="toggleMaximize()" title="Maximize ALFRED">MAX</button>
-        <button class="window-btn" id="fullscreen-btn" onclick="toggleFullscreen()" title="Toggle full screen">FULL</button>
-        <button class="window-btn" id="minimize-btn" onclick="minimizeWindow()" title="Minimize ALFRED">MIN</button>
-        <button class="window-btn close" onclick="closeAlfred()" title="Exit ALFRED">×</button>
       </div>
       <div class="clock"><span id="clock">--:--:--</span><small id="date">-- --- ----</small></div>
     </div>

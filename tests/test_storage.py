@@ -1,6 +1,28 @@
+import sqlite3
 from pathlib import Path
 
 from core import storage
+
+
+def test_migrate_sqlite_database_preserves_original_and_data(tmp_path):
+    legacy = tmp_path / "legacy.db"
+    destination = tmp_path / "data" / "memory.db"
+    with sqlite3.connect(legacy) as connection:
+        connection.execute("CREATE TABLE saved (value TEXT NOT NULL)")
+        connection.execute("INSERT INTO saved (value) VALUES (?)", ("keep this",))
+
+    assert storage.migrate_sqlite_database(legacy, destination) is True
+    assert legacy.is_file()
+    with sqlite3.connect(destination) as connection:
+        assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        assert connection.execute("SELECT value FROM saved").fetchone() == ("keep this",)
+
+    # A second call must not overwrite the new database or repeat the copy.
+    with sqlite3.connect(destination) as connection:
+        connection.execute("INSERT INTO saved (value) VALUES (?)", ("new record",))
+    assert storage.migrate_sqlite_database(legacy, destination) is False
+    with sqlite3.connect(destination) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM saved").fetchone()[0] == 2
 
 
 def test_default_alfred_data_directory_is_inside_project(monkeypatch):

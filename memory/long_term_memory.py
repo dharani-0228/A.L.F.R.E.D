@@ -3,14 +3,21 @@ import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
+from core.storage import data_directory, migrate_sqlite_database
 
-# Store ALFRED's memory inside the project folder.
-DATABASE_PATH = Path(__file__).resolve().parent / "alfred_memory.db"
+
+# Runtime memory lives in the central data folder. The legacy file is copied
+# with SQLite's backup API on first use and is intentionally left untouched.
+DEFAULT_DATABASE_PATH = data_directory() / "memory" / "alfred_memory.db"
+DATABASE_PATH = DEFAULT_DATABASE_PATH
+LEGACY_DATABASE_PATH = Path(__file__).resolve().parent / "alfred_memory.db"
 
 
 @contextmanager
 def _database_connection():
-    """Commit or roll back database work, then always close the SQLite connection."""
+    """Migrate legacy memory safely, then close every SQLite connection."""
+    if DATABASE_PATH == DEFAULT_DATABASE_PATH:
+        migrate_sqlite_database(LEGACY_DATABASE_PATH, DATABASE_PATH)
     connection = sqlite3.connect(DATABASE_PATH, timeout=10)
     try:
         connection.execute("PRAGMA busy_timeout = 10000")

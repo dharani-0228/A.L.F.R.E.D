@@ -428,6 +428,30 @@ class Api:
             "scale": self._window_scale,
         }
 
+    def toggle_fullscreen(self) -> dict[str, str]:
+        """Toggle the workspace between normal and full-screen display."""
+        global _APP_WINDOW
+        window = _APP_WINDOW
+        if window is None:
+            return {"kind": "error", "text": "The ALFRED window is not ready yet."}
+        try:
+            window.toggle_fullscreen()
+        except Exception as error:
+            return {"kind": "error", "text": f"Could not toggle full screen: {type(error).__name__}: {error}"}
+        return {"kind": "window", "mode": "fullscreen"}
+
+    def minimize_window(self) -> dict[str, str]:
+        """Minimize the ALFRED workspace to the taskbar."""
+        global _APP_WINDOW
+        window = _APP_WINDOW
+        if window is None:
+            return {"kind": "error", "text": "The ALFRED window is not ready yet."}
+        try:
+            window.minimize()
+        except Exception as error:
+            return {"kind": "error", "text": f"Could not minimize ALFRED: {type(error).__name__}: {error}"}
+        return {"kind": "window", "mode": "minimized"}
+
     def set_window_scale(self, scale: float) -> dict[str, Any]:
         """Scale the workspace while keeping it centred and inside the display."""
         try:

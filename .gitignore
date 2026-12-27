@@ -43,3 +43,5 @@ Thumbs.db
 
 # ALFRED local data (never commit)
 data/
+
+*.backup

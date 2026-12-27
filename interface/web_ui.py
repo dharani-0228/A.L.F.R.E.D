@@ -643,13 +643,6 @@ class Api:
 def launch():
     """Open ALFRED in a native-framed WebView workspace."""
     global _APP_WINDOW
-    if os.name == "nt":
-        raise WebUIError(
-            "The Windows pywebview backend cannot provide ALFRED's transparent "
-            "floating orb. Start ALFRED with 'python run_web_gui.py' or "
-            "'python run_gui.py' and leave ALFRED_USE_WEBVIEW unset; Windows "
-            "will use the native Tkinter window instead."
-        )
     webview = _get_webview()
     api = Api()
     try:

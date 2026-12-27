@@ -33,8 +33,14 @@ def test_web_ui_keeps_conversation_history_hidden_until_requested():
     assert "display: none" in html
     assert "body.workspace-mode.show-chat .chat-panel { display: flex; }" in html
     assert "width: min(100%, 820px); flex: 1 1 auto" in html
-    assert "body.workspace-mode #orb-wrap { --orb-size: min(52vh, 480px); }" in html
+    # Assert the final, effective orb sizes rather than a stale earlier rule.
+    assert "body.workspace-mode #orb-wrap { --orb-size: min(66vh, 590px);" in html
     assert "body.workspace-mode.show-chat #orb-wrap { --orb-size: min(32vh, 280px); }" in html
+    assert "body.workspace-mode.show-chat #orb-wrap { --orb-size: min(28vh, 230px); }" in html
+    assert "min(48vh, 420px)" not in html
+    assert "@media (max-height: 760px)" in html
+    assert "grid-template-columns: 132px minmax(0, 1fr);" in html
+    assert 'Fit workspace to screen' not in html
     assert "toggleConversation()" in html
     assert "function toggleConversation()" in script
     assert 'getElementById("chat-log")' in script

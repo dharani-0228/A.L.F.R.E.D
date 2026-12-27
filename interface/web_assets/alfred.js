@@ -493,7 +493,7 @@ function resetAfterResponse() {
   responseReset = setTimeout(() => {
     if (busy) return;
     if (lastStatus && lastStatus.voice_enabled) {
-      applyVoiceState(lastStatus.voice_state);
+      applyVoiceState(lastStatus);
     } else {
       setCoreState("idle");
     }

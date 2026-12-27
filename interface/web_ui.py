@@ -5,9 +5,9 @@ from __future__ import annotations
 import logging
 import os
 import threading
-from functools import wraps
 import time
 from datetime import datetime
+from functools import wraps
 from typing import Any
 
 from core.assistant_service import respond_to_message

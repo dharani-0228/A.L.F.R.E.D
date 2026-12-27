@@ -41,7 +41,7 @@ def test_empty_file_and_icon_commands_prompt_for_missing_arguments(monkeypatch, 
     ])
     monkeypatch.setattr(
         main_module,
-        "ask_ai",
+        "respond_to_message",
         lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("must not call AI")),
     )
 
@@ -81,7 +81,7 @@ def test_list_apps_command_uses_discovery_and_does_not_call_ai(monkeypatch, caps
     )
     monkeypatch.setattr(
         main_module,
-        "ask_ai",
+        "respond_to_message",
         lambda *_args, **_kwargs: (_ for _ in ()).throw(
             AssertionError("list apps must not be sent to AI")
         ),

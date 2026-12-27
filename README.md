@@ -14,17 +14,22 @@ ALFRED-owned runtime data is stored under the project folder by default:
 - `data/cache/huggingface/` — offline Whisper and Hugging Face model downloads.
 - `data/cache/torch/` — PyTorch cache.
 - `data/temp/` — ALFRED temporary audio and working files.
-- `logs/alfred.log` — rotating diagnostic logs.
-- `memory/alfred_memory.db` — ALFRED long-term memory.
+- `data/memory/alfred_memory.db` — long-term memories and archived versions.
+- `data/memory/groq_usage.db` — local cloud-request usage limits.
+- `data/logs/alfred.log` — rotating diagnostic logs.
 - `.env` — local configuration and API credentials.
 
-The storage bootstrap redirects Hugging Face, Transformers, Torch and ALFRED's
-temporary files into the repository's `data/` folder. Set `ALFRED_DATA_DIR`
-only if you intentionally want another ALFRED-owned data folder. Ollama is
-intentionally excluded: its application and models remain in their existing
-Windows-managed locations (normally `%USERPROFILE%\.ollama`). ALFRED removes
-any inherited `OLLAMA_MODELS` override so its own startup does not redirect
-Ollama to the ALFRED data folder. No Ollama model files are moved or deleted.
+The storage bootstrap redirects model caches, SQLite runtime databases, logs
+and temporary files into the repository's `data/` folder. Existing SQLite
+databases from earlier versions are copied with SQLite's backup API on first
+use, checked for integrity, and left untouched at their old paths as recovery
+copies. Existing logs are copied once if a central log does not yet exist.
+Set `ALFRED_DATA_DIR` only if you intentionally want another ALFRED-owned
+data folder. Ollama is intentionally excluded: its application and models
+remain in their existing Windows-managed locations (normally
+`%USERPROFILE%\.ollama`). ALFRED removes any inherited `OLLAMA_MODELS`
+override so its own startup does not redirect Ollama. No Ollama model files
+are moved or deleted.
 
 Python itself, installed packages, Windows audio drivers, and the separately
 installed Ollama application remain managed by Windows and their installers;

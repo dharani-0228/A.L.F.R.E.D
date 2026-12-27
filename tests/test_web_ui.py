@@ -20,17 +20,23 @@ def test_web_ui_reuses_native_arc_reactor_visual():
     assert 'id="compact-controls"' not in html
 
 
-def test_web_ui_shows_a_scrollable_conversation_panel():
+def test_web_ui_keeps_conversation_history_hidden_until_requested():
     html = Path(web_ui._INDEX_HTML).read_text(encoding="utf-8")
     script = Path(web_ui._ASSETS_DIR, "alfred.js").read_text(encoding="utf-8")
 
-    # The full question/answer history is visible in a dedicated, scrollable
-    # panel - not just the latest line in a single-row ticker.
+    # The orb is the default hero. Conversation history stays available behind
+    # a small toolbar toggle instead of occupying the area below the orb.
     assert 'class="panel chat-panel"' in html
     assert 'id="chat-log"' in html
-    assert 'id="hero-readout"' not in html
-    assert 'class="hero-readout"' not in html
-    assert 'class="panel status-panel"' in html
+    assert 'id="chat-toggle-btn"' in html
+    assert ".chat-panel {" in html
+    assert "display: none" in html
+    assert "body.workspace-mode.show-chat .chat-panel { display: flex; }" in html
+    assert "width: min(100%, 820px); flex: 1 1 auto" in html
+    assert "body.workspace-mode #orb-wrap { --orb-size: min(52vh, 480px); }" in html
+    assert "body.workspace-mode.show-chat #orb-wrap { --orb-size: min(32vh, 280px); }" in html
+    assert "toggleConversation()" in html
+    assert "function toggleConversation()" in script
     assert 'getElementById("chat-log")' in script
     assert 'getElementById("hero-readout")' not in script
 

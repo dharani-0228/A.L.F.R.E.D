@@ -26,9 +26,17 @@ from core.command_processor import handle_command
 def mode_notice(mode: str) -> str:
     """Explain where prompts are processed in each routing mode."""
     if mode == "cloud":
-        return "Cloud mode sends prompts to Groq. Avoid passwords, API keys, and sensitive information."
+        return (
+            "Cloud mode uses Groq for eligible prompts. Detected sensitive prompts "
+            "stay local, but privacy detection is heuristic; do not include data "
+            "you cannot send to a cloud service."
+        )
     if mode == "auto":
-        return "Auto mode can route complex prompts to Groq. Privacy detection is heuristic, not a guarantee."
+        return (
+            "Auto mode keeps detected sensitive prompts local and may route "
+            "eligible complex or current-information prompts to Groq. "
+            "Privacy detection is heuristic, not a guarantee."
+        )
     return "Local mode uses NVIDIA Nemotron through Ollama on this computer."
 
 

@@ -280,6 +280,8 @@ def test_api_switches_between_compact_orb_and_workspace(monkeypatch):
         "width": 1440,
         "height": 900,
         "scale": 1.0,
+        "fullscreen": False,
+        "maximized": False,
     }
     assert window.geometry == (1440, 900, (240, 90))
     assert window.on_top is False

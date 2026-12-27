@@ -16,17 +16,22 @@ from ai_engine.cloud_config import (
 )
 
 from core.personality import personality_with_current_time
+from core.storage import data_directory, migrate_sqlite_database
 
 
 MAX_REQUESTS_PER_MINUTE = 8
 MAX_REQUESTS_PER_DAY = 80
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-USAGE_DATABASE = PROJECT_ROOT / "memory" / "groq_usage.db"
+DEFAULT_USAGE_DATABASE = data_directory() / "memory" / "groq_usage.db"
+USAGE_DATABASE = DEFAULT_USAGE_DATABASE
+LEGACY_USAGE_DATABASE = PROJECT_ROOT / "memory" / "groq_usage.db"
 
 
 def check_and_record_usage():
     """Atomically enforce local Groq request limits and close the DB connection."""
+    if USAGE_DATABASE == DEFAULT_USAGE_DATABASE:
+        migrate_sqlite_database(LEGACY_USAGE_DATABASE, USAGE_DATABASE)
     USAGE_DATABASE.parent.mkdir(parents=True, exist_ok=True)
 
     now = time.time()

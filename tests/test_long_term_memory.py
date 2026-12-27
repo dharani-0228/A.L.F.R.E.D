@@ -112,3 +112,36 @@ class TestLongTermMemory(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+
+def test_legacy_memory_database_is_backed_up_to_central_data_path(tmp_path, monkeypatch):
+    from memory import long_term_memory
+
+    legacy = tmp_path / "legacy" / "alfred_memory.db"
+    destination = tmp_path / "data" / "memory" / "alfred_memory.db"
+    legacy.parent.mkdir(parents=True)
+    with sqlite3.connect(legacy) as connection:
+        connection.execute("""
+            CREATE TABLE memories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                information TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        connection.execute(
+            "INSERT INTO memories (information) VALUES (?)",
+            ("I prefer concise explanations.",),
+        )
+
+    monkeypatch.setattr(long_term_memory, "DEFAULT_DATABASE_PATH", destination)
+    monkeypatch.setattr(long_term_memory, "DATABASE_PATH", destination)
+    monkeypatch.setattr(long_term_memory, "LEGACY_DATABASE_PATH", legacy)
+
+    records = long_term_memory.get_memories()
+
+    assert len(records) == 1
+    assert records[0][1] == "I prefer concise explanations."
+    assert records[0][3] == "general"
+    assert legacy.is_file()  # original database remains as a recovery copy
+    assert destination.is_file()

@@ -605,6 +605,32 @@ async function fitWorkspace() {
   await setWindowMode("workspace");
 }
 
+async function toggleFullscreen() {
+  if (!hasApiMethod("toggle_fullscreen")) {
+    reportApiIssue("Full-screen control is unavailable. Restart ALFRED and try again.");
+    return;
+  }
+  try {
+    const result = await window.pywebview.api.toggle_fullscreen();
+    if (result && result.kind === "error") appendMessage("SYSTEM", result.text, "system");
+  } catch (error) {
+    reportApiIssue("Could not toggle full screen: " + String(error));
+  }
+}
+
+async function minimizeWindow() {
+  if (!hasApiMethod("minimize_window")) {
+    reportApiIssue("Minimize control is unavailable. Restart ALFRED and try again.");
+    return;
+  }
+  try {
+    const result = await window.pywebview.api.minimize_window();
+    if (result && result.kind === "error") appendMessage("SYSTEM", result.text, "system");
+  } catch (error) {
+    reportApiIssue("Could not minimize ALFRED: " + String(error));
+  }
+}
+
 async function closeAlfred() {
   if (!hasApiMethod("close_window")) {
     reportApiIssue("Close control isn't responding (close_window unavailable).");
@@ -749,6 +775,15 @@ async function refreshSystemHealth() {
     setGauge("gauge-cpu", stats.cpu_percent);
     setGauge("gauge-ram", stats.memory_percent);
     setGauge("gauge-disk", stats.disk_percent);
+    const cpu = Math.max(0, Math.min(100, Number(stats.cpu_percent) || 0));
+    const ram = Math.max(0, Math.min(100, Number(stats.memory_percent) || 0));
+    document.getElementById("mini-cpu-value").textContent = Math.round(cpu) + "%";
+    document.getElementById("mini-ram-value").textContent = Math.round(ram) + "%";
+    document.getElementById("mini-cpu-bar").style.width = cpu + "%";
+    document.getElementById("mini-ram-bar").style.width = ram + "%";
+    document.getElementById("mini-ram-detail").textContent = stats.memory_used_gb != null && stats.memory_total_gb != null
+      ? Number(stats.memory_used_gb).toFixed(1) + " / " + Number(stats.memory_total_gb).toFixed(1) + " GB RAM"
+      : "LIVE SYSTEM TELEMETRY";
     document.getElementById("health-status").textContent = "LIVE · REFRESHED EVERY 2 SECONDS";
   } catch (error) {
     document.getElementById("health-status").textContent = "SYSTEM TELEMETRY UNAVAILABLE";

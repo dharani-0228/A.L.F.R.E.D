@@ -11,4 +11,4 @@ psutil>=5.9,<7
 # Windows 11): https://developer.microsoft.com/microsoft-edge/webview2/
 # Linux needs a GUI backend instead of plain pywebview, e.g.:
 #   pip install pywebview[qt]   or   pip install pywebview[gtk]
-pywebview>=5,<6
+pywebview>=6.2.1,<7

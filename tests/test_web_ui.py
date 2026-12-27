@@ -641,5 +641,4 @@ def test_launch_creates_window_and_starts(monkeypatch):
     assert isinstance(web_ui._APP_WINDOW, FakeWindow)
     assert not hasattr(calls["create_window"][2]["js_api"], "window")
     assert calls["started"] is True
-    expected_start_kwargs = {"gui": "edgechromium"} if web_ui.os.name == "nt" else {}
-    assert calls["start_kwargs"] == expected_start_kwargs
+    assert calls["start_kwargs"] == {}

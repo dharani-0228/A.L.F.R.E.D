@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import threading
+from functools import wraps
 import time
 from datetime import datetime
 from typing import Any
@@ -23,6 +24,15 @@ _APP_WINDOW = None
 
 class WebUIError(Exception):
     """Raised when the web interface can't start."""
+
+
+def _serialize_window_control(method):
+    """Prevent concurrent native window operations from racing each other."""
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with self._window_control_lock:
+            return method(self, *args, **kwargs)
+    return wrapped
 
 
 def _get_webview():
@@ -258,6 +268,7 @@ class Api:
         self._backend = _CommandBackend()
         self._backend.api = self
         self._request_lock = threading.Lock()
+        self._window_control_lock = threading.RLock()
         self._window_mode = "orb"
         self._window_scale = 1.0
         self._is_fullscreen = False
@@ -422,6 +433,7 @@ class Api:
         except SystemStatsError as error:
             return {"error": str(error)}
 
+    @_serialize_window_control
     def set_window_mode(self, mode: str) -> dict[str, Any]:
         """Resize and position the same native window for orb or workspace use."""
         global _APP_WINDOW
@@ -482,6 +494,7 @@ class Api:
             "maximized": self._is_maximized,
         }
 
+    @_serialize_window_control
     def toggle_fullscreen(self) -> dict[str, Any]:
         """Toggle the native pywebview window between fullscreen and windowed mode."""
         global _APP_WINDOW
@@ -504,6 +517,7 @@ class Api:
             logging.getLogger(__name__).exception("Could not toggle ALFRED full screen.")
             return {"kind": "error", "text": f"Could not toggle full screen: {type(error).__name__}: {error}"}
 
+    @_serialize_window_control
     def toggle_maximize(self) -> dict[str, Any]:
         """Maximize the workspace or restore its previous window dimensions."""
         global _APP_WINDOW
@@ -538,6 +552,7 @@ class Api:
                 "text": f"Could not maximize or restore ALFRED: {type(error).__name__}: {error}",
             }
 
+    @_serialize_window_control
     def minimize_window(self) -> dict[str, str]:
         """Minimize ALFRED to the Windows taskbar."""
         global _APP_WINDOW
@@ -553,6 +568,7 @@ class Api:
             logging.getLogger(__name__).exception("Could not minimize ALFRED.")
             return {"kind": "error", "text": f"Could not minimize ALFRED: {type(error).__name__}: {error}"}
 
+    @_serialize_window_control
     def set_window_scale(self, scale: float) -> dict[str, Any]:
         """Scale the workspace while keeping it centred and inside the display."""
         try:

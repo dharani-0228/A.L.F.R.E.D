@@ -1707,8 +1707,10 @@ class AlfredDesktopApp:
         commands keep the microphone paused until their confirmation finishes.
         """
         current_thread = getattr(self, "_voice_thread", None)
-        if getattr(self, "_voice_enabled", False) and current_thread is not None and current_thread.is_alive():
-            return "Voice mode is already active."
+        if current_thread is not None and current_thread.is_alive():
+            if getattr(self, "_voice_enabled", False):
+                return "Voice mode is already active."
+            return "The previous voice listener is still stopping. Please try again shortly."
 
         try:
             from interface.voice_assistant import (

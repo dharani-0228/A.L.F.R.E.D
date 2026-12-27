@@ -102,6 +102,25 @@ class TestALFREDRouter(unittest.TestCase):
             "Unknown AI model requested."
         )
 
+    @patch("ai_engine.ai_router.ask_local_ai")
+    @patch("ai_engine.ai_router.ask_cloud_ai")
+    def test_sensitive_request_stays_local_even_when_cloud_is_selected(
+        self, mock_cloud, mock_local
+    ):
+        mock_local.return_value = "Local privacy-safe response"
+        routes = []
+
+        response = ask_ai(
+            "Summarize my emails with the latest updates",
+            model="cloud",
+            on_route=routes.append,
+        )
+
+        mock_cloud.assert_not_called()
+        mock_local.assert_called_once()
+        self.assertEqual(response, "Local privacy-safe response")
+        self.assertEqual(routes, ["local"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -403,13 +403,15 @@
   }
   #compact-controls { display: none; }
 
-  /* Orb mode is a genuinely transparent, icon-free floating surface. */
+  /* Orb mode uses a native Windows color key so the desktop remains visible around it. */
   html:has(body.orb-only),
   body.orb-only,
-  body.orb-only #app {
+  body.orb-only #app,
+  body.orb-only main.center,
+  body.orb-only .orb-zone {
     overflow: hidden !important;
-    background: transparent !important;
-    background-color: transparent !important;
+    background: #ff00ff !important;
+    background-color: #ff00ff !important;
     background-image: none !important;
     box-shadow: none !important;
   }
@@ -685,7 +687,6 @@
         <button class="window-btn size-step" onclick="adjustWindowScale(0.1)" title="Make workspace larger">+</button>
         <button class="window-btn" onclick="toggleFullscreen()" title="Toggle full screen">FULL</button>
         <button class="window-btn" onclick="minimizeWindow()" title="Minimize ALFRED">MIN</button>
-        <button class="window-btn" onclick="fitWorkspace()" title="Fit workspace to screen">FIT</button>
         <button class="window-btn close" onclick="closeAlfred()" title="Exit ALFRED">×</button>
       </div>
       <div class="clock"><span id="clock">--:--:--</span><small id="date">-- --- ----</small></div>

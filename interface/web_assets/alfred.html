@@ -724,8 +724,9 @@
         <button class="window-btn size-step" onclick="adjustWindowScale(-0.1)" title="Make workspace smaller">−</button>
         <span class="window-scale-label" id="window-scale-label">100%</span>
         <button class="window-btn size-step" onclick="adjustWindowScale(0.1)" title="Make workspace larger">+</button>
-        <button class="window-btn" onclick="toggleFullscreen()" title="Toggle full screen">FULL</button>
-        <button class="window-btn" onclick="minimizeWindow()" title="Minimize ALFRED">MIN</button>
+        <button class="window-btn" id="maximize-btn" onclick="toggleMaximize()" title="Maximize ALFRED">MAX</button>
+        <button class="window-btn" id="fullscreen-btn" onclick="toggleFullscreen()" title="Toggle full screen">FULL</button>
+        <button class="window-btn" id="minimize-btn" onclick="minimizeWindow()" title="Minimize ALFRED">MIN</button>
         <button class="window-btn close" onclick="closeAlfred()" title="Exit ALFRED">×</button>
       </div>
       <div class="clock"><span id="clock">--:--:--</span><small id="date">-- --- ----</small></div>
@@ -812,7 +813,7 @@
   <footer class="command-footer">
     <span class="prompt-mark">&gt;_</span>
     <input id="input" type="text" placeholder="Ask ALFRED about files, apps, your screen, or anything else…" autocomplete="off" aria-label="Command for ALFRED" />
-    <button class="action-btn voice-control" id="voice-btn" onclick="toggleVoice()" title="Toggle speaker-verified voice input">
+    <button class="action-btn voice-control" id="voice-btn" onclick="toggleVoice()" title="Toggle speaker-verified voice input" aria-label="Turn voice listening on" aria-pressed="false">
       <svg class="mic-svg" viewBox="0 0 24 24" aria-hidden="true">
         <rect x="9" y="2" width="6" height="12" rx="3"></rect>
         <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"></path>

@@ -403,15 +403,15 @@
   }
   #compact-controls { display: none; }
 
-  /* Orb mode uses a native Windows color key so the desktop remains visible around it. */
+  /* Orb mode keeps the document transparent so the native WebView shows the desktop. */
   html:has(body.orb-only),
   body.orb-only,
   body.orb-only #app,
   body.orb-only main.center,
   body.orb-only .orb-zone {
     overflow: hidden !important;
-    background: #ff00ff !important;
-    background-color: #ff00ff !important;
+    background: transparent !important;
+    background-color: transparent !important;
     background-image: none !important;
     box-shadow: none !important;
   }

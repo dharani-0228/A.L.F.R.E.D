@@ -319,6 +319,40 @@ def test_api_minimizes_through_pywebview_public_api(monkeypatch):
     assert window.minimized is True
 
 
+def test_api_leaves_fullscreen_before_switching_to_orb(monkeypatch):
+    class FakeWindow:
+        def __init__(self):
+            self.fullscreen = False
+            self.toggle_calls = 0
+
+        def toggle_fullscreen(self):
+            self.fullscreen = not self.fullscreen
+            self.toggle_calls += 1
+
+        def resize(self, width, height):
+            self.size = (width, height)
+
+        def move(self, x, y):
+            self.position = (x, y)
+
+    monkeypatch.setattr(web_ui, "_screen_dimensions", lambda: (1920, 1080))
+    api = web_ui.Api()
+    window = FakeWindow()
+    monkeypatch.setattr(web_ui, "_APP_WINDOW", window)
+
+    api._window_mode = "workspace"
+    api._is_fullscreen = True
+    window.fullscreen = True
+
+    result = api.set_window_mode("orb")
+
+    assert result["mode"] == "orb"
+    assert window.fullscreen is False
+    assert window.toggle_calls == 1
+    assert api._is_fullscreen is False
+    assert window.size == (190, 190)
+
+
 def test_api_resizes_workspace_within_display(monkeypatch):
     class FakeWindow:
         def resize(self, width, height):

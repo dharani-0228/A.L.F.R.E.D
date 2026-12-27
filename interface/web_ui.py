@@ -269,7 +269,7 @@ class Api:
         self._backend.api = self
         self._request_lock = threading.Lock()
         self._window_control_lock = threading.RLock()
-        self._window_mode = "orb"
+        self._window_mode = "workspace"
         self._window_scale = 1.0
         self._is_fullscreen = False
         self._is_maximized = False
@@ -641,7 +641,7 @@ class Api:
 
 
 def launch():
-    """Open ALFRED's web-rendered window on platforms with transparent WebView support."""
+    """Open ALFRED in a native-framed WebView workspace."""
     global _APP_WINDOW
     if os.name == "nt":
         raise WebUIError(

@@ -8,6 +8,9 @@ let lastActivityId = 0;
 let responseReset = null;
 let alertHold = false;
 let windowScale = 1.0;
+let lastVoiceRevision = -1;
+let runtimeRefreshSequence = 0;
+let voiceTogglePending = false;
 const CIRCUMFERENCE = 2 * Math.PI * 24;
 
 const STATE_COPY = {
@@ -557,6 +560,7 @@ async function setWindowMode(mode) {
     }
     document.body.classList.toggle("orb-only", selected === "orb");
     document.body.classList.toggle("workspace-mode", selected === "workspace");
+    applyWindowState(result);
     if (selected === "orb") {
       document.body.classList.remove("show-chat");
       const chatButton = document.getElementById("chat-toggle-btn");
@@ -574,6 +578,27 @@ async function setWindowMode(mode) {
   } catch (error) {
     reportApiIssue("Could not change window view: " + String(error));
     setCoreState("alert");
+  }
+}
+
+function applyWindowState(state) {
+  if (!state) return;
+  const fullscreen = typeof state.fullscreen === "boolean"
+    ? state.fullscreen : state.window_fullscreen;
+  const maximized = typeof state.maximized === "boolean"
+    ? state.maximized : state.window_maximized;
+  const fullButton = document.getElementById("fullscreen-btn");
+  const maxButton = document.getElementById("maximize-btn");
+
+  if (typeof fullscreen === "boolean" && fullButton) {
+    fullButton.textContent = fullscreen ? "EXIT FULL" : "FULL";
+    fullButton.title = fullscreen ? "Exit full screen" : "Enter full screen";
+    fullButton.setAttribute("aria-pressed", String(fullscreen));
+  }
+  if (typeof maximized === "boolean" && maxButton) {
+    maxButton.textContent = maximized ? "RESTORE" : "MAX";
+    maxButton.title = maximized ? "Restore ALFRED window size" : "Maximize ALFRED";
+    maxButton.setAttribute("aria-pressed", String(maximized));
   }
 }
 
@@ -597,6 +622,7 @@ async function adjustWindowScale(delta) {
     }
     windowScale = Number(result.scale || next);
     updateWindowScaleLabel();
+    applyWindowState(result);
   } catch (error) {
     reportApiIssue("Could not resize workspace: " + String(error));
   }
@@ -613,10 +639,26 @@ async function toggleFullscreen() {
       appendMessage("SYSTEM", result.text, "system");
       return;
     }
-    const button = document.querySelector('button[onclick="toggleFullscreen()"]');
-    if (button) button.textContent = result.fullscreen ? "EXIT FULL" : "FULL";
+    applyWindowState(result);
   } catch (error) {
     reportApiIssue("Could not toggle full screen: " + String(error));
+  }
+}
+
+async function toggleMaximize() {
+  if (!hasApiMethod("toggle_maximize")) {
+    reportApiIssue("Maximize control is unavailable. Restart ALFRED and try again.");
+    return;
+  }
+  try {
+    const result = await window.pywebview.api.toggle_maximize();
+    if (result && result.kind === "error") {
+      appendMessage("SYSTEM", result.text, "system");
+      return;
+    }
+    applyWindowState(result);
+  } catch (error) {
+    reportApiIssue("Could not maximize or restore ALFRED: " + String(error));
   }
 }
 
@@ -686,12 +728,18 @@ function formatUptime(seconds) {
     : String(minutes).padStart(2, "0") + ":" + String(secs).padStart(2, "0");
 }
 
-function applyVoiceState(state) {
-  const enabled = Boolean(lastStatus && lastStatus.voice_enabled);
+function applyVoiceState(status) {
+  if (!status) return;
+  const revision = Number(status.voice_revision || 0);
+  if (revision < lastVoiceRevision) return;
+  lastVoiceRevision = revision;
+
+  const enabled = Boolean(status.voice_enabled);
+  const state = status.voice_state || "off";
   const preparing = enabled && state === "preparing";
   const active = enabled && !preparing;
-  const fault = Boolean(lastStatus && lastStatus.voice_error);
-  const label = preparing ? "MIC PREP" : active ? "MIC ON" : "MIC OFF";
+  const fault = Boolean(status.voice_error);
+  const label = fault ? "MIC ERROR" : preparing ? "MIC PREP" : active ? "MIC ON" : "MIC OFF";
   const button = document.getElementById("voice-btn");
   const compactButton = document.getElementById("compact-mic-btn");
 
@@ -699,11 +747,15 @@ function applyVoiceState(state) {
     if (!control) return;
     control.classList.toggle("active", active);
     control.classList.toggle("error", fault);
+    control.setAttribute("aria-pressed", String(enabled));
+    control.setAttribute("aria-busy", String(preparing));
     control.title = fault
-      ? "Voice setup issue. Run python voice_test.py --prepare-offline, then restart voice mode."
+      ? "Voice setup issue. Check the voice error shown in ALFRED."
       : active
         ? "Microphone active with local speaker verification. Click to stop."
-        : "Microphone off. Click to start speaker-verified voice mode.";
+        : preparing
+          ? "Preparing local speaker-verified voice input."
+          : "Microphone off. Click to start speaker-verified voice mode.";
   });
   if (orbRenderer) {
     orbRenderer.setVoiceState(enabled, state);
@@ -711,7 +763,7 @@ function applyVoiceState(state) {
   const textLabel = document.getElementById("voice-label");
   if (textLabel) textLabel.textContent = label;
   document.getElementById("service-voice").textContent =
-    active ? String(state || "listening").toUpperCase() :
+    active ? String(state).toUpperCase() :
       preparing ? "PREPARING" : fault ? "SETUP REQUIRED" : "OFFLINE";
 
   if (active && !busy && !alertHold) {
@@ -723,12 +775,19 @@ function applyVoiceState(state) {
   if (fault) {
     document.getElementById("status-bar").textContent = "VOICE SETUP NEEDED";
     if (!busy) setCoreState("alert");
+  } else if (!busy) {
+    document.getElementById("status-bar").textContent = enabled
+      ? "VOICE " + state.toUpperCase()
+      : "LOCAL + CLOUD ROUTING";
   }
 }
 
 async function refreshRuntime() {
   try {
+    const requestId = ++runtimeRefreshSequence;
     const status = await window.pywebview.api.get_runtime_status();
+    // Ignore an older poll that returns after a newer poll was started.
+    if (requestId !== runtimeRefreshSequence) return;
     lastStatus = status;
     applyMode(status.mode);
     document.getElementById("activity-count").textContent =
@@ -747,7 +806,8 @@ async function refreshRuntime() {
     (status.recent_activity || []).forEach((item) => {
       if (item.id > lastActivityId) lastActivityId = item.id;
     });
-    applyVoiceState(status.voice_state);
+    applyVoiceState(status);
+    applyWindowState(status);
     document.getElementById("connection-status").textContent = "ONLINE";
     if (status.shutdown_requested && !busy) {
       await window.pywebview.api.close_window();
@@ -793,28 +853,36 @@ async function refreshSystemHealth() {
 }
 
 async function toggleVoice() {
+  if (voiceTogglePending) return;
+  if (!hasApiMethod("toggle_voice")) {
+    reportApiIssue("Voice control is unavailable. Restart ALFRED and try again.");
+    return;
+  }
+
+  voiceTogglePending = true;
   const button = document.getElementById("voice-btn");
   const compactButton = document.getElementById("compact-mic-btn");
   if (button) button.disabled = true;
   if (compactButton) compactButton.disabled = true;
+
   try {
-    const enabled = Boolean(lastStatus && lastStatus.voice_enabled);
-    const result = enabled
-      ? await window.pywebview.api.stop_voice()
-      : await window.pywebview.api.start_voice();
+    // The backend chooses start/stop from its current locked state. Do not use
+    // lastStatus here: its 850 ms polling snapshot may already be stale.
+    const result = await window.pywebview.api.toggle_voice();
     if (result && result.kind === "error") {
       appendMessage("VOICE", result.text, "system");
+      applyVoiceState(result);
       setCoreState("alert");
     } else {
-      document.getElementById("status-bar").textContent =
-        enabled ? "VOICE LISTENER STOPPED" : "PREPARING VOICE LISTENER";
-      setCoreState(enabled ? "idle" : "thinking");
+      lastStatus = { ...(lastStatus || {}), ...result };
+      applyVoiceState(result);
+      await refreshRuntime();
     }
-    await refreshRuntime();
   } catch (error) {
     appendMessage("VOICE", "Voice control failed: " + String(error), "system");
     setCoreState("alert");
   } finally {
+    voiceTogglePending = false;
     if (button) button.disabled = false;
     if (compactButton) compactButton.disabled = false;
   }

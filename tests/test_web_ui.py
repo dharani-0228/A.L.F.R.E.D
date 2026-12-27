@@ -60,6 +60,29 @@ def test_web_launcher_uses_native_startup_bootstrap():
     assert "from interface.web_ui import launch" in launcher
 
 
+def test_voice_restart_waits_until_previous_listener_thread_exits():
+    import threading
+
+    backend = web_ui._CommandBackend()
+    release = threading.Event()
+    worker = threading.Thread(target=release.wait, daemon=True)
+    worker.start()
+    backend._voice_thread = worker
+    backend.voice_enabled = False
+    backend._voice_stop.set()
+
+    try:
+        result = backend.start_voice()
+
+        assert result["kind"] == "error"
+        assert "still stopping" in result["text"]
+        assert backend._voice_thread is worker
+        assert backend._voice_stop.is_set()
+    finally:
+        release.set()
+        worker.join(timeout=1)
+
+
 def test_api_send_message_uses_shared_assistant_service(monkeypatch):
     monkeypatch.setattr(web_ui, "handle_command", lambda message, mode: None)
 

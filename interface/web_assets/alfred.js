@@ -748,6 +748,10 @@ function applyVoiceState(status) {
     control.classList.toggle("active", active);
     control.classList.toggle("error", fault);
     control.setAttribute("aria-pressed", String(enabled));
+    control.setAttribute(
+      "aria-label",
+      enabled ? "Turn voice listening off" : "Turn voice listening on"
+    );
     control.setAttribute("aria-busy", String(preparing));
     control.title = fault
       ? "Voice setup issue. Check the voice error shown in ALFRED."
@@ -869,12 +873,12 @@ async function toggleVoice() {
     // The backend chooses start/stop from its current locked state. Do not use
     // lastStatus here: its 850 ms polling snapshot may already be stale.
     const result = await window.pywebview.api.toggle_voice();
+    lastStatus = { ...(lastStatus || {}), ...result };
     if (result && result.kind === "error") {
       appendMessage("VOICE", result.text, "system");
       applyVoiceState(result);
       setCoreState("alert");
     } else {
-      lastStatus = { ...(lastStatus || {}), ...result };
       applyVoiceState(result);
       await refreshRuntime();
     }

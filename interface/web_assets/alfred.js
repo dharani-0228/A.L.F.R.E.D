@@ -545,22 +545,25 @@ async function setWindowMode(mode) {
     setCoreState("alert");
     return;
   }
-  document.body.classList.toggle("orb-only", selected === "orb");
-  document.body.classList.toggle("workspace-mode", selected === "workspace");
-  if (selected === "orb") {
-    document.body.classList.remove("show-chat");
-    const chatButton = document.getElementById("chat-toggle-btn");
-    if (chatButton) {
-      chatButton.classList.remove("primary");
-      chatButton.setAttribute("aria-pressed", "false");
-    }
-  }
   try {
+    // Change the native window first. Only switch the page layout after the
+    // operating-system resize/move succeeds, so the UI cannot get stuck
+    // displaying orb mode inside a full-size window (or vice versa).
     const result = await window.pywebview.api.set_window_mode(selected);
     if (result.kind === "error") {
       appendMessage("SYSTEM", result.text, "system");
       setCoreState("alert");
       return;
+    }
+    document.body.classList.toggle("orb-only", selected === "orb");
+    document.body.classList.toggle("workspace-mode", selected === "workspace");
+    if (selected === "orb") {
+      document.body.classList.remove("show-chat");
+      const chatButton = document.getElementById("chat-toggle-btn");
+      if (chatButton) {
+        chatButton.classList.remove("primary");
+        chatButton.setAttribute("aria-pressed", "false");
+      }
     }
     windowScale = Number(result.scale || 1);
     updateWindowScaleLabel();

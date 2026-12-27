@@ -223,3 +223,36 @@ def test_allowed_drive_policy_rejects_removable_or_mapped_d_drive(monkeypatch):
 
     assert file_access._is_on_allowed_drive("C:\\notes.txt") is True
     assert file_access._is_on_allowed_drive("D:\\notes.txt") is False
+
+
+
+def test_search_roots_only_checks_fixed_c_and_d_volumes(monkeypatch):
+    class FakePath:
+        def __init__(self, value):
+            self.value = str(value)
+
+        def is_dir(self):
+            return True
+
+        def __str__(self):
+            return self.value
+
+        def __eq__(self, other):
+            return isinstance(other, FakePath) and self.value == other.value
+
+    class FakeWindowsOS:
+        name = "nt"
+
+    probed = []
+    monkeypatch.setattr(file_access, "Path", FakePath)
+    monkeypatch.setattr(file_access, "os", FakeWindowsOS())
+    monkeypatch.setattr(
+        file_access,
+        "_is_fixed_local_drive",
+        lambda drive: probed.append(drive) or True,
+    )
+
+    roots = file_access.get_search_roots()
+
+    assert [str(root) for root in roots] == ["C:\\", "D:\\"]
+    assert probed == ["C:", "D:"]

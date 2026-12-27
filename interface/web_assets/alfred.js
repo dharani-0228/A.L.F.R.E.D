@@ -170,13 +170,27 @@ class OrbCoreRenderer {
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.setLineDash([1.2, Math.max(2.4, radius * 0.09)]);
-    ctx.strokeStyle = blendHex("#050a12", accent, 0.48 * glow);
-    ctx.lineWidth = Math.max(0.8, radius * 0.018);
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius * 0.86, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    // Bright halo ring hugging the sphere's edge, with an asymmetric
+    // brightness sweep (like a swirl of light) rather than a flat static
+    // dashed circle.
+    const ringRadius = radius * 0.92;
+    const sweepOffset = orbitRotation * 0.35;
+    ctx.lineCap = "butt";
+    ctx.shadowColor = accent;
+    ctx.shadowBlur = radius * 0.12;
+    const ringSegments = 64;
+    for (let i = 0; i < ringSegments; i += 1) {
+      const a0 = (Math.PI * 2 * i) / ringSegments;
+      const a1 = (Math.PI * 2 * (i + 1.08)) / ringSegments;
+      const sweep = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(a0 + sweepOffset + Math.PI * 0.35));
+      ctx.strokeStyle = blendHex("#04101c", accent, Math.min(1, sweep * glow));
+      ctx.lineWidth = Math.max(1, radius * 0.026);
+      ctx.beginPath();
+      ctx.arc(cx, cy, ringRadius, a0, a1);
+      ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
+    ctx.lineCap = "round";
 
     // A few fine halo circles fade up during response and alerts.
     for (let i = 0; i < 2; i += 1) {
@@ -299,9 +313,9 @@ class OrbCoreRenderer {
     ctx.beginPath();
     ctx.arc(cx, coreCy, coreRadius * 0.99, 0, Math.PI * 2);
     ctx.clip();
-    const latitudeSteps = width < 130 ? 7 : 9;
-    const longitudeSteps = width < 130 ? 7 : 11;
-    const dotRadius = Math.max(0.65, radius * (width < 130 ? 0.016 : 0.009));
+    const latitudeSteps = width < 130 ? 11 : 15;
+    const longitudeSteps = width < 130 ? 13 : 19;
+    const dotRadius = Math.max(0.5, radius * (width < 130 ? 0.011 : 0.006));
     for (let row = 0; row < latitudeSteps; row += 1) {
       const latitude = -0.92 + 1.84 * row / Math.max(1, latitudeSteps - 1);
       for (let column = 0; column < longitudeSteps; column += 1) {
@@ -310,8 +324,8 @@ class OrbCoreRenderer {
         if (depth <= 0) continue;
         const x = cx + coreRadius * Math.cos(latitude) * Math.sin(longitude);
         const y = coreCy + coreRadius * Math.sin(latitude);
-        ctx.globalAlpha = 0.24 + 0.66 * depth;
-        ctx.fillStyle = p.warm > 0.5 ? "#ffe2a0" : "#b9f3ff";
+        ctx.globalAlpha = 0.30 + 0.45 * depth;
+        ctx.fillStyle = p.warm > 0.5 ? "#7a3f0c" : "#063a63";
         ctx.beginPath();
         ctx.arc(x, y, dotRadius, 0, Math.PI * 2);
         ctx.fill();

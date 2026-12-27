@@ -668,20 +668,15 @@ def launch():
             shadow=False,
         )
 
-        if os.name == "nt":
-            webview.start(gui="edgechromium")
-        else:
-            # Let pywebview choose the platform's installed GTK/Qt/WebKit engine.
-            webview.start()
+        # Let pywebview choose the platform's installed native engine.
+        webview.start()
     except Exception as error:
         _APP_WINDOW = None
         raise WebUIError(
             "pywebview is installed, but it couldn't start a browser window "
             f"({type(error).__name__}: {error}). This usually means the "
-            "underlying browser engine is missing, not the Python package: "
-            "on Windows, install the Microsoft Edge WebView2 Runtime "
-            "(https://developer.microsoft.com/microsoft-edge/webview2/); "
-            "on Linux, install a GUI backend with "
+            "underlying browser engine is missing, not the Python package. "
+            "On Linux, install a GUI backend with "
             "'python -m pip install pywebview[qt]' or 'python -m pip install "
             "pywebview[gtk]' (plus its system packages). The Tkinter interface "
             "(run_gui.py) remains available if this keeps failing."

@@ -133,6 +133,8 @@ def main():
                     continue
                 if not user_message:
                     continue
+                # Echo accepted speech so the user can see what ALFRED heard.
+                print(f"YOU (voice): {user_message}")
             else:
                 user_message = input("YOU: ").strip()
         except (EOFError, KeyboardInterrupt):

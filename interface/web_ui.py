@@ -123,16 +123,25 @@ class _CommandBackend:
             self.voice_state = state
 
     def start_voice(self) -> dict[str, str]:
-        """Start hands-free listening; verify the enrolled speaker locally."""
+        """Start hands-free listening without overlapping an exiting worker."""
         with self._lock:
-            if self.voice_enabled and self._voice_thread and self._voice_thread.is_alive():
-                return {"kind": "voice", "text": "Voice listener is already active."}
+            current_thread = self._voice_thread
+            if current_thread is not None and current_thread.is_alive():
+                if self.voice_enabled:
+                    return {"kind": "voice", "text": "Voice listener is already active."}
+                return {
+                    "kind": "error",
+                    "text": "The previous voice listener is still stopping. Try again shortly.",
+                }
+
+            stop_event = threading.Event()
+            self._voice_stop = stop_event
             self.voice_enabled = True
             self.voice_state = "preparing"
             self.voice_error = None
-            self._voice_stop.clear()
             self._voice_thread = threading.Thread(
                 target=self._voice_loop,
+                args=(stop_event,),
                 name="ALFRED-Web-Voice",
                 daemon=True,
             )
@@ -142,10 +151,11 @@ class _CommandBackend:
 
     def stop_voice(self) -> dict[str, str]:
         """Stop voice capture without interrupting the UI thread."""
-        self._voice_stop.set()
         with self._lock:
+            stop_event = self._voice_stop
             self.voice_enabled = False
             self.voice_state = "off"
+        stop_event.set()
         try:
             from interface.voice_assistant import interrupt_speech
             interrupt_speech()
@@ -156,8 +166,9 @@ class _CommandBackend:
         self._add_activity("VOICE", "Voice listener stopped", "info")
         return {"kind": "voice", "text": "Voice listener stopped."}
 
-    def _voice_loop(self) -> None:
+    def _voice_loop(self, stop_event: threading.Event) -> None:
         """Listen continuously, accepting only locally verified speaker audio."""
+
         try:
             from interface.voice_assistant import (
                 VoiceInputError,
@@ -167,12 +178,12 @@ class _CommandBackend:
             )
 
             warmup_verified_voice()
-            if self._voice_stop.is_set():
+            if stop_event.is_set():
                 return
             self._set_voice_state("listening")
             self._add_activity("VOICE", "Speaker verification ready; listening", "success")
 
-            while not self._voice_stop.is_set():
+            while not stop_event.is_set():
                 try:
                     command = listen_for_verified_command(
                         timeout=3,
@@ -189,7 +200,7 @@ class _CommandBackend:
                         continue
                     raise
 
-                if not command or self._voice_stop.is_set():
+                if not command or stop_event.is_set():
                     continue
 
                 self._set_voice_state("processing")
@@ -198,7 +209,7 @@ class _CommandBackend:
                     continue
                 result = self.api.send_message(command)
                 reply = str(result.get("text", "")).strip()
-                if reply and not self._voice_stop.is_set():
+                if reply and not stop_event.is_set():
                     self._set_voice_state("speaking")
                     try:
                         speak(reply)
@@ -206,12 +217,12 @@ class _CommandBackend:
                         logging.getLogger(__name__).warning(
                             "Local voice reply could not be played.", exc_info=True
                         )
-                if not self._voice_stop.is_set():
+                if not stop_event.is_set():
                     self._set_voice_state("listening")
 
         except Exception as error:
             logging.getLogger(__name__).exception("Web UI voice listener failed.")
-            if not self._voice_stop.is_set():
+            if not stop_event.is_set():
                 with self._lock:
                     self.voice_enabled = False
                     self.voice_state = "error"
@@ -219,10 +230,11 @@ class _CommandBackend:
                 self._add_activity("VOICE", str(error), "error")
                 self._add_message("VOICE", str(error), "system")
         finally:
-            if self._voice_stop.is_set():
+            if stop_event.is_set():
                 with self._lock:
-                    self.voice_enabled = False
-                    self.voice_state = "off"
+                    if self._voice_thread is threading.current_thread():
+                        self.voice_enabled = False
+                        self.voice_state = "off"
 
 
 class Api:

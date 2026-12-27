@@ -4,6 +4,8 @@ import main as main_module
 def run_commands(monkeypatch, commands):
     iterator = iter(commands)
     monkeypatch.setattr("builtins.input", lambda _prompt: next(iterator))
+    # Unit tests must not start a real Ollama warm-up process.
+    monkeypatch.setattr(main_module, "start_background_warmup", lambda: None)
 
 
 def test_find_icon_command_reports_match_without_clicking(monkeypatch, capsys):

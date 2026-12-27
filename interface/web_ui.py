@@ -77,10 +77,12 @@ class _CommandBackend:
         self.voice_enabled = False
         self.voice_state = "off"
         self.voice_error: str | None = None
+        self.voice_revision = 0
         self.shutdown_requested = False
         self._message_id = 0
         self._activity_id = 0
         self._lock = threading.RLock()
+        self._voice_control_lock = threading.RLock()
         self._voice_stop = threading.Event()
         self._voice_thread: threading.Thread | None = None
         self.api: Api | None = None
@@ -120,51 +122,59 @@ class _CommandBackend:
 
     def _set_voice_state(self, state: str) -> None:
         with self._lock:
-            self.voice_state = state
+            if self.voice_state != state:
+                self.voice_state = state
+                self.voice_revision += 1
 
     def start_voice(self) -> dict[str, str]:
         """Start hands-free listening without overlapping an exiting worker."""
-        with self._lock:
-            current_thread = self._voice_thread
-            if current_thread is not None and current_thread.is_alive():
-                if self.voice_enabled:
-                    return {"kind": "voice", "text": "Voice listener is already active."}
-                return {
-                    "kind": "error",
-                    "text": "The previous voice listener is still stopping. Try again shortly.",
-                }
+        with self._voice_control_lock:
+            with self._lock:
+                current_thread = self._voice_thread
+                if current_thread is not None and current_thread.is_alive():
+                    if self.voice_enabled:
+                        return {"kind": "voice", "text": "Voice listener is already active."}
+                    return {
+                        "kind": "error",
+                        "text": "The previous voice listener is still stopping. Try again shortly.",
+                    }
 
-            stop_event = threading.Event()
-            self._voice_stop = stop_event
-            self.voice_enabled = True
-            self.voice_state = "preparing"
-            self.voice_error = None
-            self._voice_thread = threading.Thread(
-                target=self._voice_loop,
-                args=(stop_event,),
-                name="ALFRED-Web-Voice",
-                daemon=True,
-            )
-            self._voice_thread.start()
-        self._add_activity("VOICE", "Preparing speaker-verified voice listener", "info")
-        return {"kind": "voice", "text": "Preparing the speaker-verified voice listener."}
+                stop_event = threading.Event()
+                self._voice_stop = stop_event
+                self.voice_enabled = True
+                self.voice_state = "preparing"
+                self.voice_error = None
+                self.voice_revision += 1
+                self._voice_thread = threading.Thread(
+                    target=self._voice_loop,
+                    args=(stop_event,),
+                    name="ALFRED-Web-Voice",
+                    daemon=True,
+                )
+                self._voice_thread.start()
+            self._add_activity("VOICE", "Preparing speaker-verified voice listener", "info")
+            return {"kind": "voice", "text": "Preparing the speaker-verified voice listener."}
 
     def stop_voice(self) -> dict[str, str]:
         """Stop voice capture without interrupting the UI thread."""
-        with self._lock:
-            stop_event = self._voice_stop
-            self.voice_enabled = False
-            self.voice_state = "off"
-        stop_event.set()
-        try:
-            from interface.voice_assistant import interrupt_speech
-            interrupt_speech()
-        except Exception:
-            logging.getLogger(__name__).debug(
-                "Could not interrupt local speech during voice shutdown.", exc_info=True
-            )
-        self._add_activity("VOICE", "Voice listener stopped", "info")
-        return {"kind": "voice", "text": "Voice listener stopped."}
+        with self._voice_control_lock:
+            with self._lock:
+                stop_event = self._voice_stop
+                changed = self.voice_enabled or self.voice_state != "off"
+                self.voice_enabled = False
+                self.voice_state = "off"
+                if changed:
+                    self.voice_revision += 1
+            stop_event.set()
+            try:
+                from interface.voice_assistant import interrupt_speech
+                interrupt_speech()
+            except Exception:
+                logging.getLogger(__name__).debug(
+                    "Could not interrupt local speech during voice shutdown.", exc_info=True
+                )
+            self._add_activity("VOICE", "Voice listener stopped", "info")
+            return {"kind": "voice", "text": "Voice listener stopped."}
 
     def _voice_loop(self, stop_event: threading.Event) -> None:
         """Listen continuously, accepting only locally verified speaker audio."""
@@ -227,14 +237,18 @@ class _CommandBackend:
                     self.voice_enabled = False
                     self.voice_state = "error"
                     self.voice_error = str(error)
+                    self.voice_revision += 1
                 self._add_activity("VOICE", str(error), "error")
                 self._add_message("VOICE", str(error), "system")
         finally:
             if stop_event.is_set():
                 with self._lock:
                     if self._voice_thread is threading.current_thread():
+                        changed = self.voice_enabled or self.voice_state != "off"
                         self.voice_enabled = False
                         self.voice_state = "off"
+                        if changed:
+                            self.voice_revision += 1
 
 
 class Api:
@@ -247,6 +261,7 @@ class Api:
         self._window_mode = "orb"
         self._window_scale = 1.0
         self._is_fullscreen = False
+        self._is_maximized = False
 
     @staticmethod
     def _is_command_failure(message: str) -> bool:
@@ -376,8 +391,28 @@ class Api:
                 "voice_enabled": backend.voice_enabled,
                 "voice_state": backend.voice_state,
                 "voice_error": backend.voice_error,
+                "voice_revision": backend.voice_revision,
                 "shutdown_requested": backend.shutdown_requested,
+                "window_mode": self._window_mode,
+                "window_fullscreen": self._is_fullscreen,
+                "window_maximized": self._is_maximized,
             }
+
+    def toggle_voice(self) -> dict[str, Any]:
+        """Toggle voice from the actual backend state, not a cached UI value."""
+        backend = self._backend
+        with backend._voice_control_lock:
+            with backend._lock:
+                enabled = backend.voice_enabled
+            result = backend.stop_voice() if enabled else backend.start_voice()
+            with backend._lock:
+                result.update({
+                    "voice_enabled": backend.voice_enabled,
+                    "voice_state": backend.voice_state,
+                    "voice_error": backend.voice_error,
+                    "voice_revision": backend.voice_revision,
+                })
+            return result
 
     def get_system_health(self) -> dict[str, Any]:
         from computer.system_stats import SystemStatsError, get_system_stats
@@ -426,6 +461,13 @@ class Api:
             # Use pywebview's public window API for reliable native resizing.
             # A raw SetWindowPos call can truncate 64-bit HWND values when
             # ctypes signatures are not declared, leaving the orb unresponsive.
+            if self._is_fullscreen:
+                window.toggle_fullscreen()
+                self._is_fullscreen = False
+            if self._is_maximized:
+                window.restore()
+                self._is_maximized = False
+
             window.resize(int(width), int(height))
             window.move(int(x), int(y))
             window.on_top = on_top
@@ -442,6 +484,8 @@ class Api:
             "width": int(width),
             "height": int(height),
             "scale": self._window_scale,
+            "fullscreen": self._is_fullscreen,
+            "maximized": self._is_maximized,
         }
 
     def toggle_fullscreen(self) -> dict[str, Any]:
@@ -451,16 +495,54 @@ class Api:
         if window is None:
             return {"kind": "error", "text": "The ALFRED window is not ready yet."}
         try:
+            if self._is_maximized:
+                window.restore()
+                self._is_maximized = False
             window.toggle_fullscreen()
             self._is_fullscreen = not self._is_fullscreen
             return {
                 "kind": "window",
                 "mode": "fullscreen" if self._is_fullscreen else "workspace",
                 "fullscreen": self._is_fullscreen,
+                "maximized": self._is_maximized,
             }
         except Exception as error:
             logging.getLogger(__name__).exception("Could not toggle ALFRED full screen.")
             return {"kind": "error", "text": f"Could not toggle full screen: {type(error).__name__}: {error}"}
+
+    def toggle_maximize(self) -> dict[str, Any]:
+        """Maximize the workspace or restore its previous window dimensions."""
+        global _APP_WINDOW
+        window = _APP_WINDOW
+        if window is None:
+            return {"kind": "error", "text": "The ALFRED window is not ready yet."}
+        if self._window_mode != "workspace":
+            return {"kind": "error", "text": "Open the workspace before maximizing it."}
+
+        try:
+            if self._is_fullscreen:
+                window.toggle_fullscreen()
+                self._is_fullscreen = False
+
+            if self._is_maximized:
+                window.restore()
+                self._is_maximized = False
+            else:
+                window.maximize()
+                self._is_maximized = True
+
+            return {
+                "kind": "window",
+                "mode": "maximized" if self._is_maximized else "workspace",
+                "fullscreen": self._is_fullscreen,
+                "maximized": self._is_maximized,
+            }
+        except Exception as error:
+            logging.getLogger(__name__).exception("Could not toggle ALFRED maximize state.")
+            return {
+                "kind": "error",
+                "text": f"Could not maximize or restore ALFRED: {type(error).__name__}: {error}",
+            }
 
     def minimize_window(self) -> dict[str, str]:
         """Minimize ALFRED to the Windows taskbar."""
@@ -507,6 +589,12 @@ class Api:
         x = max(0, (screen_width - width) // 2)
         y = max(0, (screen_height - height) // 2)
         try:
+            if self._is_fullscreen:
+                window.toggle_fullscreen()
+                self._is_fullscreen = False
+            if self._is_maximized:
+                window.restore()
+                self._is_maximized = False
             window.resize(int(width), int(height))
             window.move(int(x), int(y))
         except Exception as error:
@@ -522,6 +610,8 @@ class Api:
             "width": int(width),
             "height": int(height),
             "scale": self._window_scale,
+            "fullscreen": self._is_fullscreen,
+            "maximized": self._is_maximized,
         }
 
     def close_window(self) -> dict[str, str]:

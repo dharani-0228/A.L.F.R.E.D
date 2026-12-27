@@ -40,3 +40,9 @@ voices/
 # Operating system files
 .DS_Store
 Thumbs.db
+
+# ALFRED local runtime data (keep on this computer)
+/data/
+
+# Local backup files
+*.backup

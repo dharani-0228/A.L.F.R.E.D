@@ -549,11 +549,17 @@ def launch():
             min_size=(190, 190),
             frameless=True,
             on_top=True,
-            transparent=True,
+            # Native transparent windows are supported by Windows WinForms
+            # with EdgeChromium. Other platforms use a normal frameless window.
+            transparent=(os.name == "nt"),
             shadow=False,
         )
 
-        webview.start(gui="edgechromium")
+        if os.name == "nt":
+            webview.start(gui="edgechromium")
+        else:
+            # Let pywebview choose the platform's installed GTK/Qt/WebKit engine.
+            webview.start()
     except Exception as error:
         _APP_WINDOW = None
         raise WebUIError(

@@ -182,9 +182,9 @@ class OrbCoreRenderer {
     for (let i = 0; i < ringSegments; i += 1) {
       const a0 = (Math.PI * 2 * i) / ringSegments;
       const a1 = (Math.PI * 2 * (i + 1.08)) / ringSegments;
-      const sweep = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(a0 + sweepOffset + Math.PI * 0.35));
+      const sweep = 0.72 + 0.28 * (0.5 + 0.5 * Math.sin(a0 + sweepOffset + Math.PI * 0.35));
       ctx.strokeStyle = blendHex("#04101c", accent, Math.min(1, sweep * glow));
-      ctx.lineWidth = Math.max(1, radius * 0.026);
+      ctx.lineWidth = Math.max(1, radius * 0.034);
       ctx.beginPath();
       ctx.arc(cx, cy, ringRadius, a0, a1);
       ctx.stroke();
@@ -313,8 +313,8 @@ class OrbCoreRenderer {
     ctx.beginPath();
     ctx.arc(cx, coreCy, coreRadius * 0.99, 0, Math.PI * 2);
     ctx.clip();
-    const latitudeSteps = width < 130 ? 11 : 15;
-    const longitudeSteps = width < 130 ? 13 : 19;
+    const latitudeSteps = width < 130 ? 13 : 18;
+    const longitudeSteps = width < 130 ? 16 : 24;
     const dotRadius = Math.max(0.5, radius * (width < 130 ? 0.011 : 0.006));
     for (let row = 0; row < latitudeSteps; row += 1) {
       const latitude = -0.92 + 1.84 * row / Math.max(1, latitudeSteps - 1);
@@ -324,7 +324,7 @@ class OrbCoreRenderer {
         if (depth <= 0) continue;
         const x = cx + coreRadius * Math.cos(latitude) * Math.sin(longitude);
         const y = coreCy + coreRadius * Math.sin(latitude);
-        ctx.globalAlpha = 0.30 + 0.45 * depth;
+        ctx.globalAlpha = 0.42 + 0.40 * depth;
         ctx.fillStyle = p.warm > 0.5 ? "#7a3f0c" : "#063a63";
         ctx.beginPath();
         ctx.arc(x, y, dotRadius, 0, Math.PI * 2);
@@ -342,15 +342,22 @@ class OrbCoreRenderer {
     ctx.restore();
 
     // Small white-blue specular highlight.
-    ctx.globalAlpha = 0.88;
-    ctx.fillStyle = "#ffffff";
+    ctx.globalAlpha = 0.9;
+    const highlight = ctx.createRadialGradient(
+      cx - coreRadius * 0.32, coreCy - coreRadius * 0.40, 0,
+      cx - coreRadius * 0.32, coreCy - coreRadius * 0.40, radius * 0.30
+    );
+    highlight.addColorStop(0, "rgba(255,255,255,0.95)");
+    highlight.addColorStop(0.5, "rgba(210,245,255,0.35)");
+    highlight.addColorStop(1, "rgba(210,245,255,0)");
+    ctx.fillStyle = highlight;
     ctx.shadowColor = "#b9f3ff";
     ctx.shadowBlur = radius * 0.10;
     ctx.beginPath();
     ctx.arc(
-      cx - coreRadius * 0.34,
-      coreCy - coreRadius * 0.38,
-      Math.max(1, radius * 0.045),
+      cx - coreRadius * 0.32,
+      coreCy - coreRadius * 0.40,
+      radius * 0.30,
       0,
       Math.PI * 2
     );

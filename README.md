@@ -50,14 +50,15 @@ Install only the features you want to use:
 # Voice input and local system speech output
 python -m pip install -r requirements-voice.txt
 
-# Desktop control, OCR, UI Automation, and local icon template matching
+# Computer control, OCR, Windows UI Automation, and local icon matching
 python -m pip install -r requirements-desktop.txt
 ```
 
-The voice input currently uses Google's hosted speech-recognition service;
-recorded audio is sent to Google when voice input is used. Speech output uses
-the local system speech engine. Do not use voice recognition for sensitive
-conversations.
+Voice input uses locally cached faster-whisper by default, so microphone audio
+stays on this computer in the default offline mode. Setting
+ALFRED_SPEECH_RECOGNITION=auto or online enables Google's hosted recogniser;
+audio is sent to Google in those modes. Speech output always uses the local
+system speech engine. Keep offline mode enabled for private conversations.
 
 OCR also requires the separate Windows Tesseract application and English
 language data. Once desktop dependencies and Tesseract are installed, ALFRED

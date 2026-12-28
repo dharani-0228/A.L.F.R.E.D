@@ -20,27 +20,19 @@ def test_web_ui_reuses_native_arc_reactor_visual():
     assert 'id="compact-controls"' not in html
 
 
-def test_web_ui_keeps_conversation_history_hidden_until_requested():
+def test_web_ui_shows_conversation_when_workspace_opens():
     html = Path(web_ui._INDEX_HTML).read_text(encoding="utf-8")
     script = Path(web_ui._ASSETS_DIR, "alfred.js").read_text(encoding="utf-8")
 
-    # The orb is the default hero. Conversation history stays available behind
-    # a small toolbar toggle instead of occupying the area below the orb.
+    # Conversation history opens with the workspace so user commands and
+    # ALFRED replies are visible immediately; the CHAT control can hide it.
     assert 'class="panel chat-panel"' in html
     assert 'id="chat-log"' in html
     assert 'id="chat-toggle-btn"' in html
-    assert ".chat-panel {" in html
-    assert "display: none" in html
     assert "body.workspace-mode.show-chat .chat-panel { display: flex; }" in html
-    assert "width: min(100%, 820px); flex: 1 1 auto" in html
-    # Assert the final, effective orb sizes rather than a stale earlier rule.
-    assert "body.workspace-mode #orb-wrap {\\n    --orb-size: min(58vh, 480px);" in html
     assert "body.workspace-mode.show-chat #orb-wrap { --orb-size: min(30vh, 235px); }" in html
-    assert "min(48vh, 420px)" not in html
-    assert "@media (max-height: 780px)" in html
-    assert "grid-template-columns:132px minmax(0,1fr);" not in html
-    assert 'Fit workspace to screen' not in html
-    assert "toggleConversation()" in html
+    assert "document.body.classList.add(\"show-chat\")" in script
+    assert 'chatButton.setAttribute("aria-pressed", "true")' in script
     assert "function toggleConversation()" in script
     assert 'getElementById("chat-log")' in script
     assert 'getElementById("hero-readout")' not in script

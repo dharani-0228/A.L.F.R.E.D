@@ -1,11 +1,7 @@
 """Launch ALFRED's graphical interface.
 
-On Windows, always use the native Tkinter shell because pywebview does not
-support a reliably transparent floating window on that platform. The
-ALFRED_USE_WEBVIEW environment flag is ignored on Windows to prevent a white
-square from appearing around the floating orb.
-
-On macOS and Linux, the web-rendered interface remains the default.
+Windows uses the native Tk shell so the compact floating orb can use
+transparent-window support. Other platforms retain the optional webview UI.
 """
 import logging
 import os
@@ -15,7 +11,7 @@ import core.storage  # noqa: F401  # Configure ALFRED-owned paths first.
 
 from ai_engine.ollama_startup import start_background_warmup
 from core.logging_config import configure_logging
-from interface.desktop_ui import launch as launch_native
+from interface.orb_workspace import launch as launch_native
 from interface.web_ui import launch
 
 
@@ -28,9 +24,8 @@ def main() -> None:
     }
     if sys.platform == "win32":
         if use_webview:
-            logging.getLogger(__name__).warning(
-                "Ignoring ALFRED_USE_WEBVIEW=1 on Windows: pywebview cannot "
-                "provide the transparent floating orb. Using native Tkinter."
+            logging.getLogger(__name__).info(
+                "The Windows build uses the native ALFRED orb workspace."
             )
         launch_native()
         return

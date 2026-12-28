@@ -102,6 +102,7 @@ class AlfredOrbWorkspace:
         self.animation_phase = 0.0
         self._busy = False
         self._closing = False
+        self._transitioning = False
         self._last_message_id = 0
         self._last_activity_id = 0
         self._last_health_poll = 0.0
@@ -165,33 +166,82 @@ class AlfredOrbWorkspace:
         )
         canvas.tag_bind("orb-click", "<Button-1>", lambda _event: self.show_workspace())
 
+    def _animate_geometry(self, start, end, on_complete) -> None:
+        """Interpolate window bounds for a short, smooth orb transition."""
+        steps = 13
+
+        def animate(step: int) -> None:
+            if self._closing:
+                self._transitioning = False
+                return
+            progress = step / steps
+            eased = 1 - (1 - progress) ** 3
+            width = round(start[0] + (end[0] - start[0]) * eased)
+            height = round(start[1] + (end[1] - start[1]) * eased)
+            x = round(start[2] + (end[2] - start[2]) * eased)
+            y = round(start[3] + (end[3] - start[3]) * eased)
+            try:
+                self.root.geometry(f"{width}x{height}+{x}+{y}")
+            except tk.TclError:
+                self._transitioning = False
+                return
+            if step < steps:
+                self.root.after(16, lambda: animate(step + 1))
+            else:
+                on_complete()
+
+        self.root.after(0, lambda: animate(1))
+
     def show_workspace(self) -> None:
         """Expand the floating launcher into the full workspace."""
+        if self._workspace_open or self._transitioning:
+            return
+        start_x = self.root.winfo_x()
+        start_y = self.root.winfo_y()
+        start = (190, 190, start_x, start_y)
+        width, height = self._screen_size()
+        end = (width, height, 0, 0)
+
         self._clear_window()
         self._workspace_open = True
-        self.root.overrideredirect(False)
+        self._transitioning = True
+        # Both modes use a frameless window; the workspace has its own HUD header.
+        self.root.overrideredirect(True)
         try:
             self.root.wm_attributes("-transparentcolor", "")
         except tk.TclError:
             pass
         self.root.configure(bg=BG)
         self.root.attributes("-topmost", False)
-        width, height = self._screen_size()
-        self.root.geometry(f"{width}x{height}+0+0")
-        try:
-            self.root.state("zoomed")
-        except tk.TclError:
-            pass
-        self.root.minsize(1040, 680)
+        self.root.minsize(190, 190)
+        self.root.geometry(f"190x190+{start_x}+{start_y}")
         self._build_workspace()
-        self.root.after(120, lambda: self.root.focus_force())
-        self.root.after(250, self._refresh_all)
+
+        def expanded() -> None:
+            self._transitioning = False
+            self.root.minsize(800, 600)
+            self.root.focus_force()
+            self._refresh_all()
+
+        self._animate_geometry(start, end, expanded)
 
     def minimize_to_orb(self) -> None:
         """Collapse the workspace back into the floating orb."""
-        if self._closing:
+        if self._closing or not self._workspace_open or self._transitioning:
             return
-        self.show_orb()
+        self._transitioning = True
+        width = max(190, self.root.winfo_width())
+        height = max(190, self.root.winfo_height())
+        start = (width, height, self.root.winfo_x(), self.root.winfo_y())
+        screen_width, screen_height = self._screen_size()
+        end = (190, 190, max(0, screen_width - 218), max(0, screen_height - 262))
+
+        def collapsed() -> None:
+            self._transitioning = False
+            self.show_orb()
+
+        self.root.minsize(190, 190)
+        self._animate_geometry(start, end, collapsed)
 
     def _escape_to_orb(self, _event=None):
         if self._workspace_open:

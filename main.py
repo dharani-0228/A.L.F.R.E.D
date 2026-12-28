@@ -62,7 +62,7 @@ def main():
 
         if user_message.lower() in ("voice on", "start voice", "enable voice"):
             try:
-                from interface.voice_assistant import listen, speak, VoiceInputError
+                from voice.voice_assistant import listen, speak, VoiceInputError
             except ImportError:
                 print(
                     "ALFRED: Voice support is not installed. "

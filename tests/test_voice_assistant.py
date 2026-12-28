@@ -5,7 +5,7 @@ import pytest
 sr = pytest.importorskip("speech_recognition")
 pytest.importorskip("pyttsx3")
 
-from interface import voice_assistant
+from voice import voice_assistant
 
 
 class FakeMicrophone:

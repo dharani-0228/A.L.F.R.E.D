@@ -191,18 +191,21 @@ def test_api_mode_switch_rejects_unknown_mode():
 
 def test_api_start_voice_exposes_bootstrap_method_result(monkeypatch):
     api = web_ui.Api()
-    monkeypatch.setattr(
-        api._backend,
-        "start_voice",
-        lambda: {"kind": "voice", "text": "Listener starting."},
-    )
+
+    def fake_start_voice():
+        api._backend.voice_enabled = True
+        api._backend.voice_state = "preparing"
+        api._backend.voice_revision += 1
+        return {"kind": "voice", "text": "Listener starting."}
+
+    monkeypatch.setattr(api._backend, "start_voice", fake_start_voice)
 
     result = api.start_voice()
 
     assert result["kind"] == "voice"
-    assert result["voice_enabled"] is False
-    assert result["voice_state"] == "off"
-    assert "voice_revision" in result
+    assert result["voice_enabled"] is True
+    assert result["voice_state"] == "preparing"
+    assert result["voice_revision"] == 1
 
 
 def test_api_voice_command_surfaces_activation_result(monkeypatch):

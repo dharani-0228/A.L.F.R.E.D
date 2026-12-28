@@ -269,7 +269,7 @@ class Api:
         self._backend.api = self
         self._request_lock = threading.Lock()
         self._window_control_lock = threading.RLock()
-        self._window_mode = "workspace"
+        self._window_mode = "orb"
         self._window_scale = 1.0
         self._is_fullscreen = False
         self._is_maximized = False
@@ -659,15 +659,21 @@ def launch():
     webview = _get_webview()
     api = Api()
     try:
+        screen_width, screen_height = _screen_dimensions()
+        orb_width = orb_height = 190
+        orb_x = max(0, screen_width - orb_width - 34)
+        orb_y = max(0, screen_height - orb_height - 80)
         _APP_WINDOW = webview.create_window(
             "ALFRED",
             _INDEX_HTML,
             js_api=api,
-            width=1440,
-            height=900,
-            min_size=(850, 580),
+            width=orb_width,
+            height=orb_height,
+            x=orb_x,
+            y=orb_y,
+            min_size=(160, 160),
             frameless=False,
-            on_top=False,
+            on_top=True,
             # Keep the native OS title bar so minimize, maximize/restore,
             # and close are handled by the window manager, not duplicate HTML.
             transparent=False,

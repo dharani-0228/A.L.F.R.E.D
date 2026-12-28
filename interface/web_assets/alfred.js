@@ -25,18 +25,42 @@ function toggleSidebar() {
   document.getElementById("app").classList.toggle("sidebar-collapsed");
 }
 
+// true only when running inside the pywebview native window (as opposed
+// to a plain browser tab, e.g. while previewing this file directly).
+function hasPywebviewApi() {
+  return !!(window.pywebview && window.pywebview.api);
+}
+
 function expandWorkspace() {
+  document.documentElement.classList.remove("mode-orb");
+  document.documentElement.classList.add("mode-workspace");
   document.getElementById("launcher").classList.add("is-hidden");
   document.getElementById("app").classList.remove("is-hidden");
   workspaceExpanded = true;
+  // Grows the real OS window from the small transparent orb to the full
+  // workspace size (interface/web_ui.py); a no-op outside pywebview.
+  if (hasPywebviewApi() && window.pywebview.api.expand_workspace) {
+    window.pywebview.api.expand_workspace();
+  }
   const input = document.getElementById("input");
   if (input) input.focus();
 }
 
 function collapseToOrb() {
+  document.documentElement.classList.remove("mode-workspace");
+  document.documentElement.classList.add("mode-orb");
   document.getElementById("app").classList.add("is-hidden");
   document.getElementById("launcher").classList.remove("is-hidden");
   workspaceExpanded = false;
+  if (hasPywebviewApi() && window.pywebview.api.collapse_to_orb) {
+    window.pywebview.api.collapse_to_orb();
+  }
+}
+
+function quitApp() {
+  if (hasPywebviewApi() && window.pywebview.api.quit_app) {
+    window.pywebview.api.quit_app();
+  }
 }
 
 function hideWelcomeBanner() {
@@ -223,6 +247,18 @@ document.addEventListener("keydown", (event) => {
     collapseToOrb();
   }
 });
+
+// The floating orb window is frameless (no native close button), so the
+// desktop-app convention of right-click-to-exit lives here instead.
+const launcherOrbButton = document.getElementById("launcher-orb");
+if (launcherOrbButton) {
+  launcherOrbButton.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+    if (confirm("Exit ALFRED?")) {
+      quitApp();
+    }
+  });
+}
 
 const RING_CIRCUMFERENCE = 2 * Math.PI * 23;
 

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alfred — orb state reference</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+  body{margin:0}
+  .st-root{font-family:'Inter',system-ui,sans-serif;max-width:1000px;margin:0 auto;box-sizing:border-box;
+    background:#070a11;color:#e8edf5;padding:48px 48px 56px;display:flex;flex-direction:column;gap:22px;min-height:100vh}
+  .st-h1{margin:0;font-size:24px;font-weight:700}
+  .st-sub{margin:0;font-size:13px;color:#7d8aa3}
+  .st-row{display:flex;align-items:center;gap:22px;background:rgba(255,255,255,0.03);
+    border:1px solid rgba(255,255,255,0.08);border-radius:16px;padding:16px 22px}
+  .st-thumb{width:80px;height:80px;flex:none;position:relative;display:flex;align-items:center;justify-content:center}
+  .st-ring{position:absolute;border-radius:50%;border:1.5px solid;opacity:.55}
+  .st-ring-o{inset:0;border-style:dashed}
+  .st-ring-m{inset:12px}
+  .st-core{width:34px;height:34px;border-radius:50%;position:relative;z-index:2}
+  .st-body{display:flex;flex-direction:column;gap:3px}
+  .st-title{font-size:15px;font-weight:600}
+  .st-desc{font-size:13px;color:#9aa8c2}
+
+  .st-idle .st-core{background:radial-gradient(circle at 34% 30%,#d8f0ff,#4fa6ff 55%,#1c4f9e 100%);
+    box-shadow:0 0 22px 5px rgba(70,160,255,0.5);animation:stPulseSlow 3.2s ease-in-out infinite}
+  .st-idle .st-ring{border-color:rgba(95,182,255,0.4)}
+  .st-idle .st-ring-o{animation:stSpin 18s linear infinite}
+
+  .st-thinking .st-core{background:radial-gradient(circle at 34% 30%,#d8f0ff,#58b2ff 55%,#1c4f9e 100%);
+    box-shadow:0 0 26px 6px rgba(88,178,255,0.55);animation:stPulseMed 1.6s ease-in-out infinite}
+  .st-thinking .st-ring{border-color:rgba(130,197,255,0.65)}
+  .st-thinking .st-ring-o{animation:stSpin 2.6s linear infinite}
+  .st-thinking .st-ring-m{animation:stSpin 1.8s linear infinite reverse;border-style:solid}
+
+  .st-responding .st-core{background:radial-gradient(circle at 34% 30%,#ffffff,#7cc4ff 50%,#1f63c7 100%);
+    box-shadow:0 0 32px 8px rgba(124,196,255,0.7);animation:stPulseFast 1s ease-in-out infinite}
+  .st-responding .st-ring{border-color:rgba(160,212,255,0.8)}
+  .st-responding .st-ring-o{animation:stSpin 1.3s linear infinite}
+  .st-responding .st-ring-m{animation:stSpin .9s linear infinite reverse;border-style:solid}
+
+  .st-alert .st-core{background:radial-gradient(circle at 34% 30%,#ffe8c2,#f5a524 55%,#9a5a06 100%);
+    box-shadow:0 0 26px 7px rgba(245,165,36,0.6);animation:stPulseFast .85s ease-in-out infinite}
+  .st-alert .st-ring{border-color:rgba(245,165,36,0.75)}
+  .st-alert .st-ring-o{animation:stSpin 1.5s linear infinite}
+  .st-alert .st-ring-m{animation:stSpin 1.1s linear infinite reverse;border-style:solid}
+
+  @keyframes stSpin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+  @keyframes stPulseSlow{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+  @keyframes stPulseMed{0%,100%{transform:scale(1)}50%{transform:scale(1.1)}}
+  @keyframes stPulseFast{0%,100%{transform:scale(1)}50%{transform:scale(1.14)}}
+
+  @media (prefers-reduced-motion: reduce){
+    .st-core,.st-ring-o,.st-ring-m{animation:none !important;transform:none !important}
+  }
+</style>
+</head>
+<body>
+<div class="st-root">
+  <div>
+    <h1 class="st-h1">What Alfred now has</h1>
+    <p class="st-sub">Four orb states, one visual language — color and ring motion signal what Alfred is doing.</p>
+  </div>
+
+  <div class="st-row st-idle">
+    <div class="st-thumb"><div class="st-ring st-ring-o"></div><div class="st-ring st-ring-m"></div><div class="st-core"></div></div>
+    <div class="st-body"><div class="st-title">Idle</div><div class="st-desc">Calm blue core, slow pulse, dotted halo at rest.</div></div>
+  </div>
+  <div class="st-row st-thinking">
+    <div class="st-thumb"><div class="st-ring st-ring-o"></div><div class="st-ring st-ring-m"></div><div class="st-core"></div></div>
+    <div class="st-body"><div class="st-title">Thinking</div><div class="st-desc">Intersecting rings spin faster around the core while Alfred processes.</div></div>
+  </div>
+  <div class="st-row st-responding">
+    <div class="st-thumb"><div class="st-ring st-ring-o"></div><div class="st-ring st-ring-m"></div><div class="st-core"></div></div>
+    <div class="st-body"><div class="st-title">Responding</div><div class="st-desc">Brighter core with an expanding pulse as Alfred delivers the answer.</div></div>
+  </div>
+  <div class="st-row st-alert">
+    <div class="st-thumb"><div class="st-ring st-ring-o"></div><div class="st-ring st-ring-m"></div><div class="st-core"></div></div>
+    <div class="st-body"><div class="st-title">Alert</div><div class="st-desc">Amber core and warning-colored rings flag something needs attention.</div></div>
+  </div>
+</div>
+</body>
+</html>

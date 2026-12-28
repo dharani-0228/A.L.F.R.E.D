@@ -151,7 +151,17 @@ class Api:
     def __init__(self, webview_module=None):
         self._backend = _CommandBackend()
         self._webview = webview_module
-        self.window = None  # set by launch(), once the window exists
+        # Leading underscore matters here, not just style: pywebview's
+        # js_api bridge introspects every *public* attribute on this object
+        # looking for exposed methods, and recurses into anything that
+        # isn't a routine/module/primitive. A public `self.window` pointing
+        # at the real native Window gets walked into as well, and on the
+        # EdgeChromium backend that recursion hits an internal .NET
+        # Rectangle whose equality operator can't compare against an
+        # arbitrary Python object, crashing generate_js_object() before the
+        # window even opens (TypeError: No method matches given arguments
+        # for Rectangle.op_Equality). Keeping it private skips that walk.
+        self._window = None  # set by launch(), once the window exists
         self._animating = False
 
     def send_message(self, message):
@@ -176,7 +186,7 @@ class Api:
         (Windows/EdgeChromium, GTK, Qt, Cocoa), so any failure just falls
         back to a single jump to the final size instead of crashing.
         """
-        if self.window is None:
+        if self._window is None:
             return
         self._animating = True
         sx, sy, sw, sh = start_rect
@@ -185,20 +195,20 @@ class Api:
             for step in range(1, _ANIMATION_STEPS + 1):
                 t = step / _ANIMATION_STEPS
                 t = 1 - (1 - t) ** 2  # ease-out: settle instead of stopping abruptly
-                self.window.resize(round(sw + (ew - sw) * t), round(sh + (eh - sh) * t))
-                self.window.move(round(sx + (ex - sx) * t), round(sy + (ey - sy) * t))
+                self._window.resize(round(sw + (ew - sw) * t), round(sh + (eh - sh) * t))
+                self._window.move(round(sx + (ex - sx) * t), round(sy + (ey - sy) * t))
                 time.sleep(_ANIMATION_INTERVAL)
         except Exception:
             try:
-                self.window.resize(ew, eh)
-                self.window.move(ex, ey)
+                self._window.resize(ew, eh)
+                self._window.move(ex, ey)
             except Exception:
                 pass
         finally:
             self._animating = False
 
     def expand_workspace(self):
-        if self.window is None or self._animating:
+        if self._window is None or self._animating:
             return
         threading.Thread(
             target=self._animate_window,
@@ -207,7 +217,7 @@ class Api:
         ).start()
 
     def collapse_to_orb(self):
-        if self.window is None or self._animating:
+        if self._window is None or self._animating:
             return
         threading.Thread(
             target=self._animate_window,
@@ -216,9 +226,9 @@ class Api:
         ).start()
 
     def quit_app(self):
-        if self.window is not None:
+        if self._window is not None:
             try:
-                self.window.destroy()
+                self._window.destroy()
             except Exception:
                 pass
 
@@ -254,7 +264,7 @@ def launch():
             on_top=True,
             transparent=True,
         )
-        api.window = window
+        api._window = window
         webview.start()
     except Exception as error:
         raise WebUIError(

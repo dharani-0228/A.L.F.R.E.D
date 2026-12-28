@@ -409,6 +409,19 @@ class Api:
                 "window_maximized": self._is_maximized,
             }
 
+    def start_voice(self) -> dict[str, Any]:
+        """Start the voice listener when the Web UI first becomes ready."""
+        backend = self._backend
+        result = backend.start_voice()
+        with backend._lock:
+            result.update({
+                "voice_enabled": backend.voice_enabled,
+                "voice_state": backend.voice_state,
+                "voice_error": backend.voice_error,
+                "voice_revision": backend.voice_revision,
+            })
+        return result
+
     def toggle_voice(self) -> dict[str, Any]:
         """Toggle voice from the actual backend state, not a cached UI value."""
         backend = self._backend

@@ -581,12 +581,22 @@ async function setWindowMode(mode) {
     }
     document.body.classList.toggle("orb-only", selected === "orb");
     document.body.classList.toggle("workspace-mode", selected === "workspace");
-    if (selected === "orb") {
+    const chatButton = document.getElementById("chat-toggle-btn");
+    if (selected === "workspace") {
+      // Show the conversation as soon as the workspace opens, so commands
+      // and replies are immediately visible. The CHAT control can still hide it.
+      document.body.classList.add("show-chat");
+      if (chatButton) {
+        chatButton.classList.add("primary");
+        chatButton.setAttribute("aria-pressed", "true");
+        chatButton.title = "Hide conversation history";
+      }
+    } else {
       document.body.classList.remove("show-chat");
-      const chatButton = document.getElementById("chat-toggle-btn");
       if (chatButton) {
         chatButton.classList.remove("primary");
         chatButton.setAttribute("aria-pressed", "false");
+        chatButton.title = "Show conversation history";
       }
     }
     windowScale = Number(result.scale || 1);

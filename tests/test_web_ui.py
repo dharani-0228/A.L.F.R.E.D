@@ -661,3 +661,47 @@ def test_launch_creates_window_and_starts(monkeypatch):
     assert not hasattr(calls["create_window"][2]["js_api"], "window")
     assert calls["started"] is True
     assert calls["start_kwargs"] == {}
+
+
+def test_web_ui_starts_as_compact_orb_and_keeps_workspace_panels():
+    html = Path(web_ui._INDEX_HTML).read_text(encoding="utf-8")
+    script = Path(web_ui._ASSETS_DIR, "alfred.js").read_text(encoding="utf-8")
+
+    assert '<body class="orb-only">' in html
+    assert "body.workspace-mode #app" in html
+    assert "grid-template-columns: minmax(178px, 225px) minmax(0, 1fr) minmax(190px, 245px)" in html
+    assert "body.workspace-mode .right-column" in html
+    assert "body.workspace-mode.show-chat .chat-panel { display: flex; }" in html
+    assert 'event.key === "Escape"' in script
+    assert 'setWindowMode("orb")' in script
+    assert 'rgba(20, 120, 62, 0.10)' not in script
+
+
+def test_web_ui_api_defaults_to_orb_mode():
+    api = web_ui.Api()
+    assert api._window_mode == "orb"
+
+
+def test_web_ui_launches_as_small_topmost_orb(monkeypatch):
+    calls = {}
+
+    class FakeWebview:
+        def create_window(self, title, url, **kwargs):
+            calls.update(kwargs)
+            return object()
+
+        def start(self):
+            calls["started"] = True
+
+    monkeypatch.setattr(web_ui, "_get_webview", lambda: FakeWebview())
+    monkeypatch.setattr(web_ui, "_screen_dimensions", lambda: (1920, 1080))
+
+    web_ui.launch()
+
+    assert calls["width"] == 190
+    assert calls["height"] == 190
+    assert calls["x"] == 1696
+    assert calls["y"] == 810
+    assert calls["min_size"] == (160, 160)
+    assert calls["on_top"] is True
+    assert calls["started"] is True

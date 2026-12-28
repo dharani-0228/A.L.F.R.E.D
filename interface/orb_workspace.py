@@ -313,192 +313,153 @@ class AlfredOrbWorkspace:
     # Workspace layout
     # ------------------------------------------------------------------
     def _build_workspace(self) -> None:
+        self.root.grid_rowconfigure(0, weight=0)
         self.root.grid_rowconfigure(1, weight=1)
-        self.root.grid_columnconfigure(0, weight=0, minsize=248)
-        self.root.grid_columnconfigure(1, weight=1, minsize=420)
-        self.root.grid_columnconfigure(2, weight=0, minsize=322)
-
-        self._build_header()
+        self.root.grid_rowconfigure(2, weight=0)
+        self.root.grid_columnconfigure(0, weight=0, minsize=230)
+        self.root.grid_columnconfigure(1, weight=1, minsize=560)
         self._build_left_column()
+        self._build_header()
         self._build_centre_stage()
         self._build_chat_panel()
         self._build_composer()
-
     def _build_header(self) -> None:
-        header = self._frame(self.root, bg="#030e1a", height=62)
-        header.grid(row=0, column=0, columnspan=3, sticky="nsew")
+        header = self._frame(self.root, bg="#071321", height=68)
+        header.grid(row=0, column=1, sticky="nsew")
         header.grid_propagate(False)
         header.grid_columnconfigure(0, weight=1)
-        header.grid_columnconfigure(1, weight=1)
-        header.grid_columnconfigure(2, weight=1)
+        title = self._frame(header, bg="#071321")
+        title.pack(side="left", padx=30, pady=12)
+        self._label(title, "Conversation", bg="#071321", size=15, bold=True).pack(anchor="w")
+        self._mono(title, "YOUR PERSONAL AI ASSISTANT", fg=MUTED, bg="#071321", size=8).pack(anchor="w", pady=(3, 0))
 
-        brand = self._frame(header, bg="#030e1a")
-        brand.grid(row=0, column=0, sticky="w", padx=18)
-        dot = self._frame(brand, bg=GREEN, width=9, height=9)
-        dot.pack(side="left", padx=(0, 9))
-        dot.pack_propagate(False)
-        self._label(brand, "ALFRED", bg="#030e1a", size=14, bold=True).pack(side="left")
-        self._mono(brand, "ONLINE", fg=GREEN, bg="#030e1a", size=8, bold=True).pack(side="left", padx=10)
-
-        metrics = self._frame(header, bg="#030e1a")
-        metrics.grid(row=0, column=1)
-        self.latency_label = self._mono(metrics, "LATENCY  --", fg=CYAN, bg="#030e1a", size=8)
+        actions = self._frame(header, bg="#071321")
+        actions.pack(side="right", padx=22)
+        self.cpu_header = self._mono(actions, "CPU  --", fg=MUTED, bg="#071321", size=8)
+        self.cpu_header.pack(side="left", padx=9)
+        self.ram_header = self._mono(actions, "RAM  --", fg=MUTED, bg="#071321", size=8)
+        self.ram_header.pack(side="left", padx=9)
+        self.latency_label = self._mono(actions, "LATENCY  --", fg=MUTED, bg="#071321", size=8)
         self.latency_label.pack(side="left", padx=9)
-        self.uptime_label = self._mono(metrics, "UPTIME  00:00:00", bg="#030e1a", size=8)
+        self.uptime_label = self._mono(actions, "UPTIME  --", fg=MUTED, bg="#071321", size=8)
         self.uptime_label.pack(side="left", padx=9)
-        self.alerts_label = self._mono(metrics, "ALERTS  0", fg=AMBER, bg="#030e1a", size=8)
+        self.alerts_label = self._mono(actions, "ALERTS  0", fg=AMBER, bg="#071321", size=8)
         self.alerts_label.pack(side="left", padx=9)
-
-        actions = self._frame(header, bg="#030e1a")
-        actions.grid(row=0, column=2, sticky="e", padx=14)
         self.mode_var = tk.StringVar(value="AUTO")
-        mode = ttk.Combobox(
-            actions, textvariable=self.mode_var, values=("AUTO", "LOCAL", "CLOUD"),
-            state="readonly", width=7, justify="center",
-        )
-        mode.pack(side="left", padx=(0, 10))
+        mode = ttk.Combobox(actions, textvariable=self.mode_var, values=("AUTO", "LOCAL", "CLOUD"), state="readonly", width=7, justify="center")
+        mode.pack(side="left", padx=(12, 9))
         mode.bind("<<ComboboxSelected>>", self._on_mode_selected)
-        self._button(actions, "TURN INTO ORB", self.minimize_to_orb, small=True).pack(side="left")
+        self._button(actions, "MINIMIZE TO ORB", self.minimize_to_orb, small=True).pack(side="left")
         self._button(actions, "×", self.shutdown, small=True, fg=AMBER).pack(side="left", padx=(7, 0))
-
-        tk.Frame(self.root, bg=LINE, height=1).grid(row=0, column=0, columnspan=3, sticky="sew")
-
+        tk.Frame(self.root, bg=LINE, height=1).grid(row=0, column=1, sticky="sew")
     def _build_left_column(self) -> None:
-        left = self._frame(self.root, bg="#030f1c")
-        left.grid(row=1, column=0, sticky="nsew", padx=(12, 7), pady=12)
-        left.grid_rowconfigure(1, weight=1)
-        left.grid_columnconfigure(0, weight=1)
+        sidebar = self._frame(self.root, bg="#091827")
+        sidebar.grid(row=0, column=0, rowspan=3, sticky="nsew")
+        sidebar.grid_rowconfigure(5, weight=1)
+        sidebar.grid_columnconfigure(0, weight=1)
 
-        outer, panel = self._panel(left, "System monitoring")
-        outer.grid(row=0, column=0, sticky="ew", pady=(0, 10))
-        for key, title in (("cpu", "CPU USAGE"), ("ram", "RAM USAGE")):
-            row = self._frame(panel, bg=PANEL)
-            row.pack(fill="x", padx=12, pady=(6, 3))
-            self._mono(row, title, fg=MUTED, size=8).pack(side="left")
-            value_label = self._mono(row, "--", fg=TEXT, size=12, bold=True)
-            value_label.pack(side="right")
-            meter = tk.Canvas(panel, height=8, bg=PANEL, highlightthickness=0, bd=0)
-            meter.pack(fill="x", padx=12, pady=(0, 7))
+        brand = self._frame(sidebar, bg="#091827")
+        brand.pack(fill="x", padx=22, pady=(25, 35))
+        self._label(brand, "ALFRED", bg="#091827", size=19, bold=True).pack(anchor="w")
+        self._mono(brand, "PERSONAL INTELLIGENCE", fg=CYAN, bg="#091827", size=7).pack(anchor="w", pady=(4, 0))
+
+        self._mono(sidebar, "WORKSPACE", fg=DIM, bg="#091827", size=8, bold=True).pack(anchor="w", padx=22, pady=(0, 12))
+        nav = self._frame(sidebar, bg="#091827")
+        nav.pack(fill="x", padx=12)
+        for label, selected in (("◉   Conversation", True), ("◇   Applications", False), ("⌘   Automations", False), ("⚙   Settings", False)):
+            color = TEXT if selected else MUTED
+            background = "#122a40" if selected else "#091827"
+            item = tk.Frame(nav, bg=background, padx=11, pady=11)
+            item.pack(fill="x", pady=2)
+            self._label(item, label, fg=color, bg=background, size=9, bold=selected).pack(anchor="w")
+
+        spacer = self._frame(sidebar, bg="#091827")
+        spacer.pack(fill="both", expand=True)
+        tk.Frame(sidebar, bg=LINE, height=1).pack(fill="x", padx=18, pady=(0, 16))
+        self._mono(sidebar, "SYSTEM", fg=DIM, bg="#091827", size=8, bold=True).pack(anchor="w", padx=22, pady=(0, 12))
+
+        for key, title in (("cpu", "PROCESSOR"), ("ram", "MEMORY")):
+            block = self._frame(sidebar, bg="#102338")
+            block.pack(fill="x", padx=14, pady=4)
+            row = self._frame(block, bg="#102338")
+            row.pack(fill="x", padx=11, pady=(9, 5))
+            self._mono(row, title, fg=MUTED, bg="#102338", size=7).pack(side="left")
+            value = self._mono(row, "--", fg=TEXT, bg="#102338", size=10, bold=True)
+            value.pack(side="right")
+            meter = tk.Canvas(block, height=5, bg="#102338", highlightthickness=0, bd=0)
+            meter.pack(fill="x", padx=11, pady=(0, 10))
             self._meter_canvases[key] = meter
             if key == "cpu":
-                self.cpu_value_label = value_label
+                self.cpu_value_label = value
             else:
-                self.ram_value_label = value_label
+                self.ram_value_label = value
 
-        outer, log_panel = self._panel(left, "System log")
-        outer.grid(row=1, column=0, sticky="nsew")
-        log_wrap = self._frame(log_panel, bg=PANEL)
-        log_wrap.pack(fill="both", expand=True, padx=8, pady=8)
-        self.log_text = tk.Text(
-            log_wrap, height=12, bg=PANEL, fg="#a7c9df",
-            insertbackground=CYAN, relief="flat", bd=0,
-            font=("Consolas", 8), wrap="word", padx=4, pady=4,
-            state="disabled", highlightthickness=0,
-        )
-        scrollbar = ttk.Scrollbar(log_wrap, orient="vertical", command=self.log_text.yview)
-        self.log_text.configure(yscrollcommand=scrollbar.set)
-        self.log_text.pack(side="left", fill="both", expand=True)
-        scrollbar.pack(side="right", fill="y")
-        self.log_text.tag_configure("time", foreground=CYAN)
-        self.log_text.tag_configure("error", foreground=AMBER)
-        self.log_text.tag_configure("success", foreground=GREEN)
-
+        self._mono(sidebar, "DHARANI DHARAN K.S.", fg=DIM, bg="#091827", size=7).pack(anchor="w", padx=22, pady=20)
     def _build_centre_stage(self) -> None:
-        centre = self._frame(self.root, bg=BG)
-        centre.grid(row=1, column=1, sticky="nsew", padx=8, pady=12)
-        centre.grid_rowconfigure(1, weight=1)
-        centre.grid_columnconfigure(0, weight=1)
+        main = self._frame(self.root, bg=BG)
+        main.grid(row=1, column=1, sticky="nsew", padx=0, pady=0)
+        main.grid_rowconfigure(1, weight=1)
+        main.grid_columnconfigure(0, weight=1)
 
-        title = self._frame(centre, bg=BG)
-        title.grid(row=0, column=0, sticky="ew", pady=(2, 0))
-        self._mono(title, "PERSONAL AI ASSISTANT", fg=MUTED, size=8).pack()
-        self._label(title, "How may I assist you?", bg=BG, size=16, bold=True).pack(pady=(4, 0))
-
-        self.orb_canvas = tk.Canvas(
-            centre, bg=BG, highlightthickness=0, bd=0,
-            width=560, height=430,
-        )
-        self.orb_canvas.grid(row=1, column=0, sticky="nsew", pady=2)
+        hero = self._frame(main, bg=BG)
+        hero.grid(row=0, column=0, sticky="ew", pady=(10, 0))
+        hero.grid_columnconfigure(0, weight=1)
+        self.orb_canvas = tk.Canvas(hero, width=160, height=125, bg=BG, highlightthickness=0, bd=0)
+        self.orb_canvas.pack(pady=(0, 0))
         self.orb_canvas.bind("<Configure>", lambda _event: self._draw_main_orb())
+        self._label(hero, "Good evening, sir.", bg=BG, size=20, bold=True).pack(pady=(0, 4))
+        self._label(hero, "I'm here. What would you like to work on?", fg=MUTED, bg=BG, size=10).pack()
+        self.state_title = self._mono(hero, "READY WHEN YOU ARE", fg=CYAN, bg=BG, size=8, bold=True)
+        self.state_title.pack(pady=(9, 0))
+        self.state_buttons = {}
 
-        state_area = self._frame(centre, bg=BG)
-        state_area.grid(row=2, column=0, sticky="ew", pady=(3, 4))
-        self.state_title = self._mono(state_area, "IDLE  ·  CALM AND READY", fg=CYAN, size=9, bold=True)
-        self.state_title.pack(pady=(0, 9))
-        buttons = self._frame(state_area, bg=BG)
-        buttons.pack()
-        self.state_buttons: dict[str, tk.Button] = {}
-        for state in ORB_STATES:
-            button = self._button(
-                buttons, STATE_LABELS[state], lambda selected=state: self.set_state(selected),
-                small=True,
-                primary=(state == "idle"),
-                fg=AMBER if state == "alert" else None,
-            )
-            button.pack(side="left", padx=4)
-            self.state_buttons[state] = button
-
-        self._mono(
-            centre, "DHARANI DHARAN K.S.", fg=DIM, bg=BG, size=7,
-        ).grid(row=3, column=0, pady=(6, 0))
-
-    def _build_chat_panel(self) -> None:
-        right = self._frame(self.root, bg="#030f1c")
-        right.grid(row=1, column=2, sticky="nsew", padx=(7, 12), pady=12)
-        right.grid_rowconfigure(0, weight=1)
-        right.grid_columnconfigure(0, weight=1)
-
-        outer, panel = self._panel(right, "Conversation")
-        outer.grid(row=0, column=0, sticky="nsew")
-        header = self._frame(panel, bg=PANEL)
-        header.pack(fill="x", padx=12, pady=(0, 7))
-        self._mono(header, "CHAT HISTORY", fg=MUTED, size=8).pack(side="left")
-        self.chat_count = self._mono(header, "0 MESSAGES", fg=DIM, size=7)
-        self.chat_count.pack(side="right")
-
-        chat_wrap = self._frame(panel, bg=PANEL)
-        chat_wrap.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+        conversation = self._frame(main, bg=BG)
+        conversation.grid(row=1, column=0, sticky="nsew", padx=44, pady=(16, 8))
+        conversation.grid_rowconfigure(0, weight=1)
+        conversation.grid_columnconfigure(0, weight=1)
         self.chat_text = tk.Text(
-            chat_wrap, bg=PANEL, fg=TEXT, relief="flat", bd=0,
-            font=("Segoe UI", 9), wrap="word", padx=8, pady=7,
-            state="disabled", highlightthickness=0, spacing1=2, spacing3=8,
+            conversation, bg=BG, fg=TEXT, relief="flat", bd=0,
+            font=("Segoe UI", 10), wrap="word", padx=20, pady=12,
+            state="disabled", highlightthickness=0, spacing1=3, spacing3=12,
         )
-        scroll = ttk.Scrollbar(chat_wrap, orient="vertical", command=self.chat_text.yview)
+        scroll = ttk.Scrollbar(conversation, orient="vertical", command=self.chat_text.yview)
         self.chat_text.configure(yscrollcommand=scroll.set)
-        self.chat_text.pack(side="left", fill="both", expand=True)
-        scroll.pack(side="right", fill="y")
-        self.chat_text.tag_configure("user", foreground="#9ab6ce", font=("Consolas", 8, "bold"))
-        self.chat_text.tag_configure("assistant", foreground=CYAN, font=("Consolas", 8, "bold"))
-        self.chat_text.tag_configure("system", foreground=AMBER, font=("Consolas", 8, "bold"))
-        self.chat_text.tag_configure("body", foreground=TEXT, lmargin1=5, lmargin2=5)
-
+        self.chat_text.grid(row=0, column=0, sticky="nsew")
+        scroll.grid(row=0, column=1, sticky="ns")
+        self.chat_text.tag_configure("user", foreground="#91b6d2", font=("Segoe UI", 9, "bold"), spacing1=10)
+        self.chat_text.tag_configure("assistant", foreground=CYAN, font=("Segoe UI", 9, "bold"), spacing1=10)
+        self.chat_text.tag_configure("system", foreground=AMBER, font=("Segoe UI", 8, "bold"), spacing1=10)
+        self.chat_text.tag_configure("body", foreground=TEXT, lmargin1=12, lmargin2=12)
+        self.chat_count = self._mono(main, "NEW CONVERSATION", fg=DIM, bg=BG, size=7)
+        self.chat_count.grid(row=2, column=0, pady=(0, 6))
+    def _build_chat_panel(self) -> None:
+        # Conversation history is now part of the central workspace.
+        # Keep this hook so the existing build sequence remains explicit.
+        return
     def _build_composer(self) -> None:
-        footer = self._frame(self.root, bg="#030e1a", height=76)
-        footer.grid(row=2, column=0, columnspan=3, sticky="nsew")
+        footer = self._frame(self.root, bg="#091827", height=92)
+        footer.grid(row=2, column=1, sticky="nsew")
         footer.grid_propagate(False)
         tk.Frame(footer, bg=LINE, height=1).pack(fill="x")
-        inner = self._frame(footer, bg="#030e1a")
-        inner.pack(fill="both", expand=True, padx=18, pady=10)
-        self._mono(inner, "READY", fg=GREEN, bg="#030e1a", size=8, bold=True).pack(side="left", padx=(0, 12))
+        inner = self._frame(footer, bg="#091827")
+        inner.pack(fill="both", expand=True, padx=42, pady=15)
+        self._mono(inner, "READY", fg=GREEN, bg="#091827", size=8, bold=True).pack(side="left", padx=(0, 14))
         self.input_var = tk.StringVar()
+        entry_frame = self._frame(inner, bg="#102338")
+        entry_frame.pack(side="left", fill="both", expand=True, padx=(0, 10))
         self.input_box = tk.Entry(
-            inner, textvariable=self.input_var, bg=PANEL_ALT, fg=TEXT,
+            entry_frame, textvariable=self.input_var, bg="#102338", fg=TEXT,
             insertbackground=CYAN, relief="flat", bd=0,
-            font=("Segoe UI", 10), highlightthickness=1,
+            font=("Segoe UI", 11), highlightthickness=1,
             highlightbackground=LINE, highlightcolor=CYAN,
         )
-        self.input_box.pack(side="left", fill="both", expand=True, ipady=10, padx=(0, 8))
+        self.input_box.pack(fill="both", expand=True, padx=14, ipady=11)
         self.input_box.bind("<Return>", lambda _event: self.send_message())
-        self.input_box.insert(0, "")
         self._button(inner, "SEND", self.send_message, primary=True).pack(side="left", padx=(0, 8))
         self.voice_button = self._button(inner, "MIC OFF", self.toggle_voice, fg=CYAN)
         self.voice_button.pack(side="left")
-        self.footer_status = self._mono(inner, "LOCAL + CLOUD ROUTING", fg=MUTED, bg="#030e1a", size=7)
+        self.footer_status = self._mono(inner, "AUTO ROUTING", fg=MUTED, bg="#091827", size=7)
         self.footer_status.pack(side="right", padx=(14, 0))
-
-    # ------------------------------------------------------------------
-    # Four-state orb renderer
-    # ------------------------------------------------------------------
     def set_state(self, state: str) -> None:
         self.state = normalize_orb_state(state)
         self._last_manual_state = time.monotonic()
@@ -679,7 +640,7 @@ class AlfredOrbWorkspace:
         self.chat_text.configure(state="disabled")
         self.chat_text.see("end")
         if hasattr(self, "chat_count"):
-            self.chat_count.configure(text=f"{len(messages)} MESSAGES")
+            self.chat_count.configure(text=f"{len(messages)} MESSAGES" if messages else "NEW CONVERSATION")
 
     def _refresh_log(self, status: dict[str, Any]) -> None:
         activity = status.get("recent_activity", [])
@@ -687,6 +648,8 @@ class AlfredOrbWorkspace:
         if newest == self._last_activity_id or not hasattr(self, "log_text"):
             return
         self._last_activity_id = newest
+        if not hasattr(self, "log_text"):
+            return
         self.log_text.configure(state="normal")
         self.log_text.delete("1.0", "end")
         for item in activity[-24:]:
@@ -724,6 +687,9 @@ class AlfredOrbWorkspace:
             self.ram_value_label.configure(text=format_percent(ram))
             self._draw_meter("cpu", self._meter_values["cpu"])
             self._draw_meter("ram", self._meter_values["ram"])
+        if hasattr(self, "cpu_header"):
+            self.cpu_header.configure(text=f"CPU  {format_percent(cpu)}")
+            self.ram_header.configure(text=f"RAM  {format_percent(ram)}")
 
     def _refresh_all(self) -> None:
         try:

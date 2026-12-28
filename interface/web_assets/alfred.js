@@ -5,6 +5,7 @@
 let busy = false;
 let healthTimer = null;
 let sessionCount = 0;
+let workspaceExpanded = false;
 
 function formatTime(date = new Date()) {
   return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -22,6 +23,20 @@ tickClock();
 
 function toggleSidebar() {
   document.getElementById("app").classList.toggle("sidebar-collapsed");
+}
+
+function expandWorkspace() {
+  document.getElementById("launcher").classList.add("is-hidden");
+  document.getElementById("app").classList.remove("is-hidden");
+  workspaceExpanded = true;
+  const input = document.getElementById("input");
+  if (input) input.focus();
+}
+
+function collapseToOrb() {
+  document.getElementById("app").classList.add("is-hidden");
+  document.getElementById("launcher").classList.remove("is-hidden");
+  workspaceExpanded = false;
 }
 
 function hideWelcomeBanner() {
@@ -116,6 +131,10 @@ function setOrbState(state) {
   wrap.className = state;
   const labels = { idle: "READY", thinking: "THINKING", responding: "ALFRED", alert: "ATTENTION" };
   document.getElementById("orb-label").textContent = labels[state] || "READY";
+  // Mirror the same state onto the floating launcher orb so it keeps
+  // reacting to voice/activity even while the workspace is minimized.
+  const launcherOrb = document.getElementById("launcher-orb");
+  if (launcherOrb) launcherOrb.className = state;
 }
 
 function setActiveMode(mode) {
@@ -199,6 +218,12 @@ document.getElementById("input").addEventListener("keydown", (event) => {
   }
 });
 
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && workspaceExpanded) {
+    collapseToOrb();
+  }
+});
+
 const RING_CIRCUMFERENCE = 2 * Math.PI * 23;
 
 function setGauge(id, percent, danger) {
@@ -231,5 +256,6 @@ window.addEventListener("pywebviewready", () => {
   appendMessage("SYSTEM", "ALFRED web interface ready.", "system");
   refreshSystemHealth();
   healthTimer = setInterval(refreshSystemHealth, 2000);
-  document.getElementById("input").focus();
+  // Workspace starts minimized to the floating orb; expandWorkspace()
+  // focuses the input once the person opens it.
 });

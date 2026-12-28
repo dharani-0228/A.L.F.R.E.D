@@ -736,6 +736,9 @@ class AlfredOrbWorkspace:
         self._apply_runtime_status(status)
 
     def _apply_runtime_status(self, status: dict[str, Any]) -> None:
+        if status.get("shutdown_requested"):
+            self.shutdown()
+            return
         if not self._workspace_open:
             return
         self.mode_var.set(str(status.get("mode", "auto")).upper())

@@ -189,6 +189,22 @@ def test_api_mode_switch_rejects_unknown_mode():
     assert "Auto, Local, or Cloud" in result["text"]
 
 
+def test_api_start_voice_exposes_bootstrap_method_result(monkeypatch):
+    api = web_ui.Api()
+    monkeypatch.setattr(
+        api._backend,
+        "start_voice",
+        lambda: {"kind": "voice", "text": "Listener starting."},
+    )
+
+    result = api.start_voice()
+
+    assert result["kind"] == "voice"
+    assert result["voice_enabled"] is False
+    assert result["voice_state"] == "off"
+    assert "voice_revision" in result
+
+
 def test_api_voice_command_surfaces_activation_result(monkeypatch):
     monkeypatch.setattr(
         web_ui,

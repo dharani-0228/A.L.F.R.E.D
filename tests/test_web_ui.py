@@ -513,7 +513,7 @@ def test_runtime_status_contains_voice_and_window_revisions():
     status = api.get_runtime_status()
 
     assert status["voice_revision"] == 0
-    assert status["window_mode"] == "workspace"
+    assert status["window_mode"] == "orb"
     assert status["window_fullscreen"] is False
     assert status["window_maximized"] is False
 
@@ -529,7 +529,7 @@ def test_webview_uses_native_titlebar_and_voice_button_uses_synchronized_api():
     assert 'onclick="toggleFullscreen()"' not in html
     assert 'onclick="minimizeWindow()"' not in html
     assert 'onclick="closeAlfred()"' not in html
-    assert '<body class="workspace-mode">' in html
+    assert '<body class="orb-only">' in html
     assert 'aria-pressed="false"' in html
     assert 'aria-label="Turn voice listening on"' in html
     assert 'aria-label' in script
@@ -642,11 +642,11 @@ def test_launch_creates_window_and_starts(monkeypatch):
     assert calls["create_window"][0] == "ALFRED"
     assert calls["create_window"][1].endswith("alfred.html")
     assert isinstance(calls["create_window"][2]["js_api"], web_ui.Api)
-    assert calls["create_window"][2]["width"] == 1440
-    assert calls["create_window"][2]["height"] == 900
+    assert calls["create_window"][2]["width"] == 190
+    assert calls["create_window"][2]["height"] == 190
     assert calls["create_window"][2]["frameless"] is False
-    assert calls["create_window"][2]["min_size"] == (850, 580)
-    assert calls["create_window"][2]["on_top"] is False
+    assert calls["create_window"][2]["min_size"] == (160, 160)
+    assert calls["create_window"][2]["on_top"] is True
     assert calls["create_window"][2]["transparent"] is False
     assert isinstance(web_ui._APP_WINDOW, FakeWindow)
     assert not hasattr(calls["create_window"][2]["js_api"], "window")

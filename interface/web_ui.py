@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import os
 import queue
+import sys
 
 from interface.desktop_ui import AlfredDesktopApp, mode_notice
 
@@ -312,7 +313,16 @@ def launch():
             # console, that pywebview's event loop actually came up.
             print("[alfred] GUI loop started; window should now be visible.", flush=True)
 
-        webview.start(func=_on_started)
+        # On Windows, force the EdgeChromium (WebView2) backend explicitly
+        # instead of letting pywebview auto-detect one. The transparency
+        # fix this module relies on (requirements-desktop.txt pins
+        # pywebview>=6.1) is specifically an EdgeChromium fix - if
+        # auto-detection ever picked a different installed backend (e.g.
+        # CEF, or legacy MSHTML/IE), transparent=True could still render
+        # as a solid background despite having a new-enough pywebview.
+        gui = "edgechromium" if sys.platform.startswith("win") else None
+        print(f"[alfred] starting GUI loop with gui={gui!r}...", flush=True)
+        webview.start(func=_on_started, gui=gui)
         print("[alfred] GUI loop exited (window closed).", flush=True)
     except Exception as error:
         raise WebUIError(

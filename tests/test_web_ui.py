@@ -98,7 +98,7 @@ def test_launch_wraps_backend_startup_failures(monkeypatch):
         def create_window(self, title, url, **kwargs):
             raise OSError('Die DLL "WebView2Loader.dll" wurde nicht gefunden.')
 
-        def start(self, func=None):
+        def start(self, func=None, **kwargs):
             raise AssertionError("should not be reached")
 
     monkeypatch.setitem(sys.modules, "webview", FakeWebview())
@@ -119,8 +119,9 @@ def test_launch_creates_window_and_starts(monkeypatch):
         def create_window(self, title, url, **kwargs):
             calls["create_window"] = (title, url, kwargs)
 
-        def start(self, func=None):
+        def start(self, func=None, **kwargs):
             calls["started"] = True
+            calls["start_kwargs"] = kwargs
             if func is not None:
                 func()
 

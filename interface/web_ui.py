@@ -311,6 +311,10 @@ def launch():
     api = Api(webview)
     orb_x, orb_y, orb_w, orb_h = _orb_rect(webview)
     try:
+        print(
+            f"[alfred] creating orb window ({orb_w}x{orb_h} at {orb_x},{orb_y})...",
+            flush=True,
+        )
         window = webview.create_window(
             "ALFRED",
             _INDEX_HTML,
@@ -326,18 +330,34 @@ def launch():
             transparent=True,
         )
         api._window = window
+        print("[alfred] window object created, starting GUI loop...", flush=True)
 
         def _on_started():
             # Runs on a background thread pywebview spawns once the GUI
             # loop is up (safe to block briefly here; this never touches
             # the GUI thread directly - window.resize/move and the Win32
-            # calls below handle their own thread-safety).
-            hwnd = _find_hwnd(_WINDOW_TITLE)
-            api._hwnd = hwnd
-            _disable_corner_rounding(hwnd)
-            _apply_circular_region(hwnd, orb_w)
+            # calls below handle their own thread-safety). Wrapped in its
+            # own try/except: an exception here must never be allowed to
+            # silently vanish (Python's default thread excepthook would
+            # print it, but only if something is still reading stderr -
+            # printing explicitly here is the only way to see it in a
+            # crash log too).
+            try:
+                print("[alfred] GUI loop started, applying orb clip...", flush=True)
+                hwnd = _find_hwnd(_WINDOW_TITLE)
+                api._hwnd = hwnd
+                print(f"[alfred] resolved hwnd={hwnd}", flush=True)
+                _disable_corner_rounding(hwnd)
+                _apply_circular_region(hwnd, orb_w)
+                print("[alfred] orb clip applied.", flush=True)
+            except Exception:
+                import traceback
+
+                print("[alfred] error while applying orb clip:", flush=True)
+                traceback.print_exc()
 
         webview.start(func=_on_started)
+        print("[alfred] GUI loop exited (window closed).", flush=True)
     except Exception as error:
         raise WebUIError(
             "pywebview is installed, but it couldn't start a browser window "

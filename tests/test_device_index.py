@@ -24,7 +24,7 @@ def test_scan_indexes_files_folders_and_basic_metadata(tmp_path, monkeypatch):
     assert summary.folders >= 3
     found = index.search_items("main.py", kind="file")
     assert len(found) == 1
-    assert found[0]["path"] == os.path.normcase(str(script.resolve()))
+    assert found[0]["path"] == str(script.resolve())
     assert found[0]["size_bytes"] == script.stat().st_size
     assert found[0]["extension"] == ".py"
 

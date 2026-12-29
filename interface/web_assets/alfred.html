@@ -98,10 +98,15 @@
     gap: 8px;
   }
 
+  /* Sized to exactly match interface/web_ui.py's _ORB_SIZE: on Windows the
+     native window is clipped to a circle of that same diameter (SetWindowRgn),
+     so the halo ring below must reach this button's own edge with no gap -
+     any gap would show the window's plain (non-transparent) background as a
+     thin white ring instead of empty desktop. */
   #launcher-orb {
     position: relative;
-    width: 84px;
-    height: 84px;
+    width: 112px;
+    height: 112px;
     padding: 0;
     border: 0;
     background: transparent;
@@ -127,7 +132,7 @@
 
   .l-core {
     position: absolute;
-    inset: 18px;
+    inset: 26px;
     border-radius: 50%;
     background: radial-gradient(circle at 34% 30%, #cdeeff, #5fc1ff 55%, #1f6fb8 100%);
     box-shadow: 0 0 22px 5px rgba(63, 169, 255, 0.5);

@@ -15,48 +15,53 @@ which only touches ``self.messages`` (a queue), so a minimal stand-in
 object is enough to call it without building a full Tkinter app.
 
 The native window itself is a real floating orb, not a workspace with an
-orb drawn in the corner of it: it starts as a small (132x132), frameless,
-transparent, always-on-top square pinned to the bottom-right of the
-screen, showing nothing but the orb (interface/web_assets/alfred.html
-keeps #app hidden while html.mode-orb is set). Clicking the orb grows
-that same window in place to the full workspace size; the minimize
-button, Escape, or the floating orb itself shrinks it back. See
-Api.expand_workspace / collapse_to_orb below.
+orb drawn in the corner of it: it starts as a small, frameless,
+always-on-top square pinned to the bottom-right of the screen, showing
+nothing but the orb (interface/web_assets/alfred.html keeps #app hidden
+while html.mode-orb is set). Clicking the orb grows that same window in
+place to the full workspace size; the minimize button, Escape, or the
+floating orb itself shrinks it back. See Api.expand_workspace /
+collapse_to_orb below.
 
-frameless + transparent + on_top + programmatic resize/move is the part
-of pywebview most likely to behave differently per OS/backend (Windows
-EdgeChromium, Linux GTK/Qt, macOS Cocoa) - true alpha transparency in
-particular isn't guaranteed everywhere (e.g. some Linux window managers
-without a compositor render it as solid black instead of see-through).
-If the floating orb looks like a small solid square instead of a
-transparent circle on your system, that's this limitation, not a bug in
-the orb's CSS; the window still works, just without the see-through
-background.
+pywebview's own ``transparent=True`` window flag is *requested* here, but
+on the Windows/EdgeChromium backend it reliably does nothing - the window
+still paints a solid (usually white) background, which looks like a small
+square card rather than a floating orb. Real alpha-blended transparency
+on Windows needs layered-window support pywebview doesn't expose, so
+instead this module clips the orb-sized window to a hard-edged circle
+with the Win32 ``SetWindowRgn`` API (see _apply_circular_region below):
+every pixel outside that circle simply isn't part of the window at all,
+so the desktop shows through there regardless of whether the page's own
+"transparent" background actually rendered as transparent. That's a
+Windows-only trick (guarded by ``sys.platform``); on Linux/macOS the
+``transparent=True`` flag is left to do the job, with the same "may
+render as a solid shape instead of see-through" caveat the GTK/Qt/Cocoa
+backends carry.
 """
 
 from __future__ import annotations
 
+import ctypes
 import os
 import queue
-import threading
+import sys
 import time
 
 from interface.desktop_ui import AlfredDesktopApp, mode_notice
 
 _ASSETS_DIR = os.path.join(os.path.dirname(__file__), "web_assets")
 _INDEX_HTML = os.path.join(_ASSETS_DIR, "alfred.html")
+_WINDOW_TITLE = "ALFRED"
 
-# The window starts as a small transparent, frameless, always-on-top
-# square holding only the floating orb (interface/web_assets/alfred.html
-# renders nothing else while html.mode-orb is set), then grows into the
-# full workspace in place when the person clicks it. Sizes/margins are in
+# The orb window is sized to exactly match what's drawn inside it (see
+# #launcher-orb / .l-halo in alfred.html): no extra margin, so the Win32
+# circular clip below lines up with the halo ring's own edge and leaves no
+# sliver of the window's plain background visible. Sizes/margins are in
 # pixels; see Api.expand_workspace / collapse_to_orb below.
-_ORB_SIZE = 132
+_ORB_SIZE = 112
 _ORB_MARGIN = 28
 _WORKSPACE_WIDTH = 1600
 _WORKSPACE_HEIGHT = 900
-_ANIMATION_STEPS = 14
-_ANIMATION_INTERVAL = 0.014
 
 
 class WebUIError(Exception):
@@ -103,6 +108,78 @@ def _workspace_rect(webview):
     x = max(0, (screen_w - _WORKSPACE_WIDTH) // 2)
     y = max(0, (screen_h - _WORKSPACE_HEIGHT) // 2)
     return x, y, _WORKSPACE_WIDTH, _WORKSPACE_HEIGHT
+
+
+def _is_windows():
+    return sys.platform.startswith("win")
+
+
+def _find_hwnd(title, attempts=40, delay=0.05):
+    """Look up the native window handle by title, retrying briefly since
+    this can run just after the window is created, before Windows has
+    necessarily registered it yet. Windows-only; a no-op elsewhere.
+    """
+    if not _is_windows():
+        return None
+    try:
+        user32 = ctypes.windll.user32
+    except Exception:
+        return None
+    for _ in range(attempts):
+        hwnd = user32.FindWindowW(None, title)
+        if hwnd:
+            return hwnd
+        time.sleep(delay)
+    return None
+
+
+def _disable_corner_rounding(hwnd):
+    """Windows 11 rounds every top-level window's corners by default,
+    which fights with clipping the window to a circle below (visible as
+    slightly flattened/rounded corners on the hard circular edge). Best
+    effort only - silently does nothing on Windows 10 or if unsupported.
+    """
+    if not hwnd or not _is_windows():
+        return
+    try:
+        dwmwa_window_corner_preference = 33
+        dwmwcp_donotround = 1
+        value = ctypes.c_int(dwmwcp_donotround)
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(
+            hwnd, dwmwa_window_corner_preference, ctypes.byref(value), ctypes.sizeof(value)
+        )
+    except Exception:
+        pass
+
+
+def _apply_circular_region(hwnd, diameter):
+    """Clip the window to a circle via Win32's SetWindowRgn, so it reads
+    as a floating orb instead of a small solid-colored square - this is
+    what actually fixes the "white square" look, independent of whether
+    pywebview's transparent=True did anything. Pixels outside the region
+    aren't part of the window at all; the system takes ownership of the
+    region handle once SetWindowRgn succeeds, so it isn't freed here.
+    """
+    if not hwnd or not _is_windows():
+        return
+    try:
+        region = ctypes.windll.gdi32.CreateEllipticRgn(0, 0, diameter, diameter)
+        ctypes.windll.user32.SetWindowRgn(hwnd, region, True)
+    except Exception:
+        pass
+
+
+def _clear_window_region(hwnd, width, height):
+    """Undo _apply_circular_region: give the window back its normal
+    rectangular shape for the full workspace view.
+    """
+    if not hwnd or not _is_windows():
+        return
+    try:
+        region = ctypes.windll.gdi32.CreateRectRgn(0, 0, width, height)
+        ctypes.windll.user32.SetWindowRgn(hwnd, region, True)
+    except Exception:
+        pass
 
 
 class _CommandBackend:
@@ -162,7 +239,7 @@ class Api:
         # window even opens (TypeError: No method matches given arguments
         # for Rectangle.op_Equality). Keeping it private skips that walk.
         self._window = None  # set by launch(), once the window exists
-        self._animating = False
+        self._hwnd = None  # resolved lazily; see _resolve_hwnd
 
     def send_message(self, message):
         return self._backend.run(message)
@@ -175,55 +252,39 @@ class Api:
         except SystemStatsError as error:
             return {"error": str(error)}
 
-    def _animate_window(self, start_rect, end_rect):
-        """Step the native window from start_rect to end_rect over a short
-        burst of resize/move calls, so expanding/collapsing the floating
-        orb reads as a smooth grow/shrink rather than an instant snap.
-
-        pywebview calls exposed Api methods on a worker thread (not the
-        GUI thread), so the short sleeps here don't freeze the window -
-        but window.resize/window.move support varies by platform backend
-        (Windows/EdgeChromium, GTK, Qt, Cocoa), so any failure just falls
-        back to a single jump to the final size instead of crashing.
-        """
-        if self._window is None:
-            return
-        self._animating = True
-        sx, sy, sw, sh = start_rect
-        ex, ey, ew, eh = end_rect
-        try:
-            for step in range(1, _ANIMATION_STEPS + 1):
-                t = step / _ANIMATION_STEPS
-                t = 1 - (1 - t) ** 2  # ease-out: settle instead of stopping abruptly
-                self._window.resize(round(sw + (ew - sw) * t), round(sh + (eh - sh) * t))
-                self._window.move(round(sx + (ex - sx) * t), round(sy + (ey - sy) * t))
-                time.sleep(_ANIMATION_INTERVAL)
-        except Exception:
-            try:
-                self._window.resize(ew, eh)
-                self._window.move(ex, ey)
-            except Exception:
-                pass
-        finally:
-            self._animating = False
+    def _resolve_hwnd(self):
+        if self._hwnd is None:
+            self._hwnd = _find_hwnd(_WINDOW_TITLE)
+        return self._hwnd
 
     def expand_workspace(self):
-        if self._window is None or self._animating:
+        if self._window is None:
             return
-        threading.Thread(
-            target=self._animate_window,
-            args=(_orb_rect(self._webview), _workspace_rect(self._webview)),
-            daemon=True,
-        ).start()
+        x, y, w, h = _workspace_rect(self._webview)
+        # A single direct resize/move, called synchronously on whatever
+        # thread pywebview invokes exposed Api methods on (not the GUI
+        # thread, so this doesn't freeze the window) - a prior version
+        # animated this with a burst of resize() calls from a background
+        # thread, which was unreliable on the Windows WinForms/EdgeChromium
+        # backend (resize calls could be silently dropped). A plain jump
+        # to the final size/position is less smooth but actually works.
+        try:
+            self._window.resize(w, h)
+            self._window.move(x, y)
+        except Exception:
+            pass
+        _clear_window_region(self._resolve_hwnd(), w, h)
 
     def collapse_to_orb(self):
-        if self._window is None or self._animating:
+        if self._window is None:
             return
-        threading.Thread(
-            target=self._animate_window,
-            args=(_workspace_rect(self._webview), _orb_rect(self._webview)),
-            daemon=True,
-        ).start()
+        x, y, w, h = _orb_rect(self._webview)
+        try:
+            self._window.resize(w, h)
+            self._window.move(x, y)
+        except Exception:
+            pass
+        _apply_circular_region(self._resolve_hwnd(), w)
 
     def quit_app(self):
         if self._window is not None:
@@ -265,7 +326,18 @@ def launch():
             transparent=True,
         )
         api._window = window
-        webview.start()
+
+        def _on_started():
+            # Runs on a background thread pywebview spawns once the GUI
+            # loop is up (safe to block briefly here; this never touches
+            # the GUI thread directly - window.resize/move and the Win32
+            # calls below handle their own thread-safety).
+            hwnd = _find_hwnd(_WINDOW_TITLE)
+            api._hwnd = hwnd
+            _disable_corner_rounding(hwnd)
+            _apply_circular_region(hwnd, orb_w)
+
+        webview.start(func=_on_started)
     except Exception as error:
         raise WebUIError(
             "pywebview is installed, but it couldn't start a browser window "

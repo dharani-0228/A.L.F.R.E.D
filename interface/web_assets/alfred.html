@@ -96,6 +96,21 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
+    opacity: 1;
+    transform: scale(1);
+    transition: opacity 0.32s cubic-bezier(.2, .9, .3, 1.1),
+                transform 0.32s cubic-bezier(.2, .9, .3, 1.1);
+  }
+
+  /* Mirrors #app.is-hidden: without this rule, adding the "is-hidden"
+     class to #launcher in alfred.js did nothing at all, since no CSS
+     rule ever matched it - #launcher (position:fixed, inset:0) stayed
+     fully visible and clickable, floating centered on top of the
+     workspace once expanded. */
+  #launcher.is-hidden {
+    opacity: 0;
+    transform: scale(0.97);
+    pointer-events: none;
   }
 
   /* Sized to exactly match interface/web_ui.py's _ORB_SIZE: on Windows the

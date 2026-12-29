@@ -23,29 +23,25 @@ place to the full workspace size; the minimize button, Escape, or the
 floating orb itself shrinks it back. See Api.expand_workspace /
 collapse_to_orb below.
 
-pywebview's own ``transparent=True`` window flag is *requested* here, but
-on the Windows/EdgeChromium backend it reliably does nothing - the window
-still paints a solid (usually white) background, which looks like a small
-square card rather than a floating orb. Real alpha-blended transparency
-on Windows needs layered-window support pywebview doesn't expose, so
-instead this module clips the orb-sized window to a hard-edged circle
-with the Win32 ``SetWindowRgn`` API (see _apply_circular_region below):
-every pixel outside that circle simply isn't part of the window at all,
-so the desktop shows through there regardless of whether the page's own
-"transparent" background actually rendered as transparent. That's a
-Windows-only trick (guarded by ``sys.platform``); on Linux/macOS the
-``transparent=True`` flag is left to do the job, with the same "may
-render as a solid shape instead of see-through" caveat the GTK/Qt/Cocoa
-backends carry.
+pywebview's ``transparent=True`` window flag relies on the installed
+pywebview version actually supporting it for the EdgeChromium (WebView2)
+backend used on Windows. Versions before pywebview 6.1 have a known bug
+here (see pywebview's own changelog: "EdgeChromium: Fix window
+transparency. Transparent windows can now react to mouse events.") -
+on those older versions the window renders as a solid (usually white)
+square *and* clicks inside the transparent area aren't delivered at all,
+which looks exactly like "a plain square that doesn't react to clicks".
+requirements-desktop.txt pins pywebview to a version that includes this
+fix, so no Win32-level window-shaping workaround (SetWindowRgn, etc.)
+should be needed; if a window still shows a solid background after
+upgrading, that's a sign the installed pywebview/WebView2 Runtime is
+still below the fixed version, not a bug in this module.
 """
 
 from __future__ import annotations
 
-import ctypes
 import os
 import queue
-import sys
-import time
 
 from interface.desktop_ui import AlfredDesktopApp, mode_notice
 
@@ -54,10 +50,9 @@ _INDEX_HTML = os.path.join(_ASSETS_DIR, "alfred.html")
 _WINDOW_TITLE = "ALFRED"
 
 # The orb window is sized to exactly match what's drawn inside it (see
-# #launcher-orb / .l-halo in alfred.html): no extra margin, so the Win32
-# circular clip below lines up with the halo ring's own edge and leaves no
-# sliver of the window's plain background visible. Sizes/margins are in
-# pixels; see Api.expand_workspace / collapse_to_orb below.
+# #launcher-orb / .l-halo in alfred.html): no extra margin, so the circle
+# drawn by CSS fills the transparent window edge-to-edge. Sizes/margins
+# are in pixels; see Api.expand_workspace / collapse_to_orb below.
 _ORB_SIZE = 112
 _ORB_MARGIN = 28
 _WORKSPACE_WIDTH = 1600
@@ -108,78 +103,6 @@ def _workspace_rect(webview):
     x = max(0, (screen_w - _WORKSPACE_WIDTH) // 2)
     y = max(0, (screen_h - _WORKSPACE_HEIGHT) // 2)
     return x, y, _WORKSPACE_WIDTH, _WORKSPACE_HEIGHT
-
-
-def _is_windows():
-    return sys.platform.startswith("win")
-
-
-def _find_hwnd(title, attempts=40, delay=0.05):
-    """Look up the native window handle by title, retrying briefly since
-    this can run just after the window is created, before Windows has
-    necessarily registered it yet. Windows-only; a no-op elsewhere.
-    """
-    if not _is_windows():
-        return None
-    try:
-        user32 = ctypes.windll.user32
-    except Exception:
-        return None
-    for _ in range(attempts):
-        hwnd = user32.FindWindowW(None, title)
-        if hwnd:
-            return hwnd
-        time.sleep(delay)
-    return None
-
-
-def _disable_corner_rounding(hwnd):
-    """Windows 11 rounds every top-level window's corners by default,
-    which fights with clipping the window to a circle below (visible as
-    slightly flattened/rounded corners on the hard circular edge). Best
-    effort only - silently does nothing on Windows 10 or if unsupported.
-    """
-    if not hwnd or not _is_windows():
-        return
-    try:
-        dwmwa_window_corner_preference = 33
-        dwmwcp_donotround = 1
-        value = ctypes.c_int(dwmwcp_donotround)
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(
-            hwnd, dwmwa_window_corner_preference, ctypes.byref(value), ctypes.sizeof(value)
-        )
-    except Exception:
-        pass
-
-
-def _apply_circular_region(hwnd, diameter):
-    """Clip the window to a circle via Win32's SetWindowRgn, so it reads
-    as a floating orb instead of a small solid-colored square - this is
-    what actually fixes the "white square" look, independent of whether
-    pywebview's transparent=True did anything. Pixels outside the region
-    aren't part of the window at all; the system takes ownership of the
-    region handle once SetWindowRgn succeeds, so it isn't freed here.
-    """
-    if not hwnd or not _is_windows():
-        return
-    try:
-        region = ctypes.windll.gdi32.CreateEllipticRgn(0, 0, diameter, diameter)
-        ctypes.windll.user32.SetWindowRgn(hwnd, region, True)
-    except Exception:
-        pass
-
-
-def _clear_window_region(hwnd, width, height):
-    """Undo _apply_circular_region: give the window back its normal
-    rectangular shape for the full workspace view.
-    """
-    if not hwnd or not _is_windows():
-        return
-    try:
-        region = ctypes.windll.gdi32.CreateRectRgn(0, 0, width, height)
-        ctypes.windll.user32.SetWindowRgn(hwnd, region, True)
-    except Exception:
-        pass
 
 
 class _CommandBackend:
@@ -239,7 +162,6 @@ class Api:
         # window even opens (TypeError: No method matches given arguments
         # for Rectangle.op_Equality). Keeping it private skips that walk.
         self._window = None  # set by launch(), once the window exists
-        self._hwnd = None  # resolved lazily; see _resolve_hwnd
 
     def send_message(self, message):
         return self._backend.run(message)
@@ -252,41 +174,44 @@ class Api:
         except SystemStatsError as error:
             return {"error": str(error)}
 
-    def _resolve_hwnd(self):
-        if self._hwnd is None:
-            self._hwnd = _find_hwnd(_WINDOW_TITLE)
-        return self._hwnd
-
     def expand_workspace(self):
+        # Every exposed Api method is printed on entry/exit: this is the
+        # only way to tell, from the console, whether a click in the page
+        # actually reached Python at all versus failing silently in JS
+        # before window.pywebview.api.expand_workspace() was ever called.
+        print("[alfred] expand_workspace() called from JS", flush=True)
         if self._window is None:
+            print("[alfred] expand_workspace: no window reference yet, ignoring", flush=True)
             return
         x, y, w, h = _workspace_rect(self._webview)
-        # A single direct resize/move, called synchronously on whatever
-        # thread pywebview invokes exposed Api methods on (not the GUI
-        # thread, so this doesn't freeze the window) - a prior version
-        # animated this with a burst of resize() calls from a background
-        # thread, which was unreliable on the Windows WinForms/EdgeChromium
-        # backend (resize calls could be silently dropped). A plain jump
-        # to the final size/position is less smooth but actually works.
         try:
             self._window.resize(w, h)
             self._window.move(x, y)
+            print(f"[alfred] expand_workspace: resized/moved to {w}x{h} at {x},{y}", flush=True)
         except Exception:
-            pass
-        _clear_window_region(self._resolve_hwnd(), w, h)
+            import traceback
+
+            print("[alfred] expand_workspace: error resizing/moving window:", flush=True)
+            traceback.print_exc()
 
     def collapse_to_orb(self):
+        print("[alfred] collapse_to_orb() called from JS", flush=True)
         if self._window is None:
+            print("[alfred] collapse_to_orb: no window reference yet, ignoring", flush=True)
             return
         x, y, w, h = _orb_rect(self._webview)
         try:
             self._window.resize(w, h)
             self._window.move(x, y)
+            print(f"[alfred] collapse_to_orb: resized/moved to {w}x{h} at {x},{y}", flush=True)
         except Exception:
-            pass
-        _apply_circular_region(self._resolve_hwnd(), w)
+            import traceback
+
+            print("[alfred] collapse_to_orb: error resizing/moving window:", flush=True)
+            traceback.print_exc()
 
     def quit_app(self):
+        print("[alfred] quit_app() called from JS", flush=True)
         if self._window is not None:
             try:
                 self._window.destroy()
@@ -334,27 +259,10 @@ def launch():
 
         def _on_started():
             # Runs on a background thread pywebview spawns once the GUI
-            # loop is up (safe to block briefly here; this never touches
-            # the GUI thread directly - window.resize/move and the Win32
-            # calls below handle their own thread-safety). Wrapped in its
-            # own try/except: an exception here must never be allowed to
-            # silently vanish (Python's default thread excepthook would
-            # print it, but only if something is still reading stderr -
-            # printing explicitly here is the only way to see it in a
-            # crash log too).
-            try:
-                print("[alfred] GUI loop started, applying orb clip...", flush=True)
-                hwnd = _find_hwnd(_WINDOW_TITLE)
-                api._hwnd = hwnd
-                print(f"[alfred] resolved hwnd={hwnd}", flush=True)
-                _disable_corner_rounding(hwnd)
-                _apply_circular_region(hwnd, orb_w)
-                print("[alfred] orb clip applied.", flush=True)
-            except Exception:
-                import traceback
-
-                print("[alfred] error while applying orb clip:", flush=True)
-                traceback.print_exc()
+            # loop is up. Nothing platform-specific is needed here anymore
+            # (see the module docstring) - this just confirms, from the
+            # console, that pywebview's event loop actually came up.
+            print("[alfred] GUI loop started; window should now be visible.", flush=True)
 
         webview.start(func=_on_started)
         print("[alfred] GUI loop exited (window closed).", flush=True)

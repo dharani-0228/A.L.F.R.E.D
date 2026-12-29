@@ -41,8 +41,13 @@ def _utc_now() -> str:
 
 
 def _normal_path(path: Path) -> str:
-    """Normalize paths for stable comparisons on the current OS."""
-    return os.path.normcase(str(path.resolve(strict=False)))
+    """Return a resolved path without changing its display casing."""
+    return str(path.resolve(strict=False))
+
+
+def _path_key(path: Path) -> str:
+    """Return a case-normalized key for path comparisons on this OS."""
+    return os.path.normcase(_normal_path(path))
 
 
 def _is_link_or_junction(path: Path) -> bool:
@@ -116,7 +121,7 @@ def _prepare_roots(
             root = raw_root.resolve(strict=True)
             if not root.is_dir():
                 raise NotADirectoryError(str(root))
-            candidates[_normal_path(root)] = root
+            candidates[_path_key(root)] = root
         except (OSError, RuntimeError, TypeError, ValueError) as error:
             if errors is not None:
                 errors.append(f"{value}: {error}")
@@ -368,9 +373,9 @@ class DeviceIndex:
                 "No accessible local drives or folders were found to scan."
             )
         database_path_keys = {
-            _normal_path(self.database_path),
-            _normal_path(Path(str(self.database_path) + "-wal")),
-            _normal_path(Path(str(self.database_path) + "-shm")),
+            _path_key(self.database_path),
+            _path_key(Path(str(self.database_path) + "-wal")),
+            _path_key(Path(str(self.database_path) + "-shm")),
         }
 
         with self._connect() as connection:
@@ -428,7 +433,7 @@ class DeviceIndex:
                                 continue
                             path = current_path / filename
                             # Never catalogue the SQLite index or its live sidecars.
-                            if _normal_path(path) in database_path_keys:
+                            if _path_key(path) in database_path_keys:
                                 continue
                             if _is_link_or_junction(path):
                                 continue

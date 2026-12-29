@@ -105,6 +105,17 @@ def _workspace_rect(webview):
     return x, y, _WORKSPACE_WIDTH, _WORKSPACE_HEIGHT
 
 
+def _maximized_rect(webview):
+    """Fill the whole primary screen. Done with the same resize()/move()
+    pair everything else here uses, rather than pywebview's own
+    Window.maximize() - frameless windows (this one is frameless) have a
+    documented pywebview/WinForms quirk around maximize/minimize via the
+    OS chrome, and resize/move is already proven reliable in this module.
+    """
+    screen_w, screen_h = _screen_size(webview)
+    return 0, 0, screen_w, screen_h
+
+
 class _CommandBackend:
     """Minimal stand-in for AlfredDesktopApp, just enough to run
     ``_handle_command`` and ``ask_ai`` without any Tkinter widgets.
@@ -162,6 +173,7 @@ class Api:
         # window even opens (TypeError: No method matches given arguments
         # for Rectangle.op_Equality). Keeping it private skips that walk.
         self._window = None  # set by launch(), once the window exists
+        self._maximized = False  # tracks toggle_maximize()'s state
 
     def send_message(self, message):
         return self._backend.run(message)
@@ -217,6 +229,42 @@ class Api:
                 self._window.destroy()
             except Exception:
                 pass
+
+    def minimize_window(self):
+        # True OS-level minimize (to the taskbar) - distinct from
+        # collapse_to_orb above, which shrinks this same window down to
+        # the small floating-orb size instead of hiding it. Only wired up
+        # from the workspace view (see alfred.js's minimizeWindow()).
+        print("[alfred] minimize_window() called from JS", flush=True)
+        if self._window is None:
+            return
+        try:
+            self._window.minimize()
+        except Exception:
+            import traceback
+
+            print("[alfred] minimize_window: error minimizing window:", flush=True)
+            traceback.print_exc()
+
+    def toggle_maximize(self):
+        print("[alfred] toggle_maximize() called from JS", flush=True)
+        if self._window is None:
+            return
+        self._maximized = not self._maximized
+        x, y, w, h = _maximized_rect(self._webview) if self._maximized else _workspace_rect(self._webview)
+        try:
+            self._window.resize(w, h)
+            self._window.move(x, y)
+            print(
+                f"[alfred] toggle_maximize: now {'maximized' if self._maximized else 'restored'} "
+                f"({w}x{h} at {x},{y})",
+                flush=True,
+            )
+        except Exception:
+            import traceback
+
+            print("[alfred] toggle_maximize: error resizing/moving window:", flush=True)
+            traceback.print_exc()
 
 
 def launch():

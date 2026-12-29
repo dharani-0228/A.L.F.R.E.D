@@ -52,6 +52,17 @@ function collapseToOrb() {
   document.getElementById("app").classList.add("is-hidden");
   document.getElementById("launcher").classList.remove("is-hidden");
   workspaceExpanded = false;
+  // Shrinking to the orb always goes through Api.collapse_to_orb's own
+  // fixed orb-sized rect, so any "maximized" state no longer applies -
+  // reset the toggle button so it reads correctly next time the
+  // workspace opens (it always reopens at the normal workspace size,
+  // never still-maximized).
+  workspaceMaximized = false;
+  const maximizeBtn = document.getElementById("maximize-btn");
+  if (maximizeBtn) {
+    maximizeBtn.textContent = "▢";
+    maximizeBtn.title = "Maximize window";
+  }
   if (hasPywebviewApi() && window.pywebview.api.collapse_to_orb) {
     window.pywebview.api.collapse_to_orb();
   }
@@ -60,6 +71,31 @@ function collapseToOrb() {
 function quitApp() {
   if (hasPywebviewApi() && window.pywebview.api.quit_app) {
     window.pywebview.api.quit_app();
+  }
+}
+
+let workspaceMaximized = false;
+
+function minimizeWindow() {
+  // True OS-level minimize (to the taskbar), distinct from collapseToOrb()
+  // above (which shrinks the same window down to the small floating-orb
+  // size instead of hiding it). Only meaningful once the workspace is
+  // open - the orb window itself is tiny and frameless, with nothing
+  // useful to minimize to.
+  if (hasPywebviewApi() && window.pywebview.api.minimize_window) {
+    window.pywebview.api.minimize_window();
+  }
+}
+
+function toggleMaximize() {
+  workspaceMaximized = !workspaceMaximized;
+  const maximizeBtn = document.getElementById("maximize-btn");
+  if (maximizeBtn) {
+    maximizeBtn.textContent = workspaceMaximized ? "❐" : "▢";
+    maximizeBtn.title = workspaceMaximized ? "Restore window" : "Maximize window";
+  }
+  if (hasPywebviewApi() && window.pywebview.api.toggle_maximize) {
+    window.pywebview.api.toggle_maximize();
   }
 }
 
